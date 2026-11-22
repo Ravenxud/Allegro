@@ -767,7 +767,7 @@ fun BrowserScreen(
                                                 },
                                             )
                                         }
-                                        .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+                                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),  // 0.92.0：紧凑+上下一致
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
