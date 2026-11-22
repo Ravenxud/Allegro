@@ -365,7 +365,7 @@ fun BrowserScreen(
         transitionSpec = {
             // 0.86.3：进出统一 spring(1,320)——同一弹簧双向播放，速率天然一致、可打断，
             // 关闭不再用 200ms 加速（太急、不自然）
-            if (reduceMotion) tween(0) else spring(dampingRatio = 1f, stiffness = 130f)
+            if (reduceMotion) tween(0) else spring(dampingRatio = 1f, stiffness = 170f)
         },
         label = "tabsProgress",
     ) { if (it) 1f else 0f }
