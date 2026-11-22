@@ -703,13 +703,16 @@ fun BrowserScreen(
                         }
                     }
 
+                    // 0.91.8 P4：底栏悬浮 Dock——水平/底部 12dp 悬浮间距 + 28dp 圆角
                     Surface(
                         color = Color.Transparent,
-                        modifier = Modifier.graphicsLayer {
-                            // 0.86.6：恢复随面板淡出下移（网页缩成卡片时底栏向下退出）
-                            alpha = chromeAlpha * (1f - tabsProgress)
-                            translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
-                        },
+                        modifier = Modifier
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .graphicsLayer {
+                                alpha = chromeAlpha * (1f - tabsProgress)
+                                translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
+                            }
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
                     ) {
                         androidx.compose.foundation.layout.Box {
                             frost?.let { bmp ->
