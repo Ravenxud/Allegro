@@ -139,6 +139,12 @@ import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassStyles
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -635,52 +641,24 @@ fun BrowserScreen(
                             )
                         }
                     }
-                    // WebView 现在铺到底栏下面：抓「底栏正上方一条」预模糊，当磨砂底
-                    // 只在「需要变」的时候抓：打开/切换标签、加载进度变化。
-                    // 之前是 260ms 死循环做 PixelCopy（GPU 回读），静置时也在烧 —— 全局卡顿的主要来源之一。
-                    // 0.87.4：chromeAlpha 移出 key——否则 chrome 动画每帧重启 effect 并抓帧。
-                    // 改用 snapshotFlow 把 chromeAlpha 折成"可见性"阈值，仅穿越时抓一次
+
+                    // 0.88.4：恢复磨砂抓帧（事件 + 滚动跟随），PixelCopy 不干扰 WebView 渲染
                     LaunchedEffect(tab?.id, tab?.url, overlayActive, tab?.isLoading) {
                         androidx.compose.runtime.snapshotFlow {
                             chromeAlpha > 0.05f && barBounds?.let { it.height > 1f } == true
-                        }
-                            .distinctUntilChanged()
-                            .collect { visible ->
-                                val b = barBounds
-                                val usable = !overlayActive && visible && b != null &&
-                                    b.height > 1f && tab?.url != "about:blank"
-                                if (usable && b != null) {
-                                    val strip = android.graphics.Rect(
-                                        b.left.toInt(),
-                                        (b.top - b.height).toInt().coerceAtLeast(0),
-                                        b.right.toInt(),
-                                        b.top.toInt(),
-                                    )
-                                    controller.captureBarFrost(strip) { bitmap ->
-                                        frost = bitmap?.asImageBitmap()
-                                    }
-                                } else if (frost != null) {
-                                    frost = null
-                                }
-                            }
-                    }
-                    // 加载中再低频补两次，让磨砂跟着页面变化
-                    LaunchedEffect(tab?.isLoading, tab?.id) {
-                        if (tab?.isLoading != true) return@LaunchedEffect
-                        repeat(2) {
-                            kotlinx.coroutines.delay(900)
-                            val b = barBounds ?: return@LaunchedEffect
-                            if (overlayActive || chromeAlpha <= 0.05f || b.height <= 1f) return@LaunchedEffect
-                            val strip = android.graphics.Rect(
-                                b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
-                                b.right.toInt(), b.top.toInt(),
-                            )
-                            controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
+                        }.distinctUntilChanged().collect { visible ->
+                            val b = barBounds
+                            val usable = !overlayActive && visible && b != null &&
+                                b.height > 1f && tab?.url != "about:blank"
+                            if (usable && b != null) {
+                                val strip = android.graphics.Rect(
+                                    b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
+                                    b.right.toInt(), b.top.toInt(),
+                                )
+                                controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
+                            } else if (frost != null) frost = null
                         }
                     }
-                    // 0.87.5：底栏磨砂滚动实时跟随——滚动中每 120ms 节流抓一次；
-                    // collectLatest 新事件取消旧协程，只有停滚 250ms 后才执行到补抓
-                    // key 带 tab/overlayActive：切标签或进首页时重启 effect，可用性判断不固化
                     LaunchedEffect(tab?.id, overlayActive) {
                         var lastFrost = 0L
                         controller.contentScrollY.collectLatest {
@@ -705,20 +683,25 @@ fun BrowserScreen(
 
                     Surface(
                         color = Color.Transparent,
-                        modifier = Modifier.graphicsLayer {
-                            // 0.86.6：恢复随面板淡出下移（网页缩成卡片时底栏向下退出）
-                            alpha = chromeAlpha * (1f - tabsProgress)
-                            translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
-                        },
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = chromeAlpha * (1f - tabsProgress)
+                                translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
+                            }
+
                     ) {
                         androidx.compose.foundation.layout.Box {
+                            // 0.88.4：恢复 PixelCopy 磨砂（实时录制会干扰 WebView 渲染导致闪屏，已回退）
                             frost?.let { bmp ->
                                 Image(
                                     bitmap = bmp,
                                     contentDescription = null,
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    // 位图在控制器里已经模糊过；再叠一层 RenderEffect 只会白烧 GPU
-                                    modifier = Modifier.matchParentSize(),
+                                    modifier = Modifier.matchParentSize().graphicsLayer {
+                                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                            null, 25f, 25f, androidx.compose.ui.graphics.TileMode.Clamp,
+                                        )
+                                    },
                                 )
                             }
                             Column(

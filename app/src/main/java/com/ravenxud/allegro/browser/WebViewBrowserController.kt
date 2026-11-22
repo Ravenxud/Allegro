@@ -1256,8 +1256,9 @@ class WebViewBrowserController(
         }
         requestCopy(window, src) { bitmap ->
             frostInFlight = false
-            // 预模糊：底栏只要一小条，480 宽足够，交给 Compose 再放大
-            onCaptured(bitmap?.let { blurForSheet(it) })
+            // 0.88.2：不再 CPU boxBlur——模糊交给 Compose 的 GPU RenderEffect（Kyant BlurEffect 思路），
+            // 这里只回传清晰小条，模糊在 GPU 上一次完成，延迟大降
+            onCaptured(bitmap)
         }
     }
 

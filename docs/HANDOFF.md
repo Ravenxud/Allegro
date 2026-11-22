@@ -1,6 +1,6 @@
 # 交接说明（HANDOFF）
 
-> 最后更新：**0.87.3-beta / versionCode 214**
+> 最后更新：**0.88.1-beta / versionCode 218（稳定基线，已本地 commit 04c7eb7）**
 > 分支：`refactor/navdisplay-rewrite`（已推送到 `origin`）
 > 接手请先读 [../AGENTS.md](../AGENTS.md)，本文是"现在到哪了"。
 

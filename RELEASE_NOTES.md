@@ -1,3 +1,76 @@
+# 0.88.4-beta
+
+**回退实时玻璃（浏览网页闪屏），恢复 PixelCopy 磨砂 + GPU 模糊。**
+
+## 本轮探索结论（Kyant/Haze 实时模糊）
+
+- 底栏实时玻璃（GraphicsLayer 录制 + GPU 模糊）**磨砂生效了**——WebView 能被录制
+- 但**浏览网页不断闪屏**：GraphicsLayer 实时录制会重放 drawContent，
+  干扰 WebView 的正常渲染（每帧离屏重绘）→ 闪屏
+- **结论**：实时录制对 WebView 磨砂不可行（干扰渲染）；
+  PixelCopy 抓"已渲染的帧"不干扰，是对 WebView 更安全的方案
+
+## 本版恢复
+
+PixelCopy 磨砂（清晰小条 + GPU RenderEffect 模糊）+ 滚动实时跟随 + 事件抓帧。
+不闪屏，磨砂近实时。
+
+## 技术结论（写进文档）
+
+对 WebView 的实时模糊：**没有既不闪屏又零延迟的方案**。
+实时录制（GraphicsLayer）干扰渲染会闪屏；PixelCopy 不干扰但有回读延迟。
+当前选择 PixelCopy（不闪屏优先），延迟靠滚动节流 + 停滚补抓压到可接受。
+
+# 0.88.3-beta
+
+**底栏实时玻璃模糊（内嵌 miuix 栈，与 Haze/Kyant 同机制）：替代 PixelCopy 磨砂，零抓帧延迟。**
+
+## 方案
+
+用内嵌玻璃栈（与 Haze/Kyant 同机制：GraphicsLayer 实时录制 + GPU 模糊）：
+- 网页区 content Box 加 `layerBackdrop(webBackdrop)` **实时录制**
+- 底栏 `Modifier.glass(webBackdrop, ...)` **实时模糊采样**
+- 移除 PixelCopy 磨砂机制（frost Image、滚动/事件/加载抓帧 effect 全删）
+
+底栏模糊现在直接采样实时录制的网页层，滚动时**逐帧生效**，无 PixelCopy 回读延迟。
+
+## 验证关键（真机）
+
+**这版是验证版**：`GraphicsLayer.record` 能否录入 AndroidView(WebView) 无法由编译保证。
+- **若底栏正常显示模糊网页** → 实时模糊成立，延迟问题解决
+- **若底栏空白/灰板/不模糊** → WebView 录不进（录制限制坐实），回退 0.88.2
+
+请告知底栏是否正常显示磨砂。
+
+## 回退
+
+删 webBackdrop/layerBackdrop/glass，恢复 PixelCopy 磨砂（0.88.2）。
+
+# 0.88.2-beta
+
+**底栏磨砂 GPU 化（Kyant BlurEffect 思路）：模糊从 CPU 搬到 GPU，延迟大降。**
+
+## 方案（研究 Kyant/AndroidLiquidGlass 后）
+
+Kyant 的 Backdrop 录制对 WebView 无效（GraphicsLayer 录不到 Android View），
+但它的 **GPU BlurEffect** 可用。本项目磨砂延迟的大头不是抓帧，而是
+**CPU boxBlur 三轮像素遍历**——本版把它换成 GPU RenderEffect。
+
+## 改动
+
+- `captureBarFrost`：回传**清晰小条**（不再 CPU boxBlur）
+- 底栏磨砂 Image：`graphicsLayer { renderEffect = BlurEffect(null, 25, 25, Clamp) }`
+  ——**GPU 一次模糊**，替代 CPU 三轮遍历；离屏仅底栏大小，便宜
+- 滚动实时跟随（0.87.5）保留
+
+## 预期看到什么
+
+底栏磨砂**跟手、延迟明显降低**（滚动时模糊即时跟上），观感不变。
+
+## 回退
+
+captureBarFrost 恢复 blurForSheet、Image 去掉 renderEffect 即可。
+
 # 0.88.1-beta
 
 **回退到稳定可靠的转场（真实缩放方案经截图证实不工作，回退）。保留全部性能修复。**
