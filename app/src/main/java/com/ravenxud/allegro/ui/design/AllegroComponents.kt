@@ -53,6 +53,9 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** 卡片变体：Solid 实色 / Glass 玻璃（UI 大改 P1）。 */
+enum class AllegroCardVariant { Solid, Glass }
+
 /**
  * 内容穿透式顶栏（方案 B）。
  *
@@ -72,6 +75,7 @@ private val TopBarFadeHeight = 28.dp
 private const val TopBarFadeAlpha = 0.55f
 
 @Composable
+
 fun AllegroTopBar(
     title: String,
     modifier: Modifier = Modifier,
@@ -173,7 +177,7 @@ fun AllegroIconButton(
 ) {
     Box(
         modifier
-            .size(Dimens.CircleButton)
+            .size(48.dp)  // 0.91.3：48dp 命中区（视觉图标仍 20dp，只增大可点范围）
             .clip(CircleShape)
             .pressScale()
             .clickable(onClick = onClick),
@@ -191,6 +195,8 @@ fun AllegroIconButton(
 fun AllegroCard(
     modifier: Modifier = Modifier,
     header: String? = null,
+    variant: AllegroCardVariant = AllegroCardVariant.Solid,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -202,8 +208,34 @@ fun AllegroCard(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        Surface(shape = Shapes.Card, color = MiuixTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
+        when (variant) {
+            AllegroCardVariant.Solid -> Surface(shape = Shapes.Card, color = MiuixTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
+            }
+            AllegroCardVariant.Glass -> {
+                // 玻璃卡：用 AllegroGlass 语义预设；无 Backdrop 时回退实色（不假装有模糊）
+                if (backdrop != null) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(Shapes.Card)
+                            .glass(
+                                backdrop = backdrop,
+                                shape = top.yukonga.miuix.kmp.material.GlassShape(cornerRadius = 24.dp),
+                                style = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardStyle(),
+                                material = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardMaterial(),
+                                shading = false,
+                                noiseCoefficient = 0f,
+                            ),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
+                    }
+                } else {
+                    Surface(shape = Shapes.Card, color = MiuixTheme.colorScheme.surface) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
+                    }
+                }
+            }
         }
     }
 }

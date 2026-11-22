@@ -1,3 +1,15 @@
+# 0.91.3-beta
+
+**UI 大改 P1（组件库）：AllegroCard 加 Glass variant、IconButton 48dp 命中区。**
+
+## 改动（默认行为不变）
+
+- AllegroCard 新增 `variant: Solid/Glass`：Glass 用 AllegroGlass 语义预设 + 共享 Backdrop
+  （无 Backdrop 时回退实色，不假装有模糊）
+- AllegroIconButton 命中区 44dp → **48dp**（视觉图标仍 20dp，只增大可点范围）
+
+设置页试点在下一阶段；本版组件默认行为不变。
+
 # 0.91.2-beta
 
 **UI 大改 P0：玻璃语义预设（业务零改动）。**
