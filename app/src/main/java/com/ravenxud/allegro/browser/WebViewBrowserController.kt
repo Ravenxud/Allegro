@@ -394,7 +394,7 @@ class WebViewBrowserController(
     }
 
     override fun download(url: String) {
-        downloadCenter.enqueue(url)
+        scope.launch { downloadCenter.enqueue(url) }
         _menu.value = null
     }
 
@@ -684,12 +684,14 @@ class WebViewBrowserController(
     }
 
     override fun onDownloadRequested(view: TabWebView, request: TabWebView.DownloadRequest) {
-        downloadCenter.enqueue(
-            url = request.url,
-            userAgent = request.userAgent,
-            mimeType = request.mimeType,
-            contentDisposition = request.contentDisposition,
-        )
+        scope.launch {
+            downloadCenter.enqueue(
+                url = request.url,
+                userAgent = request.userAgent,
+                mimeType = request.mimeType,
+                contentDisposition = request.contentDisposition,
+            )
+        }
     }
 
     override fun onBlobDownload(view: TabWebView, fileName: String, mimeType: String, base64: String) {

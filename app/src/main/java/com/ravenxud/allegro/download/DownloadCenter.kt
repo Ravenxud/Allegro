@@ -57,7 +57,8 @@ class DownloadCenter(
 
     fun dir(): File = File(context.filesDir, "Download").apply { mkdirs() }
 
-    fun enqueue(
+    // 0.91.0：改 suspend——删除主线程 CountDownLatch.await（下载入队曾阻塞主线程）
+    suspend fun enqueue(
         url: String,
         userAgent: String? = null,
         mimeType: String? = null,
@@ -65,24 +66,18 @@ class DownloadCenter(
     ): Long? {
         if (url.isBlank()) return null
         val fileName = safeName(URLUtil.guessFileName(url, contentDisposition, mimeType))
-        var id = -1L
-        val latch = CountDownLatch(1)
-        scope.launch {
-            id = repository.add(
-                DownloadEntity(
-                    dmId = 0L,
-                    url = url,
-                    fileName = fileName,
-                    mimeType = mimeType,
-                    status = DownloadStatus.RUNNING,
-                    createdAt = System.currentTimeMillis(),
-                ),
-            )
-            latch.countDown()
-            runDownload(id, url, fileName, userAgent)
-        }
-        latch.await()
+        val id = repository.add(
+            DownloadEntity(
+                dmId = 0L,
+                url = url,
+                fileName = fileName,
+                mimeType = mimeType,
+                status = DownloadStatus.RUNNING,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
         DownloadService.start(context)
+        runDownload(id, url, fileName, userAgent)
         return id.takeIf { it > 0 }
     }
 

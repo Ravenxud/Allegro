@@ -27,7 +27,10 @@ class UserScriptStore(context: android.content.Context) {
     private val dir = File(context.filesDir, "userscripts").apply { mkdirs() }
     private val index = File(dir, "index.json")
 
-    fun all(): List<UserScript> = runCatching {
+    // 0.91.0：内存缓存——避免每次页面注入（forUrl→all）都读全部脚本文件并解析
+    private var cache: List<UserScript>? = null
+
+    fun all(): List<UserScript> = cache ?: runCatching {
         val array = JSONArray(index.readText())
         (0 until array.length()).mapNotNull { i ->
             val o = array.optJSONObject(i) ?: return@mapNotNull null
@@ -46,7 +49,7 @@ class UserScriptStore(context: android.content.Context) {
                 installedAt = o.optLong("installedAt"),
             )
         }
-    }.getOrDefault(emptyList())
+    }.getOrDefault(emptyList()).also { cache = it }  // 写回缓存，后续 all() 不再读盘
 
     /** 从脚本文本解析元数据并保存；解析失败返回 null。 */
     fun install(source: String): UserScript? {
@@ -78,6 +81,7 @@ class UserScriptStore(context: android.content.Context) {
     private fun fileNameOf(id: String) = "$id.js"
 
     private fun write(entries: List<Pair<UserScript, String>>) {
+        cache = null  // 修改后缓存失效
         val array = JSONArray()
         entries.forEach { (script, fileName) ->
             array.put(JSONObject().apply {

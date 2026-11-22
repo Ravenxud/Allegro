@@ -1,3 +1,27 @@
+# 0.91.0-beta
+
+**P0 性能优化（code-reviewer 前三项中的两项 + 审查闭环）。**
+
+## 改动
+
+1. **下载入队去主线程阻塞**：DownloadCenter.enqueue 改 suspend（删 CountDownLatch.await），
+   调用方包协程
+2. **UserScriptStore 内存缓存**：all() 缓存脚本列表，write() 统一失效——
+   避免每次页面注入（forUrl→all）都读全部脚本文件并解析
+
+## 审查闭环
+
+缓存写回 also{cache=it} 已补（审查发现漏写回导致优化无效）；
+enqueue suspend 调用方协程与括号核对通过。
+
+## 预期看到什么
+
+下载触发不卡、网页脚本注入更省时（不再每次读全部脚本）。
+
+## 回退
+
+各项独立可回退。
+
 # 0.90.3-beta
 
 **修浏览网页一直黑屏（0.90.2 压暗修饰符顺序 bug）。**
