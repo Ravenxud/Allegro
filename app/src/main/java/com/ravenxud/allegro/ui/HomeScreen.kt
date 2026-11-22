@@ -372,7 +372,7 @@ private fun CardDivider() {
 @Composable
 private fun Modifier.glassSurface(backdrop: Backdrop, corner: Dp): Modifier {
     val bright = LocalBrightWallpaper.current
-    val frost = if (bright) Color.White.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.40f)
+    val frost = if (bright) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.36f)  // 0.91.5 P3A：更清透
     val radius = with(LocalDensity.current) { corner.toPx() }
     return this
         .glass(
