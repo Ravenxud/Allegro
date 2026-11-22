@@ -318,57 +318,6 @@ fun TabSwitcherOverlay(
             )
         }
 
-        // 4) 飞行快照（0.88.1 恢复可靠结构）：整屏 → 当前卡片，全分辨率清晰。
-        //    统一 spring 进度（e=p，与全局同曲线）；窗口层仅卡片大小裁剪 + 内容等比补偿；
-        //    进出末端交叉淡出到真实页面。
-        val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
-        val flightBmp = fullShot ?: activePreview ?: thumb ?: stub
-        if (flightBmp != null && screenWidth > 0f) {
-            val flightDir = remember { floatArrayOf(0f, 1f) }
-            val activeIdx2 = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
-            Box(
-                Modifier.graphicsLayer {
-                    val p = pp().coerceIn(0f, 1f)
-                    val lastP = flightDir[0]
-                    if (p != lastP) { flightDir[1] = if (p > lastP) 1f else -1f; flightDir[0] = p }
-                    val e = p
-                    val start = Rect(0f, 0f, screenWidth, screenHeight)
-                    val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
-                    val rect = lerpRect(start, target, e)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left
-                    translationY = rect.top
-                    scaleX = rect.width / start.width.coerceAtLeast(1f)
-                    scaleY = rect.height / start.height.coerceAtLeast(1f)
-                    alpha = if (flightDir[1] < 0f) (e / 0.15f).coerceIn(0f, 1f) else 1f - ((e - 0.82f) / 0.18f).coerceIn(0f, 1f)
-                    clip = true
-                    val rf = smoothstep((e / 0.3f).coerceIn(0f, 1f))
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * rf)
-                },
-            ) {
-                Box(
-                    Modifier
-                        .size(with(density) { screenWidth.toDp() }, with(density) { screenHeight.toDp() })
-                        .graphicsLayer {
-                            val p = pp().coerceIn(0f, 1f)
-                            val e = p
-                            val start = Rect(0f, 0f, screenWidth, screenHeight)
-                            val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
-                            val rect = lerpRect(start, target, e)
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            scaleX = 1f
-                            scaleY = start.height * rect.width / (start.width * rect.height.coerceAtLeast(1f))
-                        },
-                ) {
-                    Image(
-                        bitmap = flightBmp.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
 
 
 
@@ -829,38 +778,43 @@ private fun TabCard(
                         .clip(shape)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
-                    // 0.88.1：恢复可靠结构——当前卡片显示全屏快照/缩略图
-                    val preview = if (active) activeShot ?: tab.preview else tab.preview
-                    if (preview != null) {
-                        Image(
-                            bitmap = preview.asImageBitmap(),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                                        listOf(
-                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.07f),
-                                            MiuixTheme.colorScheme.surfaceVariant,
-                                        ),
-                                    ),
-                                ),
-                        )
-                        Icon(
-                            imageVector = AllegroIcons.Background,
-                            contentDescription = null,
-                            modifier = Modifier.align(Alignment.Center).size(30.dp),
-                            tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    // 0.89.0：卡片**不用缩略图**，改简洁信息卡（favicon/首字符 + 域名）——
+                    // 彻底摆脱缩略图的模糊/重影/缓存问题
+                    val host = runCatching { java.net.URI(tab.url).host }.getOrNull().orEmpty()
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (tab.favicon != null) {
+                            Image(
+                                bitmap = tab.favicon!!.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = (tab.title.ifBlank { host }.firstOrNull()?.toString() ?: "新"),
+                                    color = MiuixTheme.colorScheme.primary,
+                                    fontSize = 20.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page) else host.ifBlank { tab.url },
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
-                    // 右上角关闭：半透明圆底，和 Luna 一致
                     // 0.87.0：48dp 透明命中区（更好点）+ 28dp 视觉圆底（仍轻巧）
                     Box(
                         modifier = Modifier
