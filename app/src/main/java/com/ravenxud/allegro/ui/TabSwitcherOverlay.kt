@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui
 
+import com.ravenxud.allegro.ui.theme.squircle
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animate
@@ -797,7 +798,7 @@ private fun TabCard(
             Modifier
                 .fillMaxWidth()
                 .pressScale()
-                .clip(shape)
+                .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                 .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f))
                 .combinedClickable(
                     onClick = onSelect,
@@ -826,7 +827,7 @@ private fun TabCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.72f)
-                        .clip(shape)
+                        .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
                     // 0.88.1：恢复可靠结构——当前卡片显示全屏快照/缩略图
