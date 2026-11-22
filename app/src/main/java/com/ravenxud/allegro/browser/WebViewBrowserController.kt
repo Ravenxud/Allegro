@@ -1256,9 +1256,8 @@ class WebViewBrowserController(
         }
         requestCopy(window, src) { bitmap ->
             frostInFlight = false
-            // 0.88.2：不再 CPU boxBlur——模糊交给 Compose 的 GPU RenderEffect（Kyant BlurEffect 思路），
-            // 这里只回传清晰小条，模糊在 GPU 上一次完成，延迟大降
-            onCaptured(bitmap)
+            // 预模糊：底栏只要一小条，480 宽足够，交给 Compose 再放大
+            onCaptured(bitmap?.let { blurForSheet(it) })
         }
     }
 
@@ -1483,10 +1482,9 @@ class WebViewBrowserController(
         val vh = if (view.height > 0) view.height else view.measuredHeight
         if (vw <= 0 || vh <= 0) return
         val bitmap = runCatching {
-            // 0.88.9：preview 分辨率 360→720——选中放大回全屏时不糊（修"点进页面一段时间模糊"）
-            val targetWidth = 720
+            val targetWidth = 360
             val targetHeight = (vh.toFloat() / vw * targetWidth)
-                .toInt().coerceIn(1, 1440)
+                .toInt().coerceIn(1, 720)
             val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bmp)
             val scale = targetWidth.toFloat() / vw

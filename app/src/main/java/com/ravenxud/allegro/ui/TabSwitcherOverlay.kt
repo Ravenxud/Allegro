@@ -318,45 +318,55 @@ fun TabSwitcherOverlay(
             )
         }
 
-        // 4) 飞行快照（0.88.7 重写为简单正确实现）：
-        //    · 组合期按进度布局矩形（只一个 Image，成本可控），Image Crop 适配——**不变形**
-        //    · 末端交叉淡出到真实页面；快照清晰全分辨率
-        //    · 转场中真实 WebView 隐藏（BrowserScreen 控制），消除"快照+真实页+卡片"多重影
-        val flightDir2 = remember { floatArrayOf(0f, 1f) }
-        run {
-            val pNow = pp().coerceIn(0f, 1f)
-            if (pNow != flightDir2[0]) {
-                flightDir2[1] = if (pNow > flightDir2[0]) 1f else -1f
-                flightDir2[0] = pNow
-            }
-        }
+        // 4) 飞行快照（0.88.1 恢复可靠结构）：整屏 → 当前卡片，全分辨率清晰。
+        //    统一 spring 进度（e=p，与全局同曲线）；窗口层仅卡片大小裁剪 + 内容等比补偿；
+        //    进出末端交叉淡出到真实页面。
         val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
-        // 0.88.10：兜底绝不用 stub（模糊图）——快照模糊的根源。
-        // 只用清晰图（fullShot/activePreview/thumb）；都没有就不显示飞行块，直接淡入网格
-        val flightBmp = fullShot ?: activePreview ?: thumb
+        val flightBmp = fullShot ?: activePreview ?: thumb ?: stub
         if (flightBmp != null && screenWidth > 0f) {
-            val p = pp().coerceIn(0f, 1f)
+            val flightDir = remember { floatArrayOf(0f, 1f) }
             val activeIdx2 = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
-            val start = Rect(0f, 0f, screenWidth, screenHeight)
-            val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
-            val r = lerpRect(start, target, p)
             Box(
-                Modifier
-                    .offset { IntOffset(r.left.toInt(), r.top.toInt()) }
-                    .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                    .graphicsLayer {
-                        // 进入末端（p>0.82）淡出落位到卡片；退出末端（p<0.15）淡出到真实页
-                        alpha = if (flightDir2[1] < 0f) (p / 0.15f).coerceIn(0f, 1f)
-                            else 1f - ((p - 0.82f) / 0.18f).coerceIn(0f, 1f)
-                    },
+                Modifier.graphicsLayer {
+                    val p = pp().coerceIn(0f, 1f)
+                    val lastP = flightDir[0]
+                    if (p != lastP) { flightDir[1] = if (p > lastP) 1f else -1f; flightDir[0] = p }
+                    val e = p
+                    val start = Rect(0f, 0f, screenWidth, screenHeight)
+                    val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
+                    val rect = lerpRect(start, target, e)
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = rect.left
+                    translationY = rect.top
+                    scaleX = rect.width / start.width.coerceAtLeast(1f)
+                    scaleY = rect.height / start.height.coerceAtLeast(1f)
+                    alpha = if (flightDir[1] < 0f) (e / 0.15f).coerceIn(0f, 1f) else 1f - ((e - 0.82f) / 0.18f).coerceIn(0f, 1f)
+                    clip = true
+                    val rf = smoothstep((e / 0.3f).coerceIn(0f, 1f))
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * rf)
+                },
             ) {
-                Image(
-                    bitmap = flightBmp.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                Box(
+                    Modifier
+                        .size(with(density) { screenWidth.toDp() }, with(density) { screenHeight.toDp() })
+                        .graphicsLayer {
+                            val p = pp().coerceIn(0f, 1f)
+                            val e = p
+                            val start = Rect(0f, 0f, screenWidth, screenHeight)
+                            val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
+                            val rect = lerpRect(start, target, e)
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = 1f
+                            scaleY = start.height * rect.width / (start.width * rect.height.coerceAtLeast(1f))
+                        },
+                ) {
+                    Image(
+                        bitmap = flightBmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
@@ -825,15 +835,8 @@ private fun TabCard(
                         Image(
                             bitmap = preview.asImageBitmap(),
                             contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().graphicsLayer {
-                                // 0.88.8：active 卡片与飞行快照**交叉淡化**——
-                                // 进入时快照淡出(p0.82→1)、卡片同步淡入；退出时反向。
-                                // 同一内容同一时刻只在一处显示，无缝衔接、不重影
-                                if (active) {
-                                    alpha = ((progressProvider() - 0.82f) / 0.18f).coerceIn(0f, 1f)
-                                }
-                            },
                         )
                     } else {
                         // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）
