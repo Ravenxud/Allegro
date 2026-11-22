@@ -15,7 +15,17 @@ import com.ravenxud.allegro.data.repo.HistoryRepository
 import com.ravenxud.allegro.data.repo.TabGroupRepository
 import com.ravenxud.allegro.data.repo.TabsRepository
 
-/** 手写单例容器，替代 Hilt；进程内只初始化一次。 */
+/**
+ * 手写单例容器，替代 Hilt。
+ *
+ * 0.84.3 起重对象改为 `by lazy`：启动期只建首帧/首控必需的那几个
+ * （settings / database / 首控仓库），其余（sync / update / userScriptStore 等）
+ * 推迟到第一次访问才建。
+ *
+ * 为什么：基线里 Application.onCreate 的 23–32ms 几乎全在一次性建 13 个对象
+ * （Room builder、OkHttp 客户端等），其中 sync / update / userScriptStore
+ * 首屏根本用不到。拆分后冷启动只付必需成本，其余摊到使用时。
+ */
 object ServiceLocator {
 
     @Volatile
@@ -24,48 +34,68 @@ object ServiceLocator {
     lateinit var appContext: Context
         private set
 
-    lateinit var database: AppDatabase
-        private set
+    val database: AppDatabase by lazy { AppDatabase.get(appContext) }
 
-    lateinit var tabsRepository: TabsRepository
-        private set
+    val settingsRepository: SettingsRepository by lazy { SettingsRepository(appContext) }
 
-    lateinit var historyRepository: HistoryRepository
-        private set
+    val tabsRepository: TabsRepository by lazy {
+        TabsRepository(database.tabDao(), database.closedTabDao())
+    }
 
-    lateinit var bookmarkRepository: BookmarkRepository
-        private set
+    val tabGroupRepository: TabGroupRepository by lazy {
+        TabGroupRepository(database.tabGroupDao())
+    }
 
-    lateinit var downloadRepository: DownloadRepository
-        private set
+    val historyRepository: HistoryRepository by lazy {
+        HistoryRepository(database.historyDao())
+    }
 
-    lateinit var settingsRepository: SettingsRepository
-        private set
+    val bookmarkRepository: BookmarkRepository by lazy {
+        BookmarkRepository(database.bookmarkDao())
+    }
 
-    lateinit var downloadCenter: DownloadCenter
-        private set
+    val downloadRepository: DownloadRepository by lazy {
+        DownloadRepository(database.downloadDao())
+    }
 
-    lateinit var adBlockRepository: AdBlockRepository
-        private set
+    val downloadCenter: DownloadCenter by lazy {
+        DownloadCenter(appContext, downloadRepository)
+    }
 
-    lateinit var updateRepository: UpdateRepository
-        private set
+    val adBlockRepository: AdBlockRepository by lazy { AdBlockRepository(appContext) }
 
-    lateinit var userScriptStore: UserScriptStore
-        private set
+    val userScriptStore: UserScriptStore by lazy { UserScriptStore(appContext) }
 
-    lateinit var siteSettingsRepository: SiteSettingsRepository
-        private set
+    val siteSettingsRepository: SiteSettingsRepository by lazy {
+        SiteSettingsRepository(appContext)
+    }
 
-    lateinit var tabGroupRepository: TabGroupRepository
-        private set
+    val syncRepository: SyncRepository by lazy {
+        SyncRepository(
+            appContext,
+            bookmarkRepository,
+            siteSettingsRepository,
+            settingsRepository,
+            adBlockRepository,
+        )
+    }
 
-    lateinit var syncRepository: SyncRepository
-        private set
+    // updateRepository 需要 rebind（设置里可改更新源）。
+    // 用 backing field + 惰性 getter：绝不在属性初始化器里访问 appContext / settingsRepository，
+    // 否则在 init() 之前任何一次类加载都可能触发 UninitializedPropertyAccessException → 点图标就闪退。
+    @Volatile
+    private var _updateRepository: UpdateRepository? = null
+
+    val updateRepository: UpdateRepository
+        get() = _updateRepository ?: synchronized(this) {
+            _updateRepository ?: UpdateRepository(appContext, settingsRepository.updateRepo())
+                .also { _updateRepository = it }
+        }
 
     /** 更新源变更后重建仓库实例。 */
+    @Synchronized
     fun rebindUpdateRepo(repo: String) {
-        updateRepository = UpdateRepository(appContext, repo)
+        _updateRepository = UpdateRepository(appContext, repo)
     }
 
     fun init(context: Context) {
@@ -73,28 +103,16 @@ object ServiceLocator {
         synchronized(this) {
             if (initialized) return
             appContext = context.applicationContext
-            database = AppDatabase.get(appContext)
-            tabsRepository = TabsRepository(database.tabDao(), database.closedTabDao())
-            tabGroupRepository = TabGroupRepository(database.tabGroupDao())
-            historyRepository = HistoryRepository(database.historyDao())
-            bookmarkRepository = BookmarkRepository(database.bookmarkDao())
-            downloadRepository = DownloadRepository(database.downloadDao())
-            settingsRepository = SettingsRepository(appContext)
-            downloadCenter = DownloadCenter(appContext, downloadRepository)
-            adBlockRepository = AdBlockRepository(appContext)
-            userScriptStore = UserScriptStore(appContext)
-            siteSettingsRepository = SiteSettingsRepository(appContext)
-            syncRepository = SyncRepository(
-                appContext,
-                bookmarkRepository,
-                siteSettingsRepository,
-                settingsRepository,
-                adBlockRepository,
-            )
-            updateRepository = UpdateRepository(
-                appContext,
-                settingsRepository.updateRepo(),
-            )
+            // 只强制建首帧/首控必需的：settings（主题/引擎）、database 与首控仓库
+            settingsRepository
+            database
+            tabsRepository
+            historyRepository
+            siteSettingsRepository
+            tabGroupRepository
+            downloadCenter
+            adBlockRepository
+            updateRepository  // 惰性建（此刻 appContext 已就绪）
             initialized = true
         }
     }

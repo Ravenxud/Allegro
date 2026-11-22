@@ -1,3 +1,929 @@
+# 0.88.1-beta
+
+**回退到稳定可靠的转场（真实缩放方案经截图证实不工作，回退）。保留全部性能修复。**
+
+## 决定
+
+0.88.0 的"真实 WebView 缩放 + 挖洞透出"经截图分析证实**根本不工作**
+（四卡空白占位、整层半透明、标题重叠、选中卡叠删除按钮）。
+在没有画面验证的条件下继续盲改复杂方案不负责任，故回退到可靠结构。
+
+## 本版 = 稳定结构 + 全部性能修复
+
+- 转场：**全分辨率飞行快照**（清晰、等比不变形、统一 spring、末端交叉淡出）
+- 管理页在上层，按钮正常；当前卡片显示全屏快照
+- 保留 0.87.4 抓帧合并（一次 PixelCopy、后台模糊、隐藏面板不抓图）
+- 保留 0.87.5 底栏磨砂滚动实时跟随
+- 审查修复：抓帧归属在点击瞬间锁定 tabId（异步回调不再被切标签污染）
+
+## 预期看到什么
+
+回到 0.87.x 那套**工作正常**的转场：清晰快照缩成卡片、点卡片放大回全屏、
+按钮可用、不卡、磨砂实时。
+
+## 真实页面缩放（暂停）
+
+0.88.0 的尝试保留在 git 工作区历史中。这类复杂视觉方案需要 adb 截图/帧调试能力
+才能可靠开发，当前环境不具备。暂停，不在无画面验证下盲改。
+
+# 0.88.0-beta
+
+**真实页面缩放（不再用截图）：WebView 用 Android 原生 View 变换，实时、等比、硬件圆角。**
+
+## 技术现实
+
+Compose 的 GraphicsLayer **录不到 WebView**（AndroidView 是独立视图），所以 Kyant 的
+录制方案对网页不适用。真实页面缩放只能用真实 WebView 的变换——本版用
+**Android 原生 View 变换**（等比 scale + translation + `clipToOutline` 硬件圆角），
+自带正确触摸变换、无 Compose 离屏。
+
+## 实现
+
+- `snapshotFlow{tabsProgress}.collect` 驱动 WebView 宿主（PullRefreshLayout）原生变换：
+  等比 scale = r.width/fullW、translation 到当前卡片、硬件圆角裁剪
+  （outline 高度按缩放前补偿、半径补偿视觉恒 20dp）
+- overlay：删飞行快照；背景四块挖洞透出**真实 WebView**（实时页面，非截图）；
+  当前卡片完全透明
+- 管理页在上层（按钮可用），网页在下层实时缩放
+
+## 审查修复（3 个）
+
+- active 卡片连背景/占位都透明（否则挡住洞）
+- translationY 扣除宿主原 statusBarsPadding 偏移（对齐洞）
+- effect 里实时算 activeIdx（切标签不固化）
+
+## 预期看到什么
+
+网页**真实、实时、等比**地缩成当前卡片（画面是活的，不是照片）；管理页背景洞里
+看到的是真实网页；点卡片放大回全屏，全程连贯。按钮正常。
+
+## 回退
+
+删原生变换 effect、overlay 恢复飞行快照/正常背景即可。
+
+# 0.87.5-beta
+
+**底栏磨砂滚动实时跟随（审查问题已修）。**
+
+## 改了什么
+
+- controller 暴露 `contentScrollY: StateFlow<Int>`：滚动回调最前面始终记录
+  （不再受面板可见性限制）
+- 底栏新增滚动监听：滚动中每 120ms 节流抓一次磨砂；**停滚 250ms 后补抓一次**
+  （collectLatest 新事件取消旧协程，只有停滚才执行到补抓）
+- 审查修复：effect 加 key（tab?.id, overlayActive），切标签/进首页时重启，
+  可用性判断不固化
+
+性能：controller 端 90ms 节流 + frostInFlight 防重入 + UI 侧 120ms 节流，
+不轮询、不常驻抓帧（GOTCHAS §8 红线未碰）。
+
+## 预期看到什么
+
+滚动网页时，底栏磨砂**跟着页面内容实时变化**（不再是打开时抓一次就固定）；
+停滚后磨砂校正到最终画面。
+
+## 回退
+
+删底栏滚动 effect 与 controller 的 contentScrollY 记录即可。
+
+# 0.87.4-beta
+
+**卡顿与速率统一大修（jank-investigation + motion-consistency 两份报告，审查 4 问题已修）。**
+
+## 1. 动画速率统一
+
+飞行块不再把 spring 的 p 叠贝塞尔——所有元素（飞行/网格/背景/遮罩）共用
+**同一 spring(1,130) 进度**，速率天然统一，反向换曲线的矩形跳变也消除。
+
+## 2. 卡顿：转场抓帧合并（核心）
+
+打开面板原来是"2–3 次整窗 PixelCopy + 主线程全屏 WebView.draw + 主线程模糊 +
+最多 3 次 preview draw"，全挤在动画起点（极端长帧 5948/8223ms 的来源）。
+
+现改为**一次整窗 PixelCopy**：
+- 新增 `captureForTabSwitcher`：一次回读 → 清晰 full + 模糊 stub
+- **模糊/缩放/复制全在后台线程**，主线程只发布最终图
+- 首页/网页统一走整窗抓帧；删掉主线程全屏 WebView.draw（captureFullForTransition 调用点）
+- 转场前不再 refreshPreviews 抓屏；onSelect 只用被点页已有缩略图
+
+## 3. 隐藏面板不抓图
+
+`onPageFinished`/`selectTab` 的 `captureForSheet` 加 `sheetVisible` 门控——
+面板隐藏时不再整窗预抓（sheet-capture 66 次的来源）。
+
+## 4. 底栏 frost 不再逐帧重组
+
+chromeAlpha 移出 LaunchedEffect key，改 snapshotFlow 可见性阈值驱动抓帧。
+
+## 审查修复（test-engineer 抓的 4 个）
+
+- blurForSheet 回收入参原图 → full 改为**先复制副本**再模糊（后台线程）
+- 打开面板回调加 shotSeq 序号门控，过期回调丢弃
+- onSelect 无 preview 时置 null（不沿用旧图错配），飞行块退 stub 兜底
+- frost 的 snapshotFlow 纳入 barBounds，首抓不漏
+
+## 预期看到什么
+
+打开面板明显不卡（主线程零同步抓取）；进出速率一致；隐藏面板不再后台抓图。
+请导日志看 janky/worst 是否回落到基线（janky 12–26、worst <200ms）。
+
+## 回退
+
+各块独立可回退；整版可回 0.87.3。
+
+# 0.87.3-beta
+
+**UI 迭代第 4 项（收官）：背景主题色纵向渐隐（审查通过）。**
+
+## 改了什么
+
+- 预模糊 stub 透明度 22% → 26%（稍微多一点网页氛围）
+- 全屏统一**黑色 32% 遮罩** → **主题 surface 纵向渐变**：顶部 10% / 底部 48%
+  - 顶部透一点网页色彩氛围，底部更安静（承托新建胶囊与卡片标题）
+  - 浅色模式不再被黑罩压灰，深色模式用主题深色 surface、不发白
+- Brush 以主题色为 key 记忆（主题切换自动重建）；下滑 dragFade 反馈保留；
+  无新增位图/离屏，绘制 lambda 内不创建 Brush
+
+## 预期看到什么
+
+管理页背景从上到下"由透到稳"，顶部能辨认一点当前网页的色彩，底部干净安静。
+浅色不发灰、深色不发白。
+
+## 回退
+
+stub 降回 22%、遮罩恢复 `Color.Black.copy(alpha=0.32f*p*dragFade)` 即可；其余三项不受影响。
+
+---
+
+**UI 迭代四项全部完成**：① 卡片层次 ② 新建主胶囊 ③ 顶栏轻玻璃 ④ 背景渐隐。
+方案与验收：docs/reviews/tab-ui-iteration.md。
+
+# 0.87.2-beta
+
+**UI 迭代第 3 项：顶栏轻玻璃化（审查通过，总高 68dp 不变）。**
+
+## 改了什么（仅顶栏）
+
+- 标题与两个动作收进一个**半透明浮层**：28dp 圆角 + surface 78% + 1dp/onSurface 8% 细描边
+  （"轻玻璃"是因为浮层下面是已有的预模糊 stub，**不接新 Backdrop、不加离屏**）
+- 标题 20sp/SemiBold；更多/关闭按钮改**透明底** 44dp（图标 20dp/onSurface 84%），
+  不再是两个白色圆盘
+- Row 总高仍 **68dp**：网格首行位置与飞行落点不变
+
+## 预期看到什么
+
+顶栏变成一个轻盈的浮动导航层，与下方卡片形成"导航层/内容层"的清晰分层；
+更多与关闭更轻，标题仍是顶栏最强文字。亮/暗网页背景上都应可读（不够可读就把 78% 提到 88%）。
+
+## 回退
+
+移除 Row 的 shape/background/border/水平 padding，恢复两个 CircleIconButton 即可。
+
+# 0.87.1-beta
+
+**UI 迭代第 2 项：底部改"新建主胶囊"，完成按钮降中性（审查通过）。**
+
+## 改了什么（仅底部操作区）
+
+- **新建标签页**升级为占剩余宽度的**主胶囊**：primary 92% 底、onPrimary 图文、
+  Add 图标 + 16sp/Medium 文案——第一眼就知道主动作在哪
+- **隐身浏览**保留为次胶囊（surface 86%）
+- **移除底部"N 个标签页"胶囊**（与顶栏标题重复；关闭功能由 ✓ 和顶栏关闭承担）
+- **完成 ✓** 从 primary 降为中性（surface 86%），退居次要层级
+- 左右与网格 12dp 边线对齐；全部 heightIn(min) 不裁字、pressScale 保留
+
+## 预期看到什么
+
+底部只有一个明确主动作"新建标签页"；完成按钮不再抢戏；控件不再挤、边线整齐。
+点主胶囊新建普通标签、次胶囊新建隐身标签、✓ 关闭管理页——动作不变。
+
+## 回退
+
+恢复原底部 Row 即可（本项不碰网格与飞行，可独立撤销）。
+
+# 0.87.0-beta
+
+**UI 迭代第 1 项：卡片层次与标题留白（motion-designer 方案，审查通过）。**
+
+## 改了什么（4 处，均在 TabSwitcherOverlay，几何零变化）
+
+1. **卡片底色**：`surfaceVariant` → `surface 88%`，卡片从背景轻轻浮出
+2. **普通卡内描边**：加 1dp / onSurface 8% 细腻边界（无外部阴影）；
+   当前卡仍独占 2dp/primary 85% + 6% 淡罩，互斥不叠加
+3. **标题留白再分配**：预览后间距 6→4dp，标题行底部 +2dp、水平 6→8dp——
+   上 4 + 下 2 = 原 6dp，**行高不变**，文字更不贴边
+4. **关闭按钮**：视觉圆底 26→28dp，外层 **48dp 透明命中区**（更好点），
+   图标 14dp / onSurface 84%
+
+## 预期看到什么
+
+普通卡边界干净、轻轻浮出；当前卡仍最醒目；标题有底部留白；
+关闭按钮看着轻巧但更容易点中。预览尺寸、飞行落点、当前页快照全部不变。
+
+## 回退
+
+四项各自独立可回退（详见 docs/reviews/tab-ui-iteration.md 第①项）。
+
+# 0.86.8-beta
+
+**动画再放缓（180→130）；新标签页（首页）也显示页面；修异步截图时序。**
+
+## 改动
+
+1. **动画**：弹簧 stiffness 180 → **130**（再放缓）
+2. **新标签页显示页面**：首页是 Compose（无 WebView），打开面板时用
+   `captureThumb` 整窗 PixelCopy 清晰截图（含首页壁纸/快捷入口）作为当前卡片内容
+3. **审查修复（test-engineer）**：PixelCopy 异步回调原先无校验，旧回调可能覆写新快照。
+   加**抓取序号门控**：每次抓取/换快照/关闭都递增 `shotSeq`，回调只接受最新序号的结果，
+   过期回调直接丢弃
+
+## 预期看到什么
+
+- 开关面板更缓、更从容
+- 在**新标签页**上打开管理页：当前卡片也显示首页画面（壁纸、快捷入口），不再空白
+- 快速开关/切换不会出现旧图错配
+
+## 回退
+
+stiffness 回调；首页分支去掉即恢复空白；序号门控可去（不建议）。
+
+# 0.86.7-beta
+
+**动画放缓（320→180）；管理页当前标签显示网页页面；交付前子代理审查并修复其发现的问题。**
+
+## 改动
+
+1. **动画速率**：进出弹簧 stiffness 320 → **180**（115 嫌慢、320 嫌快，取中间）
+2. **当前标签显示网页页面**：TabGrid/TabCard 新增 `activeShot` 参数，
+   当前卡片优先显示全屏快照（清晰），没有再退到缩略图/占位——管理页里能看到网页内容
+3. **审查修复（test-engineer 发现）**：`fullShot` 原先不绑定标签，关闭当前/其他标签后
+   旧图会错配给新 active。现加 `tabsFullShotTabId`：抓取/选中时记录所属标签，
+   传给 overlay 前校验 `tabId == activeTabId`，不匹配就不用（自动退回缩略图）
+
+## 流程
+
+本版起：**每次交付前先跑 assembleDebug + testDebugUnitTest，并交 test-engineer 静态审查**，
+发现问题修复后再交付。本版即按此流程（审查→修复→复测通过）。
+
+## 预期看到什么
+
+- 开关面板速率适中（不快不慢）
+- 管理页里当前标签卡片显示清晰的网页页面
+- 关闭标签后不错位、不错图
+
+## 回退
+
+stiffness 回调；activeShot 传 null 即恢复原行为；tabId 校验去掉即回退（不建议）。
+
+# 0.86.6-beta
+
+**结构简化：用"全分辨率飞行快照"实现层级视觉，一次性解决遮罩/圆角不齐/卡顿。**
+
+## 为什么换结构
+
+0.86.0–0.86.5 的"下层整屏网页缩放 + 上层挖洞"结构天生昂贵：
+整屏 Scaffold 的圆角 clip 要全屏离屏、挖洞又要一层，遮罩没挖洞还会罩住网页。
+日志里 janky 42–59 远高于基线。
+
+## 新结构（视觉不变，问题源全去掉）
+
+- **取消**下层整屏网页缩放、背景挖洞、第二层遮罩压网页——Scaffold/底栏恢复可靠行为
+- 网页+底栏的一体缩进改由**全分辨率飞行快照**承担：整屏 → 当前卡片
+- 飞行图 = `tabsFullShot`（全分辨率，清晰），选中其他标签时换成被点页的图
+- **等比不变形**：窗口层（仅卡片大小的 clip，便宜）+ 内容层等比补偿
+- 进出分轨曲线、末端交叉淡出到真实页面（沿用 0.85.x 验证过的逻辑）
+- 管理页在上层，按钮原生可点；背景正常，不再挖洞
+
+## 预期看到什么
+
+- 打开面板：网页清晰、等比地缩成当前卡片（不变形），管理页在下一层渐露
+- 圆角对齐、无多余遮罩、不卡（无全屏离屏）
+- 点哪张放大哪张，末端柔和淡入真实页面
+
+## 回退
+
+恢复 0.86.5 结构或整版回退；核心转场集中在 TabSwitcherOverlay 飞行块。
+
+# 0.86.5-beta
+
+**修层级转场的卡顿 / 错位 / 放大错对象（三处根因各修一处）。**
+
+## 1. 卡顿：去掉离屏挖洞
+
+`ClipOp.Difference` 每帧全屏离屏渲染（saveLayer），日志里掉帧 janky 50–59、
+单帧最差 5948ms。改为**上/下/左/右四块矩形直绘**绕开洞：底色与淡模糊图都按块画，
+**零离屏**。
+
+## 2. 错位：洞跟随网页当前位置
+
+洞原先固定在最终卡片位，转场中网页还在移动就对不上。改为洞 = `lerp(全屏, 卡片, p)`
+的**当前网页矩形**：转场中洞随网页移动，静止时洞=卡片位，始终对齐。
+
+## 3. 放大错对象
+
+选中其他标签时，原来放大的是打开面板时抓的旧页快照。改为 onSelect 时
+**快照换成被点页的缩略图**（与卡片上显示的一致），窗口目标 = 新 active 的卡片位——
+点哪张就放大哪张；抓不到再抓全屏快照兜底。
+
+## 预期看到什么
+
+- 开关面板明显不卡了（离屏渲染已去）
+- 缩小/放大全程网页与背景洞对齐，不错位
+- 点哪张卡片就放大哪张，放大起始图与卡片内容一致
+
+若还卡，导出诊断日志发我（看 janky/worst 是否回落到基线水平）。
+
+## 回退
+
+三处各自独立可回退；整版可回到 0.86.4。
+
+# 0.86.4-beta
+
+**修管理页按钮全失效（正确方案）：管理页移回上层 + 背景挖洞透出下层缩小的网页。**
+
+## 根因（前几次没修对的原因）
+
+0.86.0–0.86.3 把管理页放在网页层**下面**。Compose 的触摸命中是"上层优先"：
+上层的全屏容器（NavDisplay/Scaffold）挡住了下层管理页的所有按钮——
+跟 WebView 禁触摸、快照都无关，是**层级本身**的问题。
+
+## 正确方案
+
+- **管理页移回上层**（z-order 在网页层之上）：按钮原生可点（和旧模型一致）
+- **网页在下层**继续等比缩放（快照方案保留）
+- **背景挖洞**：管理页背景用 `drawIntoCanvas` + `ClipOp.Difference`，
+  把当前卡片矩形挖成透明——下层缩小的网页卡片**清晰透出**，其余区域照常底色+淡模糊图
+- 挖洞矩形跟随当前 activeTabId：选中其他卡片时与网页放大目标同步
+- 点当前卡片 = overlay 的 onSelect → 放大回一级
+
+## 预期看到什么
+
+- 管理页**所有按钮恢复可用**（这次是真的，层级对了）
+- 网页+底栏一体缩成卡片，透过管理页背景的"洞"清晰可见，不压缩不变形
+- 选中放大回全屏，进出同一弹簧
+
+## 回退
+
+overlay 移回下层、背景恢复原 Box+Image、或整版回退到 0.85.6。
+
+# 0.86.3-beta
+
+**修管理页按钮全部失效：转场改用全分辨率快照（不再用活 WebView）；关闭动画统一回弹簧。**
+
+## 1. 按钮全失效的根因与换方案
+
+0.86.0–0.86.2 把**活 WebView**放在上层做缩放，但它的触摸区域不随 graphicsLayer 缩小，
+全屏拦截了下层管理页的所有按钮（禁触摸/OnTouchListener 都治标不治本）。
+
+**换方案**：转场改用**全分辨率高清快照**（Compose Image，命中随缩放正常）：
+- 打开面板时先抓当前页全屏快照（`captureFullForTransition`，按 WebView 实际尺寸，清晰）
+- 面板期间 WebView 本体 GONE（不再拦截任何触摸），同位置显示快照
+- 快照随窗口层等比缩放，**按钮恢复可点**
+- 关闭时 WebView 立即恢复，快照在末端（p<0.12）交叉淡出，衔接真实页面
+- 首页是 Compose 不需快照，直接随窗口缩放
+
+## 2. 关闭动画不自然
+
+0.86.2 的 200ms 加速太急。进出统一回 **spring(1,320)**：同一弹簧双向播放，
+速率天然一致、可打断，关闭也自然。
+
+## 预期看到什么
+
+- 面板里**所有按钮恢复可用**（新建/排序/最近关闭/卡片点选/关闭/长按）
+- 缩小的网页卡片清晰（全分辨率快照）；选中放大回全屏时末端柔和淡入真实页面
+- 进出动画同一手感，关闭不再"猛一收"
+
+## 回退
+
+快照方案回退：AndroidView visibility 去 showTabs 项、删快照 Image 与状态、
+onDismissed 恢复；动画恢复指定 spec。
+
+# 0.86.2-beta
+
+**修面板按钮失效 + 动画提速（开/关分轨）。**
+
+## 1. 标签页按钮失效
+
+**根因（高度怀疑）**：WebView 是真实 View，触摸区域不随 graphicsLayer 缩小，
+面板打开时仍全屏拦截下层管理页的触摸。
+
+**修法**：`showTabs` 时禁用网页触摸——宿主 `isEnabled=false` +
+`OnTouchListener` 消费（网页在面板打开时不响应触摸，本来就是既定边界）。
+
+## 2. 动画偏慢
+
+`tabsProgress` 弹簧 115 → **打开 spring(1,320)**（利落）；**关闭 200ms 加速曲线**
+（motion-designer 的开/关分轨建议）。减少动画设置下仍为 0。
+
+## 预期看到什么
+
+- 面板里新建/排序/最近关闭/卡片按钮恢复可点（若仍有个别失效，告诉我具体哪个）
+- 开关面板明显更快：打开利落、关闭更快不拖
+
+## 回退
+
+WebView update 恢复原样；transitionSpec 恢复 spring(1,115)。
+
+# 0.86.1-beta
+
+**修"压缩页面"：缩小时网页等比缩放、不变形，顶部对齐、超出卡片部分裁掉。**
+
+## 根因
+
+0.86.0 对整个 Scaffold 做 scaleX/scaleY 非等比缩放：卡片比例（0.72）和全屏比例不同，
+网页被压扁/拉伸，内容变形。
+
+## 改动：窗口与内容两层分离
+
+- **窗口层**（新增外层 Box）：只负责显示窗口的位置、大小与圆角裁剪（全屏 → 卡片）
+- **内容层**（Scaffold）：等比补偿——宽/高按同一比例缩，`scaleY = fullH·r.width/(fullW·r.height)`，
+  网页保持原始宽高比，顶部对齐卡片，超出底部的部分被窗口裁掉（Safari 同款）
+
+底栏仍随网页一体缩进；数学上全屏时补偿系数 = 1，无影响。
+
+## 预期看到什么
+
+打开标签面板：网页**不变形**地缩小，卡片里显示的是网页**顶部区域**（等比），
+底部超出卡片的部分被裁掉。点回去等比放大还原。
+
+## 回退
+
+去掉窗口层 Box、Scaffold graphicsLayer 恢复 0.86.0 的整体非等比缩放即可。
+
+# 0.86.0-beta
+
+**标签页交互模型重做：Safari 式层级——网页+底栏一起缩进，管理页是下一层，选中放大回一级。**
+
+## 新模型（用户定义的交互）
+
+```
+一级：网页 + 底栏（全屏）
+  ↓ 点标签按钮：整个网页层（含底栏）缩成当前卡片，向后退
+二级：管理页网格在下一层渐露；当前卡片 = 真实 WebView 缩小版（清晰、不是截图）
+  ↓ 点某卡片：网页从二级放大回一级全屏
+```
+
+## 实现（4 处）
+
+1. **整个 Scaffold 缩放**（[BrowserScreen](app/src/main/java/com/ravenxud/allegro/ui/BrowserScreen.kt)）：
+   `tabsProgress` 驱动 scale/translation/圆角，网页+底栏作为一体缩进；
+   变换所需量在组合期读好（GOTCHAS §15），共享 `gridCardRect`/`lerpRect`（internal 化）
+2. **底栏不再淡出**：随 Scaffold 整体缩进（去掉 alpha/translation 里的 tabsProgress 项）
+3. **管理页移下层**：TabSwitcherOverlay 移到 BrowserNavHost 之前（z-order 在网页下）；
+   删除截图飞行元素与 FlightEasing（真实 WebView 取代，0.85.6 的模糊硬切从根上消失）
+4. **当前卡片留空 + 点击遮罩**：网格里当前卡片不画缩略图（真实网页停在那）；
+   点当前网页卡片 = 放大回一级（遮罩只盖当前卡片，其他卡片照常可点）
+
+## 预期看到什么（真机验证）
+
+- 点标签按钮：**网页和底栏一起缩小**，滑进当前卡片的位置，下面露出管理页网格
+- 当前标签的卡片是**清晰的实时网页**（缩小但清晰），不是模糊截图
+- 点其他卡片：那个网页放大回全屏；点当前卡片：直接放大回去
+- 进出手感由同一弹簧驱动，速率一致
+
+## 已知边界（第 1 步不做，留第 2 步）
+
+- 转场中网页不响应触摸（缩放期间）；面板打开时点当前卡片只能回全屏
+  （该卡片的关闭/长按菜单被点击遮罩挡住，第 2 步细化）
+- 下滑关闭手势、其他卡片与真实网页的联动细节待第 2 步
+
+## 回退
+
+Scaffold graphicsLayer 恢复原 backProgress-only；底栏恢复淡出；overlay 移回上层；
+恢复飞行元素（git 里 0.85.6 的代码）。改动集中，可整版回退。
+
+# 0.85.6-beta
+
+**修"缩略图放大回真实页面割裂"：退出末端交叉淡化，不再硬切。**
+
+## 根因
+
+退出转场里飞行图（360 宽旧缩略图，放大到全屏会模糊）**全程不透明**，
+到全屏那一下面板移除、真实 WebView 一帧硬切出现——模糊旧图瞬间跳成清晰真页，
+感知就是"割裂"。
+
+## 改动（仅飞行图 alpha 一处）
+
+- 进入：不变（接近卡片 e>0.82 淡出，露出真实卡片）
+- 退出：最后 15% 行程（e<0.15）飞行图淡出，底下的真实 WebView 交叉淡入，
+  衔接是渐变而不是硬切。方向用 0.85.1 的 flightDir，不触发重组
+
+## 预期看到什么
+
+选中标签关面板：缩略图放大接近全屏时**渐渐淡出**，真实页面**同步淡入**，
+不再有一帧跳变。若真实页恢复慢导致末端略空，告诉我，把淡出窗口调短（0.15→0.08）。
+
+## 回退
+
+alpha 改回 `1f - ((e - 0.82f) / 0.18f).coerceIn(0f, 1f)` 单一表达式。
+
+# 0.85.5-beta
+
+**修标签卡片标题被圆角遮盖：标题行右移 6dp。**
+
+## 根因
+
+外层卡片 `clip(20dp 圆角)`，标题行（favicon + 文字）没有内边距、贴着卡片左边缘，
+左下角的圆角裁剪会盖住文字开头。
+
+## 改动
+
+标题 Row 加 `padding(horizontal = 6.dp)`：favicon 与文字一起右移，避开圆角裁剪区；
+右侧同样留 6dp，长标题省略号也不会贴到右圆角。
+
+## 预期看到什么
+
+每张卡片的标题完整显示，不再被左下圆角裁掉；标题与卡片边缘有自然间距。
+若还想更靠右/靠左，只调这一个值。
+
+## 回退
+
+删掉该 Row 的 `modifier = Modifier.padding(horizontal = 6.dp)`。
+
+# 0.85.4-beta
+
+**标签页卡片精致化（UI 美化第 1 步）：选中态更醒目、占位图更美观、标题有层次。**
+
+## 改了什么（3 处视觉微调，不动几何/阴影/飞行常量）
+
+1. **选中态**：描边 1.5dp/45% → **2dp/85%** 主题色，并加 6% 主题色淡罩——
+   当前标签一眼可辨；沿用"不用粗蓝框、不加外部阴影"的既有决策
+2. **无预览占位**：Copy 图标（语义不符）→ `Background` 图片图标 + 主题色淡渐变底，
+   空白卡片不再显得"坏了"
+3. **标题**：当前标签标题加 Medium 字重，与其他标签拉开层次
+
+## 预期看到什么（真机验证）
+
+打开标签面板：当前标签有一圈更清晰的描边和极淡的主题色罩；
+没缩略图的卡片是淡渐变 + 图片图标；当前标签的标题略粗。
+整体更精致，但布局、卡片大小、动画完全没变。
+
+不喜欢某一处可以单独回退（三处互不依赖）。
+
+# 0.85.3-beta
+
+**标签缩略图持久化：内存 LRU 8 张 + 磁盘 WebP 30 张，重启后自动回填。并修 P1-1。**
+
+## 做了什么
+
+[PreviewCache](app/src/main/java/com/ravenxud/allegro/browser/PreviewCache.kt) 重写为两级缓存：
+- 内存 LRU 8 张（不变）；磁盘 `filesDir/previews/<tabId>.webp`（有损 WebP q80，
+  单张约 20–50KB），最多 30 个文件，超出删最旧
+- `refreshPreviews()` 改为：**先磁盘回填**（IO 协程，不占主线程、不抓屏），
+  磁盘也没有且有活 WebView 的才抓屏（仍最多 3 张 + 摊帧）
+- **隐身标签不持久化**（只留内存）；关标签删内存+磁盘文件；位图只写应用私有目录
+
+## 修 P1-1：LRU 上限被 TabState 强引用绕过
+
+原实现位图同时给 LRU 和 `TabState.preview`，淘汰只清缓存侧，状态侧一直持有全部位图。
+现加 `onEvicted` 回调：内存淘汰时同步把对应 `TabState.preview` 置 null，
+上限真正生效；被淘汰的标签下次开面板会从磁盘/抓屏补齐。
+
+## 预期看到什么
+
+装 0.85.3 → 开几个网页 → 杀进程重进 → 打开标签面板：
+**卡片直接显示上次的缩略图**（从磁盘读），不再是一片空白等重抓。
+标签特别多时，最久没看的卡片会先空着再补上（LRU 淘汰属正常）。
+
+## 回退
+
+PreviewCache 换回纯内存版、refreshPreviews 恢复只抓屏即可；磁盘残留文件不影响旧版。
+
+# 0.85.2-beta
+
+**修团队审核发现的 3 个 P0（数据丢失/崩溃源）+ 1 个截图 bug。全是稳定性修复，无 UI 变化。**
+
+## P0-1/P0-2 深链启动或标签截断 → 永久丢标签
+
+**根因**：冷启动带深链时完全不走 `restoreTabs()`；恢复中若用户先开了标签，
+`restoreTabs()` 直接放弃已读出的存档；且恢复只 `take(8)`。
+之后 `onPause` 的 `persistNow()` 拿内存里少量标签整表覆盖（先 DELETE 再插），
+未恢复的标签被永久清掉。
+
+**修法**：
+- `restoreTabs()` 改为**合并**：恢复期间新开的标签保留在前，存档中不在内存的
+  按原顺序追加；已在内存的以内存为准
+- 深链启动也先 `restoreTabs()` 再 `openTab(deepLink)`（[MainActivity](app/src/main/java/com/ravenxud/allegro/MainActivity.kt)）
+- 删除 `MAX_RESTORED_TABS` 截断：标签元数据全量恢复，内存由 WebView 池上限 +
+  preview LRU 控制（元数据本身极小）
+
+## P0-3 DiagLog 共享 SimpleDateFormat，多线程格式化可带崩进程
+
+**根因**：`SimpleDateFormat` 非线程安全，`format()` 又在锁外执行；
+主线程 WebView 回调与 `shouldInterceptRequest` 工作线程并发进入。
+
+**修法**：换 `java.time.DateTimeFormatter`（不可变、线程安全，minSdk 33 可用）。
+日志格式不变。
+
+## 附带：Rect.intersect 忽略返回值
+
+`captureBarFrost` 里无交集时 src 不变，会拿屏外矩形去 PixelCopy。
+改为 `if (!src.intersect(...) || src.isEmpty) return`。
+
+## 验证
+
+- 原有 A/B 标签 → 杀进程 → 从外部链接冷启动 → 退出再进：**A/B 都还在**
+- 超过 8 个标签 → 重启 → 全部保留
+
+## 回退
+
+三处独立：restoreTabs 恢复旧"放弃+take(8)"逻辑、MainActivity 深链分支还原、
+DiagLog 换回 SimpleDateFormat（不建议，那是崩溃源）。
+
+# 0.85.1-beta
+
+**修"进入和退出动画速率不统一"：进出各用一条曲线，两个方向都快出慢收。**
+
+## 根因
+
+0.85.0 把主转场换成强调减速曲线后，进入（p 0→1）起步快、落位缓；
+但**退出是同一条曲线反向播放**（p 1→0），e 在高位缓降 → 退出起步拖沓。
+一进一出，速率感就对不上。
+
+## 改动（仅飞行缩略图一处）
+
+- 进入：仍用 `FlightEasing(0.05, 0.7, 0.1, 1)`（强调减速）
+- 退出：新增 `ExitFlightEasing(0.42, 0, 1, 1)`（加速曲线）——p 下降时 e 快速离开 1，
+  退出**起步快**，消失前缓收
+- 方向追踪：`remember { floatArrayOf(lastP, dir) }`，普通数组在 graphicsLayer 里读写，
+  **不触发重组**；手势可打断，方向每帧更新
+
+## 预期看到什么
+
+开面板和关面板，缩略图的"动起来那一下"都干脆，收尾都柔和——两个方向手感一致。
+若退出觉得太急，把 `ExitFlightEasing` 的第一个参数调小（如 0.3）即可。
+
+## 回退
+
+`graphicsLayer` 里三分支改回单一 `FlightEasing.transform(p)`，删 `flightDir` 与 `ExitFlightEasing`。
+
+# 0.85.0-beta
+
+**标签页动画优化第 1 项：主转场改强调减速曲线（iOS/SwiftUI 风格），更跟手。**
+
+## 改了什么（只此一处）
+
+`TabSwitcherOverlay` 飞行缩略图的进度插值：
+- 旧：`smoothstep(p)`——对称 S 曲线，起步慢、收尾也慢，快速打开时感觉"拖"
+- 新：`CubicBezierEasing(0.05, 0.7, 0.1, 1)`——起步快、贴近卡片时缓收（强调减速）
+
+新增私有 `FlightEasing`（纯函数，graphicsLayer 每帧调用安全）。
+**不动**：入场卡片的 smoothstep/easeOutBack、圆角收放节奏、关闭动画、Motion 令牌。
+
+## 预期看到什么（真机验证）
+
+打开标签面板：飞行缩略图**起步更干脆**，接近落位时**减速更明显**；
+关闭面板同理。整体"跟手"，不拖泥带水。若觉得起步太冲或落位太软，告诉我，
+只调 `FlightEasing` 的四个参数即可，不影响其他动画。
+
+## 回退
+
+`TabSwitcherOverlay.kt` 里 `FlightEasing.transform(p)` 改回 `smoothstep(p)`，删 FlightEasing 定义。
+
+# 0.84.6-beta
+
+**修"点图标就闪退"：ServiceLocator 的 updateRepository 初始化顺序缺陷 + 崩溃兜底提前。**
+
+## 根因（高度怀疑）
+
+0.84.3 把 `updateRepository` 写成 `@Volatile var … = uninitializedUpdate()`，
+而 `uninitializedUpdate()` 要访问 `appContext` 和 `settingsRepository`。
+属性初始化器在**类加载时就可能跑**，此刻 `init()` 还没执行、`appContext` 未赋值
+→ `UninitializedPropertyAccessException` → Application 早期就崩，UI 起不来、日志导不出。
+这正是"点图标就闪退"的典型形态。
+
+## 改动
+
+1. **updateRepository 改 backing field + 惰性 getter**
+   （[ServiceLocator](app/src/main/java/com/ravenxud/allegro/di/ServiceLocator.kt)）：
+   `_updateRepository: UpdateRepository? = null`，getter 里 `?: synchronized` 惰性建。
+   属性初始化器不再访问任何 lateinit 成员，彻底消除"类加载即崩"。
+
+2. **崩溃兜底提到 onCreate 第一行**（[SimpleBrowserApp](app/src/main/java/com/ravenxud/allegro/SimpleBrowserApp.kt)）：
+   先于 DiagLog.init / ServiceLocator.init。且崩溃时先 `Log.e("AllegroCrash", …)`
+   打 logcat——即使 DiagLog 还没 init、文件写不了，logcat 也一定抓得到。
+
+## 验证
+
+装 0.84.6 → 点图标。
+- **能正常打开了** → 坐实是 updateRepository 初始化顺序问题，修复生效
+- **还闪退** → 用 adb / 日志工具抓 `AllegroCrash` tag，堆栈直接给出真凶；
+  或告诉我你手机能否用「日志猫 / MatLog」类工具读 logcat
+
+## 回退
+
+updateRepository 若需回退，恢复成普通 `by lazy` 也可以（rebind 用单独的 var）；
+关键是**不要在属性初始化器里碰 lateinit 成员**。
+
+# 0.84.5-beta
+
+**排障：加固预热与崩溃日志（用户反馈闪退，先排雷 + 确保能抓到堆栈）。**
+
+## 背景
+
+用户在 0.84.x 后反馈开启闪退。无 adb、无堆栈，先加固最可疑的预热路径，
+并确保崩溃堆栈一定能落盘（否则永远是瞎猜）。
+
+## 改动（3 处，都是"防崩 + 留证"）
+
+1. **预热失败不致命**（[WebViewPool.prewarm](app/src/main/java/com/ravenxud/allegro/browser/WebViewPool.kt)）：
+   整个创建过程 try/catch，失败则 `prewarmDisabled = true` 本进程不再预热，
+   退回"用时再建"。预热是优化、不是必需，绝不能让优化项把 App 弄崩。
+   成功/失败都记 `prewarm` 日志。
+
+2. **预热时机后移**（[MainActivity](app/src/main/java/com/ravenxud/allegro/MainActivity.kt)）：
+   `decorView.post` → `decorView.postDelayed(…, 300)`，等首帧真正绘制完再预热，
+   避开 WebView 首初始化与首帧渲染的争用；dispatch 层再包一层 onFailure 记日志。
+
+3. **崩溃行必落盘**（[DiagLog.logSync](app/src/main/java/com/ravenxud/allegro/util/DiagLog.kt)）：
+   改为**先直接 append 崩溃行**（绕过队列与锁），再尽力补积压。
+   即使补写失败/锁被占，崩溃行也已进文件——这是定位闪退的关键线索。
+
+## 预期
+
+- 若闪退由预热引起：这版应不再崩，日志里有 `prewarm failed: …`
+- 若还崩：崩溃堆栈这次**一定能**导出（设置 → 诊断 → 导出诊断日志），
+  发来即可精确定位，不用再猜
+
+## 回退
+
+三处各自独立可回退；无 UI / 数据迁移。
+
+# 0.84.4-beta
+
+**阶段 2 收尾：标签缩略图 LRU 缓存（上限 8 张，防内存膨胀）。**
+
+## 做了什么
+
+新增 `browser/PreviewCache.kt`：用 `LruCache` 统一收口标签缩略图，
+上限 **8 张**（单张约 360×720 ARGB ≈ 1MB，8 张约 8MB 可控）。
+
+- `capturePreview` 写入改走 `previewCache.put`，再同步到 `TabState.preview` 供 UI 读
+- `closeTab` 清掉对应缩略图（不为已关标签占位）
+- `release()` 里 `previewCache.clear()`
+- 超出上限时 `LruCache` 自动回收最久未用的；被逐出的标签下次开面板时
+  发现 `preview == null` 会重新抓（复用 0.84.0 的"最多补 3 张 + 摊帧"逻辑）
+
+## 取舍
+
+不持久化：接受"重启后逐步补齐"（GOTCHAS §10 的既定取舍）。
+LRU 只解决"标签多的时候位图无限常驻内存"，不改变重启行为。
+
+## 回退
+
+删 `PreviewCache.kt` 与 3 处调用（put / remove / clear），
+`capturePreview` 末尾恢复直接 `updateTab { copy(preview = bitmap) }` 即可。
+
+# 0.84.3-beta
+
+**阶段 1 第三项：ServiceLocator 拆分（重对象延迟初始化，砍启动期 23–32ms）。**
+
+## 做了什么
+
+`ServiceLocator` 里 13 个对象原本在 `Application.onCreate` 一次性建完。
+现改为 `by lazy`，启动期只强制建首帧/首控必需的 8 个
+（settings / database / tabs / history / siteSettings / tabGroup / downloadCenter / adBlock），
+其余（**sync / update / userScriptStore**）推迟到首次访问。
+
+- 更新源可改，`updateRepository` 用 `@Volatile var` + `@Synchronized rebindUpdateRepo` 保持可写
+- `init()` 幂等不变；`database` 本身仍是单例 `AppDatabase.get`
+
+## 为什么有效
+
+基线 Application 初始化 23–32ms 里，sync（WebDAV 配置 + OkHttp）、update、userScriptStore
+首屏根本用不到，却一直占着冷启动时间。拆分后冷启动只付必需成本。
+
+## 回退
+
+把 `by lazy` 属性换回 `lateinit var`、在 `init()` 里全部提前 new 出来即可；
+`rebindUpdateRepo` 逻辑不变。无 UI / 数据迁移。
+
+## 验证
+
+装 0.84.3 → 冷启动 → 导出日志。
+预期 `perf-app-create` 低于 0.84.0 的 23–32ms；`perf-first-frame` 冷启动也应更短。
+进「同步」「更新」设置页时应正常（lazy 首次访问才建）。
+
+# 0.84.2-beta
+
+**阶段 1 第二项：WebView 预热（砍首开页的 ~412ms 冷启动）。**
+
+## 做了什么
+
+启动时先创建一个 TabWebView 但不绑任何标签，让 WebView 内核/渲染进程提前初始化；
+首个真实标签到来时直接复用这个"热"实例。
+
+- `WebViewPool` 加预热槽：`prewarm()` 在主线程创建实例挂进槽里；`get()` 优先复用；
+  `clear()` 一并销毁预热实例（防泄漏）
+- `MainActivity` 用 `decorView.post {}` 触发：让出主线程给首帧绘制，预热不抢首帧时间
+
+## 为什么有效
+
+0.84.0 基线：首开页 1466ms，其中约 412ms 是 openTab → page-start（WebView 创建 +
+内核初始化）。预热把这段挪到首帧之后的空闲时间，用户点第一个链接时内核已经热了。
+
+## 回退
+
+删 `WebViewPool` 的 `prewarmed` 槽与 `prewarm()`、`get()` 里的复用分支，
+以及 `MainActivity` 末尾的 `decorView.post {}` 块即可；无 UI / 数据依赖。
+
+## 验证
+
+装 0.84.2 → 冷启动 → 直接开一个网页 → 导出诊断日志。
+预期 `perf-first-page` 明显低于 0.84.1 的 1466ms（若仍在 ~1400ms，说明预热没生效，
+可能首开页早于预热完成，需要把触发点提前）。
+
+# 0.84.1-beta
+
+**阶段 1 第一项：DiagLog 异步化（主线程不再同步写文件）。顺手修 0.84.0 打点的数据 bug。
+含 0.84.0 真机基线。**
+
+## 0.84.0 真机基线（两次冷启，本机实测）
+
+| 指标 | 冷启 #1 | 冷启 #2 |
+|---|---|---|
+| 冷启动（首帧） | 205ms | 151ms |
+| Application 初始化 | 32ms | 23ms |
+| Activity 初始化 | 22ms | 14ms |
+| 首开页 | 3ms（误采 about:blank，见下） | **1466ms**（百度；其中约 412ms 是 openTab → page-start，即 WebView 创建） |
+| 10s 窗口掉帧 | 1009 帧 / janky 26 / severe 9 / worst 168ms | 1158 帧 / janky 12 / severe 0 / worst 30ms |
+
+结论：
+1. 冷启动 150–200ms 已经很快，优化空间主要在**首开页的 WebView 创建（约 412ms）** → 阶段 1 的 WebView 预热直接对着它
+2. 首启掉帧集中在首页渲染 + 壁纸解码 + 面板抓帧；二次冷启明显好转（缓存生效）
+3. Application 初始化 23–32ms 是 ServiceLocator 一次性建 13 个对象的成本 → 阶段 1 拆延迟初始化
+
+## 1. DiagLog 异步化
+
+**根因**：`log()` 在调用线程同步 `appendText`，而调用点多在主线程的 UI / WebView 回调上
+（导航事件、页面 start/finish、面板抓帧），属主线程 IO；0.84.0 还往上加了 3–4 条启动日志。
+
+**改动**（[DiagLog.kt](app/src/main/java/com/ravenxud/allegro/util/DiagLog.kt)）：
+- `log()` 只入队，一个守护线程统一落盘；单锁保证"队列顺序 = 文件顺序"
+- 守护线程空闲时 `wait()` 阻塞，不占 CPU；轮转逻辑（256KB → 保留后半段）不变
+- **崩溃路径单独走 `logSync()`**：未捕获异常时进程马上要死，异步队列来不及落盘；
+  `logSync` 先按序写掉积压行再写崩溃行，顺序不会乱
+- `read()` / `currentFile()`（导出入口）先 flush 再读，用户导出的是全量
+
+## 2. 修 first-page 误采 about:blank
+
+**根因**：新标签的 about:blank 占位页 3ms 就 finish，被 `PerfTrace` 当成首开页记了 3ms，
+真开网页时却因为 `firstPageDone` 已置位而丢数据（0.84.0 日志里冷启 #2 的
+`perf-first-page 1466ms` 是侥幸——那次冷启恰好没先加载占位页）。
+
+**改动**：start/finish 两侧都跳过 `about:blank` / 空 URL。真实页面才是首开页；
+另一个标签的占位页 finish 也不能抢收尾。
+
+## 回退
+
+两项互相独立，可分别回退：
+- 异步化：`DiagLog.kt` 换回同步版，`SimpleBrowserApp` 里 `logSync` 改回 `log`
+- first-page 修复：删掉 `PerfTrace` 里的 `isPlaceholder` 判断
+
+无数据迁移、无 UI 依赖、无行为变化（用户可感知的只有日志一条不丢）。
+
+# 0.84.0-beta
+
+**1.0 阶段 0：性能打点（冷启动 / 首帧 / 首开页 / 掉帧计数）。只加观测，不改任何 UI 与行为。**
+
+## 为什么先做这个
+
+阶段 1–3 要做的都是"更快、更省"，但没有基线时改完只能凭感觉，也无法判断
+某次改动到底是优化还是回归。这一版把四个数字固定写进 `DiagLog`（设置 → 诊断 →
+导出诊断日志即可拿到），后续每版都能纵向对比。
+
+## 打了什么
+
+| 事件 | 含义 |
+|---|---|
+| `perf-start` 起算点 | `Process.getStartUptimeMillis()`，进程真实起点 |
+| `perf-app-create` | `Application.onCreate` 耗时 + 距进程起点的总时长 |
+| `perf-activity-create` | `MainActivity.onCreate` 耗时（含 `ServiceLocator.init`、控制器构造、`setContent`） |
+| `perf-first-frame` | 进程起点 → 第一帧（`cold=` 即冷启动），另附距 `Application.onCreate` 的时长 |
+| `perf-first-page` | 首个页面 `onPageStarted` → `onPageFinished`（加载完成代理指标） |
+| `perf-summary` | 启动窗口结束时的一行汇总：`coldStart / appCreate / activityCreate / firstPage / frames / janky / severe / worst` |
+
+## 实现要点
+
+- 新增 `util/PerfTrace.kt`，全局一个 object，四个阶段各自只记一次
+- 首帧用一次 `Choreographer.postFrameCallback` 测：比 `viewTreeObserver` 更接近
+  "用户真的看到画面"，且测完即走
+- **掉帧统计只在启动后 10s 窗口内**开逐帧回调，窗口一到立即不再续挂。
+  刻意不常驻：GOTCHAS §8 的教训就是"常驻采样把机器拖热"
+- 掉帧判定：帧间隔 > 16.7ms 记一次 `janky`，> 50ms 另记 `severe`，并保留 `worst`
+
+## 已知局限
+
+- `perf-first-page` 是"加载完成"，不是首屏内容可见（WebView 不暴露 FCP）；
+  用作纵向对比足够，不要当成 LCP
+- 掉帧窗口固定 10s：只覆盖冷启动 + 首页停留，切标签/二级页转场的掉帧要等阶段 3
+  再看是否值得加按场景采样
+
+## 回退
+
+删掉 `PerfTrace.kt` 与 3 处调用（`SimpleBrowserApp.onCreate`、`MainActivity.onCreate`、
+`WebViewBrowserController.onPageStarted/onPageFinished`）即可，无数据迁移、无 UI 依赖。
+
 # 0.83.0-beta
 
 **1.0 第一步：设置页加搜索（按分组关键词过滤）。**

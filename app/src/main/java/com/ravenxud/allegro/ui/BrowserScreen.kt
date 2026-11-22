@@ -46,7 +46,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -70,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Image
@@ -119,6 +124,8 @@ import com.ravenxud.allegro.ui.screens.UserScriptsScreen
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.ravenxud.allegro.ui.theme.Motion
 import com.ravenxud.allegro.ui.theme.resolveDark
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -192,6 +199,12 @@ fun BrowserScreen(
     }
     var tabsStub by remember { mutableStateOf<Bitmap?>(null) }
     var tabsThumb by remember { mutableStateOf<Bitmap?>(null) }
+    // 0.86.3：面板转场用全分辨率快照（替代活 WebView，修按钮被拦截）
+    var tabsFullShot by remember { mutableStateOf<Bitmap?>(null) }
+    var tabsFullShotTabId by remember { mutableStateOf<String?>(null) }
+    // 0.86.8：抓取序号——PixelCopy 异步回调只接受最新一次的结果，旧回调自动作废
+    val shotSeq = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
     // 2b2：**栈是唯一事实源**。screen 由栈顶派生，不再单独持有可写状态。
     // 这条规则来自两次回归（0.68.0 闪退、0.68.2 顶栏透明占位）：
@@ -344,7 +357,9 @@ fun BrowserScreen(
     val reduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
     val tabsProgress by tabsTransition.animateFloat(
         transitionSpec = {
-            if (reduceMotion) tween(0) else spring(dampingRatio = 1f, stiffness = 115f)
+            // 0.86.3：进出统一 spring(1,320)——同一弹簧双向播放，速率天然一致、可打断，
+            // 关闭不再用 200ms 加速（太急、不自然）
+            if (reduceMotion) tween(0) else spring(dampingRatio = 1f, stiffness = 130f)
         },
         label = "tabsProgress",
     ) { if (it) 1f else 0f }
@@ -545,14 +560,26 @@ fun BrowserScreen(
     /** 2b3：浏览器 UI 现在是 NavDisplay 的 Root entry。 */
     @Composable
     fun BrowserRootView() {
+            // 0.86.0：层级模型所需的量在组合期读好（GOTCHAS §15：graphicsLayer 里不能读 CompositionLocal）
+            val panelDensity = androidx.compose.ui.platform.LocalDensity.current
+            val panelCfg = androidx.compose.ui.platform.LocalConfiguration.current
+            val panelFullW = with(panelDensity) { panelCfg.screenWidthDp.dp.toPx() }
+            val panelFullH = with(panelDensity) { panelCfg.screenHeightDp.dp.toPx() }
+            val panelStatusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(panelDensity).toFloat()
+            val panelActiveIdx = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
+
             Scaffold(
                 modifier = Modifier
                     .padding(start = railWidth.dp)
                     .graphicsLayer {
-                    val p = backProgress.coerceIn(0f, 1f)
-                    scaleX = 1f - 0.06f * p
-                    scaleY = 1f - 0.06f * p
-                    alpha = 1f - 0.25f * p
+                    // 0.86.6：撤掉全屏窗口/内容双层缩放（离屏 clip 太贵）。
+                    // 网页+底栏的一体缩进改由"全分辨率飞行快照"承担（见 TabSwitcherOverlay）
+                    run {
+                        val p = backProgress.coerceIn(0f, 1f)
+                        scaleX = 1f - 0.06f * p
+                        scaleY = 1f - 0.06f * p
+                        alpha = 1f - 0.25f * p
+                    }
                 },
                 bottomBar = {
                     val barColor by animateColorAsState(
@@ -611,23 +638,31 @@ fun BrowserScreen(
                     // WebView 现在铺到底栏下面：抓「底栏正上方一条」预模糊，当磨砂底
                     // 只在「需要变」的时候抓：打开/切换标签、加载进度变化。
                     // 之前是 260ms 死循环做 PixelCopy（GPU 回读），静置时也在烧 —— 全局卡顿的主要来源之一。
-                    LaunchedEffect(tab?.id, tab?.url, chromeAlpha, overlayActive, tab?.isLoading) {
-                        val b = barBounds
-                        val usable = !overlayActive && chromeAlpha > 0.05f && b != null &&
-                            b.height > 1f && tab?.url != "about:blank"
-                        if (usable && b != null) {
-                            val strip = android.graphics.Rect(
-                                b.left.toInt(),
-                                (b.top - b.height).toInt().coerceAtLeast(0),
-                                b.right.toInt(),
-                                b.top.toInt(),
-                            )
-                            controller.captureBarFrost(strip) { bitmap ->
-                                frost = bitmap?.asImageBitmap()
-                            }
-                        } else if (frost != null) {
-                            frost = null
+                    // 0.87.4：chromeAlpha 移出 key——否则 chrome 动画每帧重启 effect 并抓帧。
+                    // 改用 snapshotFlow 把 chromeAlpha 折成"可见性"阈值，仅穿越时抓一次
+                    LaunchedEffect(tab?.id, tab?.url, overlayActive, tab?.isLoading) {
+                        androidx.compose.runtime.snapshotFlow {
+                            chromeAlpha > 0.05f && barBounds?.let { it.height > 1f } == true
                         }
+                            .distinctUntilChanged()
+                            .collect { visible ->
+                                val b = barBounds
+                                val usable = !overlayActive && visible && b != null &&
+                                    b.height > 1f && tab?.url != "about:blank"
+                                if (usable && b != null) {
+                                    val strip = android.graphics.Rect(
+                                        b.left.toInt(),
+                                        (b.top - b.height).toInt().coerceAtLeast(0),
+                                        b.right.toInt(),
+                                        b.top.toInt(),
+                                    )
+                                    controller.captureBarFrost(strip) { bitmap ->
+                                        frost = bitmap?.asImageBitmap()
+                                    }
+                                } else if (frost != null) {
+                                    frost = null
+                                }
+                            }
                     }
                     // 加载中再低频补两次，让磨砂跟着页面变化
                     LaunchedEffect(tab?.isLoading, tab?.id) {
@@ -643,9 +678,35 @@ fun BrowserScreen(
                             controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
                         }
                     }
+                    // 0.87.5：底栏磨砂滚动实时跟随——滚动中每 120ms 节流抓一次；
+                    // collectLatest 新事件取消旧协程，只有停滚 250ms 后才执行到补抓
+                    // key 带 tab/overlayActive：切标签或进首页时重启 effect，可用性判断不固化
+                    LaunchedEffect(tab?.id, overlayActive) {
+                        var lastFrost = 0L
+                        controller.contentScrollY.collectLatest {
+                            val b = barBounds
+                            val usable = !overlayActive && chromeAlpha > 0.05f && b != null &&
+                                b.height > 1f && tab?.url != "about:blank"
+                            if (usable && b != null) {
+                                val strip = android.graphics.Rect(
+                                    b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
+                                    b.right.toInt(), b.top.toInt(),
+                                )
+                                val now = android.os.SystemClock.uptimeMillis()
+                                if (now - lastFrost > 120L) {
+                                    lastFrost = now
+                                    controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
+                                }
+                                kotlinx.coroutines.delay(250)
+                                controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
+                            }
+                        }
+                    }
+
                     Surface(
                         color = Color.Transparent,
                         modifier = Modifier.graphicsLayer {
+                            // 0.86.6：恢复随面板淡出下移（网页缩成卡片时底栏向下退出）
                             alpha = chromeAlpha * (1f - tabsProgress)
                             translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
                         },
@@ -822,18 +883,25 @@ fun BrowserScreen(
                                             count = state.tabs.size,
                                             modifier = Modifier.height(40.dp).width(btnWidth).graphicsLayer { alpha = btnAlpha },
                                         ) {
-                                            controller.refreshPreviews()
+                                            // 0.87.4：转场前不再抓 preview（不抢主线程）；
+                                            // 一次整窗抓帧同时产出模糊 stub 与清晰 fullShot（首页/网页统一）
                                             if (lowRam) {
                                                 tabsStub = null
                                                 tabsMounted = true
                                                 showTabs = true
                                             } else {
-                                                controller.captureStub { bitmap ->
-                                                    tabsStub = bitmap
+                                                val seq = shotSeq.intValue + 1
+                                                shotSeq.intValue = seq
+                                                // 点击瞬间就锁定归属标签（异步回调里再读 activeTabId 会被切标签污染）
+                                                val ownerTab = state.activeTabId
+                                                controller.captureForTabSwitcher { stub, full ->
+                                                    if (seq != shotSeq.intValue) return@captureForTabSwitcher  // 过期回调丢弃
+                                                    tabsStub = stub
+                                                    tabsFullShot = full
+                                                    tabsFullShotTabId = ownerTab
                                                     tabsMounted = true
                                                     showTabs = true
                                                 }
-                                                controller.captureThumb { bitmap -> tabsThumb = bitmap }
                                             }
                                         }
                                     }
@@ -874,7 +942,9 @@ fun BrowserScreen(
                                 controller.attachHost(container)
                             }
                         },
-                        update = { view -> view.visibility = if (overlayActive) View.GONE else View.VISIBLE },
+                        update = { view ->
+                            view.visibility = if (overlayActive) View.GONE else View.VISIBLE
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
@@ -886,18 +956,7 @@ fun BrowserScreen(
                                 scaleY = s2
                             },
                     )
-        
-                    // 编辑中：点页面空白处先收键盘（WebView 是真实 View，收不到 Compose 的点击）
-                    if (focused) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { focusManager.clearFocus() },
-                        )
-                    }
+
 
                     // A1/A2：随二级页进度压暗背景（8%）；alpha 在 drawBehind 内读，避免每帧重组
                     Box(
@@ -911,6 +970,7 @@ fun BrowserScreen(
         
                     LaunchedEffect(tab?.isLoading) {
                         if (tab?.isLoading == false) swipe.value?.isRefreshing = false
+
                     }
         
                     // 注意：二级页期间**不能**把首页移出组合 —— 首页的 backdrop 图层是靠绘制录制的，
@@ -1084,6 +1144,7 @@ fun BrowserScreen(
             }
     }
 
+
             com.ravenxud.allegro.ui.nav.BrowserNavHost(
                 stack = navStack,
                 // 栈即事实源：pop 后 screen 自动派生
@@ -1092,13 +1153,26 @@ fun BrowserScreen(
                 secondaryContent = { RenderSecondary(it) },
             )
 
+    // 0.86.4：管理页移回**上层**（触摸被上层全屏容器拦截是按钮失效的根因），
+    // 网页在下层缩放；管理页背景"挖洞"让缩小的网页卡片透出。
     TabSwitcherOverlay(
         visible = showTabs,
         stub = tabsStub,
         thumb = tabsThumb,
+        fullShot = if (tabsFullShotTabId == state.activeTabId) tabsFullShot else null,
         progressProvider = { tabsProgress },
         state = state,
-        onSelect = { controller.selectTab(it); showTabs = false },
+        onSelect = { id ->
+            controller.selectTab(id)
+            // 0.86.5：选中哪张就放大哪张——快照换成被点页的缩略图（与卡片上显示的一致），
+            // 窗口目标 = 新 active 的卡片位；抓不到缩略图再抓全屏快照兜底
+            // 0.87.4：只用被点页已有缩略图；没有就置 null（飞行块退 stub 兜底），
+            // 绝不沿用旧图（会错配），也绝不在动画起点同步抓 WebView
+            tabsFullShot = state.tabs.firstOrNull { t -> t.id == id }?.preview
+            tabsFullShotTabId = id
+            shotSeq.intValue++
+            showTabs = false
+        },
         onClose = { controller.closeTab(it) },
         onNew = { controller.openTab("about:blank"); showTabs = false },
         onNewIncognito = { controller.openTab("about:blank", incognito = true); showTabs = false },
@@ -1113,6 +1187,10 @@ fun BrowserScreen(
         onDismissed = {
             tabsMounted = false
             tabsStub = null
+            showWebShot = false
+            tabsFullShot = null
+            tabsFullShotTabId = null
+            shotSeq.intValue++
         },
         onCloseOthers = { controller.closeOtherTabs(it) },
         onMoveToGroup = { moveTabId = it },
@@ -1120,6 +1198,8 @@ fun BrowserScreen(
         onCopyLink = { controller.copyToClipboard(it) },
         simplify = lowRam,
     )
+
+
             com.ravenxud.allegro.ui.components.PageToastHost(message = pageToast)
 
     }

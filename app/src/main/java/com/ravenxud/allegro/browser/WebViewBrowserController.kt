@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,7 +66,6 @@ class WebViewBrowserController(
     companion object {
         const val HOME_URL = "https://www.baidu.com"
         private const val MAX_LIVE_WEBVIEWS = 4
-        private const val MAX_RESTORED_TABS = 8
         private const val TAG = "StubCapture"
         private const val TAG_OFFLINE = "OfflinePage"
         private const val ERROR_ABORTED = -3
@@ -85,7 +85,15 @@ class WebViewBrowserController(
 
     private var host: FrameLayout? = null
 
+    /** 提前初始化 WebView 内核；主线程调用，让首个真实页面省去冷启动。 */
+    fun prewarmWebView() = pool.prewarm()
+
     private val pool = WebViewPool(context, this)
+    private val previewCache = PreviewCache(context).apply {
+        // P1-1 修复：内存 LRU 淘汰时同步清掉 TabState 里的强引用，
+        // 否则状态列表一直持有全部位图，8 张上限形同虚设
+        onEvicted = { id -> updateTab(id) { it.copy(preview = null) } }
+    }
     private val jsInjector = JsInjector(JsRegistry.default())
     private val desktopProxy = com.ravenxud.allegro.desktop.DesktopProxy()
 
@@ -149,8 +157,25 @@ class WebViewBrowserController(
         _state.value.activeTabId?.let { showTab(it) }
     }
 
-    /** 取 WebView；若是首次创建且有存档，则跨进程还原页面。 */
-    private fun ensureView(tabId: String): TabWebView {
+    /**
+     * 0.86.3：标签面板转场用的**全分辨率**快照（主线程）。
+     * 与 capturePreview 的 360 宽不同，这里按 WebView 实际尺寸抓，缩小后仍清晰。
+     * 为什么需要：活 WebView 的触摸区域不随 graphicsLayer 缩小，会全屏拦截管理页按钮；
+     * 转场改用高清快照（Compose Image，命中随缩放正常），WebView 本体面板期间 GONE。
+     */
+    override fun captureFullForTransition(): Bitmap? {
+        val view = activeView() ?: return null
+        val w = if (view.width > 0) view.width else view.measuredWidth
+        val h = if (view.height > 0) view.height else view.measuredHeight
+        if (w <= 0 || h <= 0) return null
+        return runCatching {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bmp))
+            bmp
+        }.getOrNull()
+    }
+
+    /** 取 WebView；若是首次创建且有存档，则跨进程还原页面。 */    private fun ensureView(tabId: String): TabWebView {
         val view = pool.get(tabId)
         view.settings.textZoom = textZoomPercent
         pendingStates.remove(tabId)?.let { bytes ->
@@ -195,7 +220,7 @@ class WebViewBrowserController(
     }
 
     override fun selectTab(tabId: String) {
-        if (_menu.value == null) captureForSheet()
+        if (sheetVisible) captureForSheet()  // 0.87.4：隐藏面板不抓整窗
         val current = _state.value
         if (current.activeTabId == tabId) return
         val tab = current.tabs.firstOrNull { it.id == tabId } ?: return
@@ -219,6 +244,7 @@ class WebViewBrowserController(
 
     override fun closeTab(tabId: String) {
         com.ravenxud.allegro.util.DiagLog.log("close-tab", tabId)
+        previewCache.remove(tabId)  // 关标签时清掉缩略图，别让缓存为已关标签占位
         navTrail.remove(tabId)
         val current = _state.value
         val index = current.tabs.indexOfFirst { it.id == tabId }
@@ -419,15 +445,18 @@ class WebViewBrowserController(
             val groups = runCatching { tabGroups.load() }.getOrDefault(emptyList())
             _state.update { it.copy(isRestoring = false, groups = groups) }
 
-            // 用户在恢复完成前已经开了标签（点了快捷方式/深链），放弃恢复，避免把新标签顶掉
-            if (_state.value.tabs.isNotEmpty()) return@launch
             if (saved.isEmpty()) return@launch
 
             saved.forEach { entity ->
                 entity.state?.let { pendingStates[entity.id] = it }
             }
 
-            val restored = saved.take(MAX_RESTORED_TABS).map {
+            // 0.85.2 修 P0：恢复 = 合并，不是放弃/截断。
+            // - 恢复期间用户或深链新开的标签保留在前，存档里不在内存的按原顺序追加；
+            //   已在内存的以内存为准（避免把新标签顶掉）
+            // - 不再 take(MAX_RESTORED_TABS)：标签元数据全量恢复，内存由 WebView 池
+            //   上限和 preview LRU 控制；截断会让 persistNow 整表覆盖时永久丢标签
+            val restoredAll = saved.map {
                 TabState(
                     id = it.id,
                     url = it.url,
@@ -436,8 +465,12 @@ class WebViewBrowserController(
                     groupId = it.groupId,
                 )
             }
-            // 冷启动一律停在首页：恢复出来的标签放在列表里，但不激活、不加载
-            _state.update { it.copy(tabs = restored, activeTabId = null) }
+            _state.update { current ->
+                val existingIds = current.tabs.map { it.id }.toSet()
+                val toAdd = restoredAll.filter { it.id !in existingIds }
+                // activeTabId 不动：深链/用户已开的保持激活，否则仍停在首页
+                current.copy(tabs = current.tabs + toAdd)
+            }
         }
     }
 
@@ -445,6 +478,7 @@ class WebViewBrowserController(
     override fun release() {
         persistNow()
         pool.clear()
+        previewCache.clear()
         host = null
         scope.cancel()
     }
@@ -453,6 +487,8 @@ class WebViewBrowserController(
 
     override fun onPageStarted(view: TabWebView, url: String) {
         com.ravenxud.allegro.util.DiagLog.log("page-start", url)
+        // 阶段 0：只统计本次启动的第一个页面
+        com.ravenxud.allegro.util.PerfTrace.onFirstPageStarted(url)
         if (isRedirectLoop(view.tabId, url)) {
             val desktop = _state.value.tabs.firstOrNull { it.id == view.tabId }?.desktopMode == true
             com.ravenxud.allegro.util.DiagLog.log("redirect-loop", "desktop=$desktop $url")
@@ -579,8 +615,9 @@ class WebViewBrowserController(
 
     override fun onPageFinished(view: TabWebView, url: String) {
         com.ravenxud.allegro.util.DiagLog.log("page-finish", url)
+        com.ravenxud.allegro.util.PerfTrace.onFirstPageFinished(url)
         // 页面加载完成时刷新面板底图（此刻 WebView 可见、面板未打开）→ 绝不抓到面板自身
-        if (_menu.value == null) captureForSheet()
+        if (sheetVisible) captureForSheet()  // 0.87.4：隐藏面板不抓整窗
         updateTab(view.tabId) {
             it.copy(
                 url = keepRealUrl(it, displayUrl(it, url)),
@@ -1153,6 +1190,25 @@ class WebViewBrowserController(
         _sheetSnapshot.value = null
     }
 
+    override fun captureForTabSwitcher(onReady: (Bitmap?, Bitmap?) -> Unit) {
+        val activity = context as? android.app.Activity ?: return onReady(null, null)
+        val window = activity.window ?: return onReady(null, null)
+        val decor = window.decorView
+        if (decor.width <= 0 || decor.height <= 0) return onReady(null, null)
+        // 0.87.4：一次整窗 PixelCopy 同时产出清晰 full 与模糊 stub。
+        // 替代原先"2–3 次整窗回读 + 主线程全屏 WebView.draw + 主线程模糊"，
+        // 模糊与缩放在后台线程执行，主线程只发布最终图
+        requestCopy(window, android.graphics.Rect(0, 0, decor.width, decor.height)) { bitmap ->
+            if (bitmap == null) return@requestCopy onReady(null, null)
+            CoroutineScope(Dispatchers.Default).launch {
+                // blurForSheet 会 recycle 入参原图 → full 必须先复制副本（后台线程，主线程零成本）
+                val full = runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                val stub = runCatching { blurForSheet(bitmap) }.getOrNull()
+                withContext(Dispatchers.Main) { onReady(stub, full) }
+            }
+        }
+    }
+
     override fun captureStub(onCaptured: (Bitmap?) -> Unit) {
         val activity = context as? android.app.Activity ?: return onCaptured(null)
         val window = activity.window ?: return onCaptured(null)
@@ -1192,8 +1248,9 @@ class WebViewBrowserController(
             return
         }
         val src = android.graphics.Rect(rect)
-        src.intersect(0, 0, decor.width, decor.height)
-        if (src.isEmpty) {
+        // 0.85.2：intersect 的返回值必须检查——无交集时它返回 false 且 src 保持原样，
+        // 不检查就会拿一个完全在屏幕外的矩形去 PixelCopy（抓不到/全黑）。
+        if (!src.intersect(0, 0, decor.width, decor.height) || src.isEmpty) {
             frostInFlight = false
             return
         }
@@ -1287,7 +1344,12 @@ class WebViewBrowserController(
         )
     }
 
+    private val _contentScrollY = MutableStateFlow(0)
+    override val contentScrollY: StateFlow<Int> = _contentScrollY.asStateFlow()
+
     override fun onContentScrolled(view: TabWebView, scrollY: Int) {
+        // 0.87.5：滚动始终记录（底栏磨砂滚动跟随用），不受面板可见性限制
+        _contentScrollY.value = scrollY
         if (!sheetVisible) return
         // 1) 立刻用位移平移玻璃：零延迟跟手（不需要重新抓图）
         _sheetScrollDelta.value = (scrollY - capturedScrollY).coerceIn(-4000, 4000)
@@ -1392,13 +1454,24 @@ class WebViewBrowserController(
         val activeId = _state.value.activeTabId
         val queue = tabs.filter { it.id == activeId || it.preview == null }.map { it.id }
         if (queue.isEmpty()) return
-        // 一次开面板最多补 3 张，其余留给下次：首次进入时所有标签都没图，
-        // 同步连抓 N 次会把主线程卡住（用户反馈的"第一次切换标签页卡顿"）。
-        queue.take(3).forEachIndexed { index, id ->
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                { runCatching { capturePreview(id) } },
-                16L * index,
-            )
+        scope.launch {
+            // 0.85.3：先磁盘回填（不抓屏、不占主线程），重启后面板不再全空。
+            // 只补 preview==null 的；活动标签内容可能已变，跳过回填、走抓屏。
+            queue.filter { it != activeId }.forEach { id ->
+                if (_state.value.tabs.firstOrNull { it.id == id }?.preview != null) return@forEach
+                val disk = previewCache.loadFromDisk(id)
+                if (disk != null) updateTab(id) { it.copy(preview = disk) }
+            }
+            // 磁盘也没有的（且有活 WebView 才能抓）才抓屏，最多 3 张 + 摊帧
+            val need = _state.value.tabs.filter {
+                (it.id == activeId || it.preview == null) && pool.peek(it.id) != null
+            }.map { it.id }
+            need.take(3).forEachIndexed { index, id ->
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    { runCatching { capturePreview(id) } },
+                    16L * index,
+                )
+            }
         }
     }
 
@@ -1419,6 +1492,10 @@ class WebViewBrowserController(
             view.draw(canvas)
             bmp
         }.getOrNull() ?: return
+        // 写入统一走 LRU 缓存：上限 8 张，超出回收最久未用的，防止标签多的时候位图常驻内存
+        // 写入统一走两级缓存：内存 LRU 8 张 + 磁盘 WebP（隐身标签不持久化）
+        val incognito = _state.value.tabs.firstOrNull { it.id == id }?.incognito == true
+        previewCache.put(id, bitmap, persist = !incognito)
         updateTab(id) { it.copy(preview = bitmap) }
     }
 

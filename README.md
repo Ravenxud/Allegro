@@ -20,12 +20,14 @@
 ## 构建
 
 ```bash
-# 环境：JDK 17 + Gradle 9.9.1 + AGP 9.5.1 + compileSdk 37
-./gradlew assembleDebug          # 13 MB，可调试
-./gradlew assembleRelease        # 3.6 MB，R8 + 资源收缩
-./gradlew testDebugUnitTest      # 107 个用例
-./gradlew lintDebug              # 0 error 才能合并
+# 环境：JDK 21 + Gradle 9.9.1 + AGP 9.5.1 + compileSdk 37
+# 注意：该检出没有 gradlew wrapper，用绝对路径的 gradle
+export GRADLE_USER_HOME=/opt/gradle-home
+/opt/tools/gradle-9.9.1/bin/gradle :app:assembleDebug --console=plain \
+  -Pandroid.aapt2FromMavenOverride=/opt/aapt2shim/aapt2
 ```
+
+详见 [docs/BUILD.md](docs/BUILD.md)。
 
 若在 aarch64 Linux 上 `aapt2` 无法执行，需要 qemu shim：
 
@@ -39,7 +41,10 @@ gradle -Pandroid.aapt2FromMavenOverride=/opt/aapt2shim/aapt2 assembleDebug
 
 | 文档 | 内容 |
 |---|---|
-| [docs/HANDOFF.md](docs/HANDOFF.md) | 交接说明：代码地图、架构约定、踩过的坑、下一步 |
+| [AGENTS.md](AGENTS.md) | **给接手 AI 的第一页**：铁律、目录地图、坑索引、下一步 |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | 当前状态：已完成 / 已知限制 / 1.0 计划 |
+| [docs/BUILD.md](docs/BUILD.md) | 本环境构建、aapt2 shim、无 adb 的验证方式 |
+| [docs/GOTCHAS.md](docs/GOTCHAS.md) | 15 条真实回归与正确做法 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层与模块职责 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 技术决策记录（ADR） |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 迭代路线 |

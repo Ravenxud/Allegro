@@ -27,6 +27,7 @@ import com.ravenxud.allegro.data.model.SearchEngines
 import com.ravenxud.allegro.di.ServiceLocator
 import com.ravenxud.allegro.ui.BrowserScreen
 import com.ravenxud.allegro.ui.theme.BrowserTheme
+import com.ravenxud.allegro.util.PerfTrace
 
 /**
  * 唯一 Activity：主题由 [BrowserTheme] 驱动，UI 交给 [BrowserScreen]。
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PerfTrace.markActivityStart()
         enableEdgeToEdge()
         // 网页输入框获得焦点时要能看到键盘、且页面不被遮住
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -92,12 +94,23 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
         registerBackHandler()
 
-        val deepLink = extractUrl(intent)
-        if (deepLink != null) {
-            controller.openTab(deepLink)
-        } else {
-            controller.restoreTabs()
-        }
+        // 阶段 0 打点：此刻起等第一帧，再开掉帧统计窗口
+        PerfTrace.onActivityCreated()
+
+        // 0.85.2 修 P0：深链启动也必须恢复存档——restoreTabs 内部是合并逻辑，
+        // 不会顶掉深链新开的标签；否则退出时整表覆盖会永久清掉未恢复的旧标签
+        controller.restoreTabs()
+        extractUrl(intent)?.let { controller.openTab(it) }
+
+        // 阶段 1：首帧之后再预热 WebView 内核。
+        // 用 decorView.post + 再延迟 300ms：等首帧真正绘制完、主线程空闲，
+        // 且避开 WebView 首次初始化与首帧渲染的争用（0.84.2 直接 post 在某些时机可能撞车）
+        window.decorView.postDelayed({
+            runCatching { (controller as? WebViewBrowserController)?.prewarmWebView() }
+                .onFailure {
+                    com.ravenxud.allegro.util.DiagLog.log("prewarm-dispatch", "failed: ${it.message}")
+                }
+        }, 300)
     }
 
     override fun onNewIntent(intent: Intent) {

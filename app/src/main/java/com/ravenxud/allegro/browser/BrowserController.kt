@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.browser
 
+import android.graphics.Bitmap
 import android.webkit.WebView
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,6 +27,15 @@ interface BrowserController {
     fun attachHost(container: android.widget.FrameLayout)
 
     /** 为当前标签生成缩略图（打开标签面板前调用）。 */
+    /** 0.87.5：网页滚动位置（底栏磨砂滚动跟随后用）。 */
+    val contentScrollY: StateFlow<Int>
+
+    /** 0.87.4：一次整窗抓帧，同时产出模糊 stub 与清晰 full（转场用，后台模糊）。 */
+    fun captureForTabSwitcher(onReady: (stub: Bitmap?, full: Bitmap?) -> Unit)
+
+    /** 面板转场用全分辨率快照（默认 null，由 WebView 实现覆盖）。 */
+    fun captureFullForTransition(): Bitmap? = null
+
     fun refreshPreview()
 
     /** 为**所有**标签补缩略图：缺图的、或 URL 变了的才重抓，避免每次开面板全量重绘。 */
