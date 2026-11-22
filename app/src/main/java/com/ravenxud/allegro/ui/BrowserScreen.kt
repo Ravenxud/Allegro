@@ -965,13 +965,13 @@ fun BrowserScreen(
 
 
                     // A1/A2：随二级页进度压暗背景（8%）。
-                    // 0.90.2：drawBehind → graphicsLayer alpha（secondary-transition 报告：
-                    // drawBehind 每帧逼根页整层重录，是转场唯一恒定的全屏开销；改后只调图层透明度）
+                    // 0.90.3 修黑屏：graphicsLayer 必须在 background **之前**——
+                    // 否则黑色背景不在图层内、不受 alpha 控制，一直全屏黑（0.90.2 的 bug）
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(Color.Black)
-                            .graphicsLayer { alpha = 0.08f * secondaryProgress.value },
+                            .graphicsLayer { alpha = 0.08f * secondaryProgress.value }
+                            .background(Color.Black),
                     )
         
                     LaunchedEffect(tab?.isLoading) {

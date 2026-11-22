@@ -1,3 +1,18 @@
+# 0.90.3-beta
+
+**修浏览网页一直黑屏（0.90.2 压暗修饰符顺序 bug）。**
+
+## 根因
+
+0.90.2 把压暗改成 `background(Color.Black).graphicsLayer { alpha = ... }`——
+**background 写在 graphicsLayer 前面**，黑色背景不在图层内、不受 alpha 控制，
+一直全屏黑（GOTCHAS §1 同款修饰符顺序问题）。
+
+## 修法
+
+改为 `graphicsLayer { alpha = ... }.background(Color.Black)`——
+graphicsLayer 在前，黑色背景在其图层内被 alpha 控制。浏览器根 alpha=0 不压暗。
+
 # 0.90.2-beta
 
 **全面性能优化（三份研究报告 + 审查闭环）。**
