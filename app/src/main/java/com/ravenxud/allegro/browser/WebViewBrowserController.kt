@@ -175,6 +175,18 @@ class WebViewBrowserController(
         }.getOrNull()
     }
 
+    /**
+     * 0.88.13：多个新标签页共用首页缩略图。
+     * 新标签页（about:blank）内容都是首页，但只有显示过的才能被抓；
+     * 抓一张首页整窗图，赋给所有 about:blank 标签（共用同一 Bitmap，省内存）。
+     */
+    override fun setBlankPreviews(bitmap: Bitmap) {
+        _state.value.tabs.filter { it.url == "about:blank" }.forEach { tab ->
+            previewCache.put(tab.id, bitmap, persist = false)
+            updateTab(tab.id) { it.copy(preview = bitmap) }
+        }
+    }
+
     /** 取 WebView；若是首次创建且有存档，则跨进程还原页面。 */    private fun ensureView(tabId: String): TabWebView {
         val view = pool.get(tabId)
         view.settings.textZoom = textZoomPercent

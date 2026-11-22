@@ -27,6 +27,9 @@ interface BrowserController {
     fun attachHost(container: android.widget.FrameLayout)
 
     /** 为当前标签生成缩略图（打开标签面板前调用）。 */
+    /** 0.88.13：新标签页共用首页缩略图（默认空实现）。 */
+    fun setBlankPreviews(bitmap: Bitmap) {}
+
     /** 0.87.5：网页滚动位置（底栏磨砂滚动跟随后用）。 */
     val contentScrollY: StateFlow<Int>
 

@@ -899,6 +899,8 @@ fun BrowserScreen(
                                                     tabsStub = stub
                                                     tabsFullShot = full
                                                     tabsFullShotTabId = ownerTab
+                                                    // 0.88.13：首页时，所有新标签页共用这张首页图作缩略图
+                                                    if (isHome && full != null) controller.setBlankPreviews(full)
                                                     tabsMounted = true
                                                     showTabs = true
                                                 }
