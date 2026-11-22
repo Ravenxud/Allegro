@@ -642,47 +642,9 @@ fun BrowserScreen(
                         }
                     }
 
-                    // 0.88.4：恢复磨砂抓帧（事件 + 滚动跟随），PixelCopy 不干扰 WebView 渲染
-                    LaunchedEffect(tab?.id, tab?.url, overlayActive, tab?.isLoading) {
-                        androidx.compose.runtime.snapshotFlow {
-                            chromeAlpha > 0.05f && barBounds?.let { it.height > 1f } == true
-                        }.distinctUntilChanged().collect { visible ->
-                            val b = barBounds
-                            val usable = !overlayActive && visible && b != null &&
-                                b.height > 1f && tab?.url != "about:blank"
-                            if (usable && b != null) {
-                                val strip = android.graphics.Rect(
-                                    b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
-                                    b.right.toInt(), b.top.toInt(),
-                                )
-                                controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
-                            } else if (frost != null) frost = null
-                        }
-                    }
-                    LaunchedEffect(tab?.id, overlayActive) {
-                        var lastFrost = 0L
-                        controller.contentScrollY.collectLatest {
-                            val b = barBounds
-                            val usable = !overlayActive && chromeAlpha > 0.05f && b != null &&
-                                b.height > 1f && tab?.url != "about:blank"
-                            if (usable && b != null) {
-                                val strip = android.graphics.Rect(
-                                    b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
-                                    b.right.toInt(), b.top.toInt(),
-                                )
-                                val now = android.os.SystemClock.uptimeMillis()
-                                if (now - lastFrost > 120L) {
-                                    lastFrost = now
-                                    controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
-                                }
-                                kotlinx.coroutines.delay(250)
-                                controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
-                            }
-                        }
-                    }
-
+                    // 0.88.5：去掉底栏模糊，改半透明纯色（用户决定）
                     Surface(
-                        color = Color.Transparent,
+                        color = MiuixTheme.colorScheme.surface.copy(alpha = 0.85f),
                         modifier = Modifier
                             .graphicsLayer {
                                 alpha = chromeAlpha * (1f - tabsProgress)
@@ -691,19 +653,6 @@ fun BrowserScreen(
 
                     ) {
                         androidx.compose.foundation.layout.Box {
-                            // 0.88.4：恢复 PixelCopy 磨砂（实时录制会干扰 WebView 渲染导致闪屏，已回退）
-                            frost?.let { bmp ->
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = null,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    modifier = Modifier.matchParentSize().graphicsLayer {
-                                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                            null, 25f, 25f, androidx.compose.ui.graphics.TileMode.Clamp,
-                                        )
-                                    },
-                                )
-                            }
                             Column(
                                 Modifier
                                     .fillMaxWidth()
