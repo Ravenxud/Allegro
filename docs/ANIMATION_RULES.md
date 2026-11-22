@@ -157,7 +157,7 @@
 | 规则 | 验收 |
 |---|---|
 | 不为动画新增全屏 `rememberGraphicsLayer` / `rememberLayerBackdrop` / `drawBackdrop` / RenderEffect；禁止用在 WebView 及其祖先链。 | 视频、输入法、WebView 不因离屏合成异常；没有为一点光效新增整屏离屏。 |
-| 逐帧值只在 `graphicsLayer` / `drawBehind` 读取；Brush、颜色、density 在外层准备，不在 draw 内调用 composable或反复分配。 | 动画期间不因每帧重组整棵树而卡顿；无 composable 上下文编译错误。 |
+| 逐帧值只在 `graphicsLayer` / `drawBehind` 读取；Brush、颜色、density 在外层准备，不在 draw 内调用 composable 或反复分配。 | 动画期间不因每帧重组整棵树而卡顿；无 composable 上下文编译错误。 |
 | PixelCopy 只在切标签、URL/加载等事件触发；禁止动画逐帧抓图、静置轮询。 | 静置时零 GPU 回读；打开面板不会同步抓一整套预览造成首帧停顿。 |
 | 上一页在转场仍需露出时必须继续绘制；长列表使用 Lazy 布局。 | 二级页进入无空白帧，设置/长列表不因一次组合全部内容而明显卡顿。 |
 | 观测用于比较回归，不设脱离项目的帧率门槛。底线是不崩溃、不卡死、不影响输入法和视频。 | 与上一版同设备、同场景比较无明显新增长帧；用户操作始终可完成。 |

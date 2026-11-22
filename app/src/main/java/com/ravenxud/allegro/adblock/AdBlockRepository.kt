@@ -268,11 +268,27 @@ class AdBlockRepository(private val context: Context) {
         _engine.value = baseEngine.withExtraCosmetic(localCosmeticRules())
     }
 
+    private var lastBlockedEmitAt = 0L
+    // 0.90.2：trailing flush——250ms 后补发最新计数，保证最后一批不丢（审查发现）
+    private val flushHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val flushRunnable = Runnable {
+        _blocked.value = counter.get()
+        lastBlockedEmitAt = android.os.SystemClock.uptimeMillis()
+    }
+
     fun onRequestChecked(blocked: Boolean, url: String = "") {
         if (!blocked) return
         if (url.isNotEmpty()) recordHost(url)
         val value = counter.incrementAndGet()
-        _blocked.value = value
+        // 0.90.1：计数聚合发射——≥250ms 才更新 UI 计数，避免每请求触发 BrowserScreen 重组
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastBlockedEmitAt >= 250L) {
+            _blocked.value = value
+            lastBlockedEmitAt = now
+        }
+        // trailing flush：停发 250ms 后补发最新值
+        flushHandler.removeCallbacks(flushRunnable)
+        flushHandler.postDelayed(flushRunnable, 250)
         if (value % 20 == 0) prefs.edit().putInt(KEY_BLOCKED, value).apply()
     }
 

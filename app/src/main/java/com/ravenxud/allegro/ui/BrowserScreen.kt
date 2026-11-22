@@ -717,8 +717,12 @@ fun BrowserScreen(
                                     bitmap = bmp,
                                     contentDescription = null,
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    // 位图在控制器里已经模糊过；再叠一层 RenderEffect 只会白烧 GPU
-                                    modifier = Modifier.matchParentSize(),
+                                    // 0.90.2：磨砂 GPU RenderEffect 化（web-scroll 报告：模糊移出主线程）
+                                    modifier = Modifier.matchParentSize().graphicsLayer {
+                                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                            null, 25f, 25f, androidx.compose.ui.graphics.TileMode.Clamp,
+                                        )
+                                    },
                                 )
                             }
                             Column(
@@ -960,14 +964,14 @@ fun BrowserScreen(
                     )
 
 
-                    // A1/A2：随二级页进度压暗背景（8%）；alpha 在 drawBehind 内读，避免每帧重组
+                    // A1/A2：随二级页进度压暗背景（8%）。
+                    // 0.90.2：drawBehind → graphicsLayer alpha（secondary-transition 报告：
+                    // drawBehind 每帧逼根页整层重录，是转场唯一恒定的全屏开销；改后只调图层透明度）
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .drawBehind {
-                                val p = secondaryProgress.value
-                                if (p > 0.001f) drawRect(Color.Black.copy(alpha = 0.08f * p))
-                            },
+                            .background(Color.Black)
+                            .graphicsLayer { alpha = 0.08f * secondaryProgress.value },
                     )
         
                     LaunchedEffect(tab?.isLoading) {

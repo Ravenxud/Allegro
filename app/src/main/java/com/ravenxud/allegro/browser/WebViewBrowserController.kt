@@ -636,7 +636,18 @@ class WebViewBrowserController(
         recordHistory(view.tabId, url)
     }
 
+    private var lastProgressAt = 0L
+    private var lastProgress = -1
+
     override fun onProgressChanged(view: TabWebView, progress: Int) {
+        // 0.90.1：进度量化节流——变化≥5 或 ≥100ms 或到 100/0 才更新状态，
+        // 避免加载期每次 tick 都全屏重组（搜索报告：一次加载重组上百次的根源）
+        val now = android.os.SystemClock.uptimeMillis()
+        val should = progress == 100 || progress == 0 ||
+            kotlin.math.abs(progress - lastProgress) >= 5 || now - lastProgressAt >= 100L
+        if (!should) return
+        lastProgress = progress
+        lastProgressAt = now
         updateTab(view.tabId) { it.copy(progress = progress, isLoading = progress < 100) }
     }
 
@@ -1230,7 +1241,7 @@ class WebViewBrowserController(
         requestCopy(window, src) { bitmap ->
             frostInFlight = false
             // 预模糊：底栏只要一小条，480 宽足够，交给 Compose 再放大
-            onCaptured(bitmap?.let { blurForSheet(it) })
+            onCaptured(bitmap)  // 0.90.2：模糊交 GPU，主线程不做 boxBlur
         }
     }
 
