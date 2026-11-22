@@ -422,9 +422,9 @@ private fun DefaultBackdrop() {
                     center = Offset(cx, cy),
                 )
             }
-            blob(primary.copy(alpha = 0.55f), size.width * 0.18f, size.height * 0.12f, size.minDimension * 0.95f)
-            blob(Color(0xFF6EE7F9).copy(alpha = 0.42f), size.width * 0.92f, size.height * 0.28f, size.minDimension * 0.85f)
-            blob(Color(0xFFFFA26B).copy(alpha = 0.35f), size.width * 0.55f, size.height * 0.85f, size.minDimension * 0.80f)
+            // 0.91.7 P3C：三团光斑减为两团（移除橙色），默认壁纸更克制
+            blob(primary.copy(alpha = 0.45f), size.width * 0.18f, size.height * 0.12f, size.minDimension * 0.95f)
+            blob(Color(0xFF6EE7F9).copy(alpha = 0.28f), size.width * 0.88f, size.height * 0.78f, size.minDimension * 0.85f)
         }
     }
 }
