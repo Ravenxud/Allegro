@@ -157,23 +157,6 @@ class WebViewBrowserController(
         _state.value.activeTabId?.let { showTab(it) }
     }
 
-    /**
-     * 0.86.3：标签面板转场用的**全分辨率**快照（主线程）。
-     * 与 capturePreview 的 360 宽不同，这里按 WebView 实际尺寸抓，缩小后仍清晰。
-     * 为什么需要：活 WebView 的触摸区域不随 graphicsLayer 缩小，会全屏拦截管理页按钮；
-     * 转场改用高清快照（Compose Image，命中随缩放正常），WebView 本体面板期间 GONE。
-     */
-    override fun captureFullForTransition(): Bitmap? {
-        val view = activeView() ?: return null
-        val w = if (view.width > 0) view.width else view.measuredWidth
-        val h = if (view.height > 0) view.height else view.measuredHeight
-        if (w <= 0 || h <= 0) return null
-        return runCatching {
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            view.draw(android.graphics.Canvas(bmp))
-            bmp
-        }.getOrNull()
-    }
 
     /**
      * 0.88.13：多个新标签页共用首页缩略图。
@@ -1221,28 +1204,6 @@ class WebViewBrowserController(
         }
     }
 
-    override fun captureStub(onCaptured: (Bitmap?) -> Unit) {
-        val activity = context as? android.app.Activity ?: return onCaptured(null)
-        val window = activity.window ?: return onCaptured(null)
-        val decor = window.decorView
-        if (decor.width <= 0 || decor.height <= 0) return onCaptured(null)
-        // 不再要求 WebView 可见：首页（壁纸 + 玻璃卡）时 WebView 是隐藏的，
-        // 但窗口里仍有内容可抓，缺了这张图整页切换器就只能"淡入"。
-
-
-        // 整窗截图：地址栏与底栏会一起进入 stub，缩进卡片时控件随之收缩
-        val windowRect = android.graphics.Rect(0, 0, decor.width, decor.height)
-        requestCopy(window, windowRect) { bitmap ->
-            if (bitmap != null) {
-                // 预模糊：480 宽 + 三次方框。面板只需 drawBitmap，
-                // 否则每帧对整屏做 RenderEffect 模糊就是掉帧的来源。
-                onCaptured(blurForSheet(bitmap))
-            } else {
-                android.util.Log.e(TAG, "window copy failed")
-                onCaptured(null)
-            }
-        }
-    }
 
     private var lastFrostAt = 0L
     private var frostInFlight = false
@@ -1273,20 +1234,6 @@ class WebViewBrowserController(
         }
     }
 
-    override fun captureThumb(onCaptured: (Bitmap?) -> Unit) {
-        val activity = context as? android.app.Activity ?: return onCaptured(null)
-        val window = activity.window ?: return onCaptured(null)
-        val decor = window.decorView
-        if (decor.width <= 0 || decor.height <= 0) return onCaptured(null)
-        requestCopy(window, android.graphics.Rect(0, 0, decor.width, decor.height)) { bitmap ->
-            if (bitmap == null) return@requestCopy onCaptured(null)
-            val w = minOf(bitmap.width, 720)
-            val h = (bitmap.height.toFloat() / bitmap.width * w).toInt().coerceAtLeast(1)
-            val scaled = runCatching { Bitmap.createScaledBitmap(bitmap, w, h, true) }.getOrNull()
-            if (scaled != null && scaled !== bitmap) bitmap.recycle()
-            onCaptured(scaled)
-        }
-    }
 
     private fun requestCopy(
         window: android.view.Window,
