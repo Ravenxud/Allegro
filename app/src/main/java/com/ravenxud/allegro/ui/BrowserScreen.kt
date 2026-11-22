@@ -904,6 +904,15 @@ fun BrowserScreen(
                         if (tab?.isLoading == false) swipe.value?.isRefreshing = false
 
                     }
+
+                    // 0.88.7：统一可见性——首页/面板打开/转场中都隐藏真实 WebView（快照承担视觉），
+                    // 消除"快照+真实页+卡片"多重影。单一来源，不与 AndroidView update 冲突
+                    LaunchedEffect(Unit) {
+                        androidx.compose.runtime.snapshotFlow { overlayActive || showTabs || tabsProgress > 0.001f }
+                            .distinctUntilChanged().collect { hidden ->
+                                swipe.value?.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
+                            }
+                    }
         
                     // 注意：二级页期间**不能**把首页移出组合 —— 首页的 backdrop 图层是靠绘制录制的，
                     // 不组合就等于图层失效，返回时玻璃会采到空/旧内容（0.80.6 的 bug）。
