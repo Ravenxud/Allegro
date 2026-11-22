@@ -707,7 +707,7 @@ fun BrowserScreen(
                     Surface(
                         color = Color.Transparent,
                         modifier = Modifier
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 20.dp)  // 0.92.2：Dock 整体上抬
                             .graphicsLayer {
                                 alpha = chromeAlpha * (1f - tabsProgress)
                                 translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
