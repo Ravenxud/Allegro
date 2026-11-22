@@ -229,16 +229,6 @@ fun HomeScreen(
                     }
                 }
 
-                // —— AI 区块占位：排版已定稿，功能接入时只换内容 ——
-                SectionHeader(stringResource(R.string.home_ai_assistant))
-                GlassCard(backdrop = backdrop) {
-                    PlaceholderRow(stringResource(R.string.home_ai_assistant_hint), AllegroIcons.Edit)
-                }
-
-                SectionHeader(stringResource(R.string.home_ai_artifacts))
-                GlassCard(backdrop = backdrop) {
-                    PlaceholderRow(stringResource(R.string.home_ai_artifacts_hint), AllegroIcons.Folder)
-                }
 
                 Spacer(Modifier.height(140.dp))
             }
@@ -271,7 +261,7 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
         Text(
             text = title,
             modifier = Modifier.weight(1f),
-            fontSize = 19.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
             color = ink(),
             style = TextStyle(
