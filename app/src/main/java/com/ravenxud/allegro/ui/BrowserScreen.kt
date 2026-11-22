@@ -743,12 +743,6 @@ fun BrowserScreen(
                                     .imePadding()
                                     .navigationBarsPadding(),
                             ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(1.dp)
-                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
-                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -767,7 +761,7 @@ fun BrowserScreen(
                                                 },
                                             )
                                         }
-                                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),  // 0.92.0：紧凑+上下一致
+                                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),  // 0.92.0：紧凑+上下一致
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
