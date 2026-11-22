@@ -1,3 +1,16 @@
+# 0.93.0-beta
+
+**Luna 动画借鉴全部落地（3 条，工具/令牌层，不改现有数值）。**
+
+## 改动
+
+1. **DampedSpringEasing**：阻尼振荡解析解 easing（Luna qr9）——普通 tween 也有弹簧物理收尾感
+2. **SpringSpec sealed + 构造期断言**（Luna tr9）：欠阻尼必须显式承认过冲，
+   禁意外过冲弹簧（Stable/Bouncy 两档）
+3. **NavDisplayEffects 转场数据化**：转场时长/后缩/压暗/吞输入集中成数据类，BrowserNav 引用
+
+全部复用现有 Motion 令牌，不改现有数值、不改业务行为。
+
 # 0.92.3-beta
 
 **UI 大改 P5：标签页卡片连续曲率 squircle。**

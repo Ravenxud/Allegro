@@ -26,10 +26,12 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
  *
  * 0.90.0：转场统一 320ms（ANIMATION_RULES 全屏最长 320ms，560ms 偏慢）。
  */
+// 0.93.0：转场时长集中在 NavDisplayEffects（数据化）
+private val fx = NavDisplayEffects.Default
 private val SoftMotion = NavMotion(
-    commit = NavSettleSpec.Tween(320, FastOutSlowInEasing),
-    cancel = NavSettleSpec.Tween(320, FastOutLinearInEasing),
-    programmatic = NavSettleSpec.Tween(320, FastOutSlowInEasing),
+    commit = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
+    cancel = NavSettleSpec.Tween(fx.cancelMs, FastOutLinearInEasing),
+    programmatic = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
 )
 
 /**

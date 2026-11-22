@@ -143,3 +143,62 @@ object Motion {
     fun <T> color(durationMs: Int = Duration.Instant): FiniteAnimationSpec<T> =
         tween(durationMillis = durationMs, easing = Easing.Standard)
 }
+
+// ============================================================ 0.93.0：Luna 动画借鉴
+
+/**
+ * 阻尼振荡解析解 easing（参考 Luna qr9）。
+ *
+ * 把**阻尼弹簧的解析解**写成 easing：普通 tween 也有弹簧的物理收尾感，
+ * 无需 Compose spring 的复杂度。f=0→0、f→1 收敛，中途自然过冲回落。
+ */
+object DampedSpringEasing : ComposeEasing {
+    // 衰减系数 a、频率 b（与 Luna 一致的欠阻尼参数）
+    private const val A = -7.4612823f
+    private val B = (kotlin.math.sqrt(24.05716559930144) / 2.0).toFloat()
+    private val C = A / B
+
+    override fun transform(fraction: Float): Float {
+        val t = fraction.toDouble()
+        val exp = kotlin.math.exp(A * t)
+        return ((kotlin.math.sin(B * t) * C - kotlin.math.cos(B * t)) * exp + 1.0).toFloat()
+    }
+}
+
+/**
+ * sealed 弹簧规格 + 构造期断言（参考 Luna tr9）。
+ *
+ * **禁止意外过冲**：dampingRatio < 1（欠阻尼）却没显式 clampOvershoot=false 承认，
+ * 构造期抛异常。新增不符合规则的弹簧在开发期就被发现。
+ */
+sealed class SpringSpec {
+    abstract val dampingRatio: Float
+    abstract val stiffness: Float
+    abstract val clampOvershoot: Boolean
+
+    protected fun validate() {
+        require(dampingRatio >= 1f || !clampOvershoot) {
+            "欠阻尼弹簧(dampingRatio=$dampingRatio)必然过冲；要允许过冲请显式 clampOvershoot=false"
+        }
+    }
+
+    fun toSpec(): FiniteAnimationSpec<Float> = spring(dampingRatio = dampingRatio, stiffness = stiffness)
+
+    /** 过阻尼/临界阻尼：无过冲（大面、需要稳的场景）。 */
+    data class Stable(
+        override val dampingRatio: Float = 1f,
+        override val stiffness: Float = 146f,
+    ) : SpringSpec() {
+        override val clampOvershoot = true
+        init { validate() }
+    }
+
+    /** 显式允许过冲（小面积、低频成功反馈）。 */
+    data class Bouncy(
+        override val dampingRatio: Float = 0.7f,
+        override val stiffness: Float = 420f,
+    ) : SpringSpec() {
+        override val clampOvershoot = false
+        init { validate() }
+    }
+}
