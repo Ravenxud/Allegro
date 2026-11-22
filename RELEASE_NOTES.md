@@ -1,3 +1,15 @@
+# 0.91.2-beta
+
+**UI 大改 P0：玻璃语义预设（业务零改动）。**
+
+## 改动
+
+- 新增 `ui/theme/AllegroGlass.kt`：Chrome / HomeCard / Off 三个玻璃语义预设，
+  复用内嵌 miuix 栈（HomeCard 折射率 ior 3.0→1.5，减少文字扭曲）
+- ShaderSmokeScreen 加预设展示（Chrome/HomeCard 玻璃卡对比）
+
+业务页面**零改动、视觉零变化**；预设供后续阶段使用。
+
 # 0.91.1-beta
 
 **新应用图标：玻璃化 A + 浏览器窗口 + 清新配色。**

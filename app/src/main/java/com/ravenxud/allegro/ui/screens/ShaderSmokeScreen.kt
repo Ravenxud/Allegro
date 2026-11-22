@@ -41,6 +41,8 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.util.DiagLog
+import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
@@ -202,6 +204,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
             if (showBackdropDemo) {
                 Spacer(Modifier.height(Spacing.s))
                 BackdropDemo()
+            AllegroGlassDemo()
             }
 
             Spacer(Modifier.height(Spacing.s))
@@ -379,3 +382,61 @@ half4 main(float2 coord) {
     return content.eval(coord + dir * t * amount);
 }
 """
+
+
+/** UI 大改 P0：AllegroGlass 语义预设展示（Chrome / HomeCard），验证预设正常渲染玻璃。 */
+@Composable
+private fun AllegroGlassDemo() {
+    val backdrop = top.yukonga.miuix.kmp.blur.rememberLayerBackdrop()
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    Box(modifier = Modifier.fillMaxWidth().height(200.dp)) {
+        // 捕获层（背景）：彩色渐变 + 文字，供玻璃采样
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .miuixLayerBackdrop(backdrop)
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF4A9EFF), Color(0xFF7C5CFF)),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Allegro 背景内容", color = Color.White)
+        }
+        Row(
+            modifier = Modifier.matchParentSize(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Chrome 玻璃卡
+            Box(
+                modifier = Modifier
+                    .size(140.dp, 120.dp)
+                    .glass(
+                        backdrop = backdrop,
+                        shape = top.yukonga.miuix.kmp.material.GlassShape(cornerRadius = 24.dp),
+                        style = com.ravenxud.allegro.ui.theme.AllegroGlass.chromeStyle(),
+                        material = com.ravenxud.allegro.ui.theme.AllegroGlass.chromeMaterial(),
+                        shading = false,
+                        noiseCoefficient = 0f,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) { Text("Chrome", color = Color.White) }
+            // HomeCard 玻璃卡（ior 1.5，少扭曲）
+            Box(
+                modifier = Modifier
+                    .size(140.dp, 120.dp)
+                    .glass(
+                        backdrop = backdrop,
+                        shape = top.yukonga.miuix.kmp.material.GlassShape(cornerRadius = 24.dp),
+                        style = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardStyle(),
+                        material = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardMaterial(),
+                        shading = false,
+                        noiseCoefficient = 0f,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) { Text("HomeCard", color = Color.White) }
+        }
+    }
+}
