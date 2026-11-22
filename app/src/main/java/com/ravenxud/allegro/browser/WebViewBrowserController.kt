@@ -1483,9 +1483,10 @@ class WebViewBrowserController(
         val vh = if (view.height > 0) view.height else view.measuredHeight
         if (vw <= 0 || vh <= 0) return
         val bitmap = runCatching {
-            val targetWidth = 360
+            // 0.88.9：preview 分辨率 360→720——选中放大回全屏时不糊（修"点进页面一段时间模糊"）
+            val targetWidth = 720
             val targetHeight = (vh.toFloat() / vw * targetWidth)
-                .toInt().coerceIn(1, 720)
+                .toInt().coerceIn(1, 1440)
             val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bmp)
             val scale = targetWidth.toFloat() / vw
