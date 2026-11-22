@@ -432,19 +432,16 @@ private fun DefaultBackdrop() {
 /** 亮壁纸少压暗、暗壁纸多压暗，保证文字有底但仍保留照片观感。 */
 @Composable
 private fun Scrim(bright: Boolean) {
+    // 0.91.6 P3B：四段黑罩 → 两段语义渐变（顶部透氛围、底部承托文字）
     val stops = if (bright) {
         listOf(
-            0.00f to Color.Black.copy(alpha = 0.18f),
-            0.35f to Color.Black.copy(alpha = 0.06f),
-            0.75f to Color.Black.copy(alpha = 0.10f),
-            1.00f to Color.Black.copy(alpha = 0.26f),
+            0.00f to Color.Black.copy(alpha = 0.12f),
+            1.00f to Color.Black.copy(alpha = 0.20f),
         )
     } else {
         listOf(
-            0.00f to Color.Black.copy(alpha = 0.46f),
-            0.35f to Color.Black.copy(alpha = 0.22f),
-            0.75f to Color.Black.copy(alpha = 0.30f),
-            1.00f to Color.Black.copy(alpha = 0.50f),
+            0.00f to Color.Black.copy(alpha = 0.36f),
+            1.00f to Color.Black.copy(alpha = 0.44f),
         )
     }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(*stops.toTypedArray())))
