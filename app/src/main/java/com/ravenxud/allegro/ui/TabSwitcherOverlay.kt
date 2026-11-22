@@ -331,7 +331,9 @@ fun TabSwitcherOverlay(
             }
         }
         val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
-        val flightBmp = fullShot ?: activePreview ?: thumb ?: stub
+        // 0.88.10：兜底绝不用 stub（模糊图）——快照模糊的根源。
+        // 只用清晰图（fullShot/activePreview/thumb）；都没有就不显示飞行块，直接淡入网格
+        val flightBmp = fullShot ?: activePreview ?: thumb
         if (flightBmp != null && screenWidth > 0f) {
             val p = pp().coerceIn(0f, 1f)
             val activeIdx2 = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
