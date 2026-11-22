@@ -1,3 +1,12 @@
+# 0.91.9-beta
+
+**UI 大改 P6（收口）：顶栏玻璃统一语义预设（深色适配）。**
+
+## 改动
+
+AllegroTopBar 玻璃从固定 CommonMediumRegularLowLight 改为 AllegroGlass.chromeStyle()
+——深色主题正确适配，全站顶栏材质统一。
+
 # 0.91.8-beta
 
 **UI 大改 P4：底栏改悬浮 Dock（水平/底部 12dp 悬浮间距 + 28dp 圆角）。**

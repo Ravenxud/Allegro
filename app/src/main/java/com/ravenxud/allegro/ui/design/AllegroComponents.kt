@@ -90,7 +90,7 @@ fun AllegroTopBar(
         Modifier.glass(
             backdrop = backdrop,
             shape = GlassShape(cornerRadius = 0.dp),
-            style = GlassStyles.CommonMediumRegularLowLight,
+            style = com.ravenxud.allegro.ui.theme.AllegroGlass.chromeStyle(),  // 0.91.9 P6：语义预设，深色适配
             material = GlassMaterials.puredThinGlass(isSystemInDarkTheme()),
             shading = false,
             noiseCoefficient = 0f,
