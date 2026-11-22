@@ -823,8 +823,15 @@ private fun TabCard(
                         Image(
                             bitmap = preview.asImageBitmap(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                // 0.88.8：active 卡片与飞行快照**交叉淡化**——
+                                // 进入时快照淡出(p0.82→1)、卡片同步淡入；退出时反向。
+                                // 同一内容同一时刻只在一处显示，无缝衔接、不重影
+                                if (active) {
+                                    alpha = ((progressProvider() - 0.82f) / 0.18f).coerceIn(0f, 1f)
+                                }
+                            },
                         )
                     } else {
                         // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）

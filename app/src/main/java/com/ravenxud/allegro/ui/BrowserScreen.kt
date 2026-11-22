@@ -908,7 +908,7 @@ fun BrowserScreen(
                     // 0.88.7：统一可见性——首页/面板打开/转场中都隐藏真实 WebView（快照承担视觉），
                     // 消除"快照+真实页+卡片"多重影。单一来源，不与 AndroidView update 冲突
                     LaunchedEffect(Unit) {
-                        androidx.compose.runtime.snapshotFlow { overlayActive || showTabs || tabsProgress > 0.001f }
+                        androidx.compose.runtime.snapshotFlow { overlayActive || showTabs || tabsProgress > 0.15f }  // 0.88.8：退出末端(p<0.15)就恢复真实页，快照淡出到真实页而非空白
                             .distinctUntilChanged().collect { hidden ->
                                 swipe.value?.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
                             }
