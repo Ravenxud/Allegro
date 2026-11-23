@@ -469,10 +469,13 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
             Modifier
                 .size(56.dp)
                 .clip(CircleShape)
+                // 0.94.4：底色加深保证可读（10%→18%，按压 30%）；用 primary 淡底 + surface 打底
                 .background(
-                    MiuixTheme.colorScheme.primary.copy(
-                        alpha = if (cellPressedPressed) 0.22f else 0.10f,
-                    ),
+                    if (cellPressedPressed) {
+                        MiuixTheme.colorScheme.primary.copy(alpha = 0.30f)
+                    } else {
+                        MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    },
                 )
                 .then(
                     if (item.active) {
@@ -487,7 +490,12 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(item.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Icon(
+                item.icon,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = MiuixTheme.colorScheme.onSurface,  // 0.94.4：明确图标色保证对比
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(
