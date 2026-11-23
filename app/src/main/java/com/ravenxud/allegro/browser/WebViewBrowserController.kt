@@ -1181,16 +1181,24 @@ class WebViewBrowserController(
         // 不清空旧图：抓到后原子替换。清空会让滚动刷新时面板闪回纯色。
         if (decor.width <= 0 || decor.height <= 0) return
         val rect = android.graphics.Rect(0, 0, decor.width, decor.height)
+        val seq = ++sheetCaptureSeq  // 0.94.0：latest 门控——只接受最新一次抓帧结果
         requestCopy(activity.window, rect) { bitmap ->
-            val scaled = bitmap?.let { blurForSheet(it) }
-            _sheetSnapshot.value = scaled
-            capturedScrollY = activeView()?.scrollY ?: 0
-            _sheetScrollDelta.value = 0
-            com.ravenxud.allegro.util.DiagLog.log(
-                "sheet-capture",
-                if (scaled == null) "null" else "${scaled.width}x${scaled.height}",
-            )
-            onReady?.invoke(scaled)
+            // 0.94.0：模糊移出主线程——PixelCopy 回调在主线程，boxBlur 是大头
+            val scrollY = activeView()?.scrollY ?: 0
+            scope.launch(Dispatchers.Default) {
+                val scaled = bitmap?.let { blurForSheet(it) }
+                withContext(Dispatchers.Main) {
+                    if (seq != sheetCaptureSeq) return@withContext  // 过期结果丢弃
+                    _sheetSnapshot.value = scaled
+                    capturedScrollY = scrollY
+                    _sheetScrollDelta.value = 0
+                    com.ravenxud.allegro.util.DiagLog.log(
+                        "sheet-capture",
+                        if (scaled == null) "null" else "${scaled.width}x${scaled.height}",
+                    )
+                    onReady?.invoke(scaled)
+                }
+            }
         }
     }
 
@@ -1286,6 +1294,8 @@ class WebViewBrowserController(
     private var lastSheetRefresh = 0L
     /** 最近一次抓图时网页的 scrollY：用于把"滚动位移"换算成玻璃平移量。 */
     private var capturedScrollY = 0
+    /** 0.94.0：抓帧序号，主线程持有；旧结果丢弃 */
+    private var sheetCaptureSeq = 0
     private val _sheetScrollDelta = kotlinx.coroutines.flow.MutableStateFlow(0)
     override val sheetScrollDelta: kotlinx.coroutines.flow.StateFlow<Int> = _sheetScrollDelta
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())

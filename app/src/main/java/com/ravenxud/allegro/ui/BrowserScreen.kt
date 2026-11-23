@@ -1050,11 +1050,9 @@ fun BrowserScreen(
                         }
                     }
         
-                    AnimatedVisibility(
-                        visibleState = appMenuState,
-                        enter = fadeIn(Motion.enter(Motion.Duration.Quick)) + slideInVertically(Motion.slide()) { it / 4 },
-                        exit = fadeOut(Motion.exit()) + slideOutVertically(Motion.exit()) { it / 4 },
-                    ) {
+                    // 0.94.0：去掉外层动画——MiuixSheet 内部已有完整进出场，
+                    // 双层同时位移+淡入会让速率和总时长不可预测（菜单方案核心诊断 #1）
+                    if (appMenuState.currentState || appMenuState.targetState) {
                         AppMenu(
                             visibleState = appMenuState,
                             themeMode = themeMode,
@@ -1141,7 +1139,7 @@ fun BrowserScreen(
                             adBlockPaused = controller.isAdBlockPausedForCurrentSite(),
                             onToggleAdBlockSite = { controller.toggleAdBlockForCurrentSite() },
                         )
-                    }
+                        }
         
                 }
             }
