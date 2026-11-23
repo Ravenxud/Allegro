@@ -91,6 +91,11 @@ fun MiuixSheet(
     scrollable: Boolean = true,
     /** true = 完全不透明（用于盖住自身界面的场景，如标签面板的溢出菜单）。 */
     solid: Boolean = false,
+    /**
+     * 0.98.2：快速退场——点击菜单项要跳页时，菜单不再做 200ms 全高下移，
+     * 改 80ms 快速淡出，避免与页面转场首帧（60–80ms 才出画）重叠造成视觉断档。
+     */
+    fastDismiss: Boolean = false,
     /** 网页滚动位移（px）：玻璃跟着平移，做到零延迟跟手。 */
     scrollOffsetPx: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
@@ -116,8 +121,11 @@ fun MiuixSheet(
                 initialOffsetY = { it },
             ) + fadeIn(tween(Motion.Duration.Quick)),
             exit = slideOutVertically(
-                animationSpec = tween(Motion.Duration.Standard, easing = Motion.Easing.Accelerate),
-            ) { it } + fadeOut(tween(Motion.Duration.Quick)),
+                animationSpec = tween(
+                    if (fastDismiss) 80 else Motion.Duration.Standard,
+                    easing = Motion.Easing.Accelerate,
+                ),
+            ) { it } + fadeOut(tween(if (fastDismiss) 80 else Motion.Duration.Quick)),
         ) {
             SheetCard(
                 onDismiss = onDismiss,

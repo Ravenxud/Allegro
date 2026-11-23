@@ -131,6 +131,8 @@ fun AppMenu(
     onTabGroups: () -> Unit,
     backdrop: com.kyant.backdrop.Backdrop? = null,
     snapshot: android.graphics.Bitmap? = null,
+    /** 0.98.2：菜单项跳页时快速退场。 */
+    fastDismiss: Boolean = false,
     desktopSite: Boolean,
     onToggleDesktopSite: () -> Unit,
     adBlockPaused: Boolean,
@@ -213,6 +215,7 @@ fun AppMenu(
             onDismiss = onDismiss,
             backdrop = backdrop,
             snapshot = snapshot,
+            fastDismiss = fastDismiss,
             showClose = true,
             scrollable = false,
             scrollOffsetPx = scrollOffsetPx,
