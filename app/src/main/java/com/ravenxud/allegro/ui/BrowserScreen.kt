@@ -214,7 +214,14 @@ fun BrowserScreen(
 
     /** 进二级页：push（返回回上一页）。 */
     fun pushSecondary(screen: SecondaryScreen) {
-        if (screen != SecondaryScreen.BROWSER) navStack.pushSecondary(screen)
+        if (screen != SecondaryScreen.BROWSER) {
+            // 0.98.1：场景化打点——记录推入时刻，供二级页首帧对比算耗时
+            com.ravenxud.allegro.util.DiagLog.log(
+                "nav-push",
+                "$screen at=${android.os.SystemClock.uptimeMillis()}",
+            )
+            navStack.pushSecondary(screen)
+        }
     }
 
     /** 返回一层；栈里只剩 Root 时什么也不做（由 Activity 处理退出）。 */

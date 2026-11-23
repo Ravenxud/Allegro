@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,11 +91,28 @@ fun ScreenScaffold(
     //         少了这层就会透出下层（0.44 的回归 bug）。
     // 注意 2：layerBackdrop 必须写在 background 外层，底色才会被录进玻璃层。
     val backdrop = rememberLayerBackdrop()
+    // 0.98.1：首帧不录制——二级页首次组合要付 LazyColumn 测量 + shader 首编译，
+    // 再叠一次整页离屏录制（~10MB）会和"菜单退出"挤在同一帧 → 菜单进二级页几毫秒卡顿。
+    // 延后两帧再开录制；这两帧顶栏用实色兜底（见 AllegroTopBar 的 null backdrop 分支）。
+    var backdropEnabled by remember { mutableStateOf(false) }
+    // 0.98.1：首帧时刻打点（与 nav-push 相减 = 推入到首帧的耗时）
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.ravenxud.allegro.util.DiagLog.log(
+            "nav-frame",
+            "$title at=${android.os.SystemClock.uptimeMillis()}",
+        )
+    }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }   // 等首帧组合 + 测量完成
+        withFrameNanos { }   // 再错开一帧，避开转场首帧
+        backdropEnabled = true
+        com.ravenxud.allegro.util.DiagLog.log("secondary-backdrop", "on")
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
+                .then(if (backdropEnabled) Modifier.layerBackdrop(backdrop) else Modifier)
                 .background(MiuixTheme.colorScheme.background),
         ) {
             content(
@@ -108,7 +126,7 @@ fun ScreenScaffold(
         AllegroTopBar(
             title = title,
             onBack = onBack,
-            backdrop = backdrop,
+            backdrop = if (backdropEnabled) backdrop else null,
             actions = actions,
         )
     }

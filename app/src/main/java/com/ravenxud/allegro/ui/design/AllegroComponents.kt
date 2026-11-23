@@ -96,7 +96,9 @@ fun AllegroTopBar(
             noiseCoefficient = 0f,
         )
     } else {
-        Modifier
+        // 0.98.1：无 backdrop 时用实色兜底——否则首帧顶栏完全透明会闪一下
+        // （ScreenScaffold 首帧刻意延后录制玻璃，靠这条保证视觉连续）
+        Modifier.background(MiuixTheme.colorScheme.surface.copy(alpha = 0.85f))
     }
     // 栏下淡出：内容穿过玻璃后被拦腰切断会看到一条生硬的接缝，用 surface 渐变把它化开
     val density = LocalDensity.current

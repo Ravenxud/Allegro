@@ -1,3 +1,39 @@
+# 0.98.1-beta
+
+**修"从菜单进二级页几毫秒卡顿"+ 新增二级页场景打点。**
+
+## 根因
+
+`onNavigate` 同一帧做两件重活：
+```kotlin
+showAppMenu = false      // ① 菜单退出动画启动
+pushSecondary(target)    // ② 二级页首次组合：LazyColumn 测量 + shader 首编译
+                         //    + layerBackdrop 首次整页录制（~10MB 离屏）
+```
+`ScreenScaffold` 的 `layerBackdrop` 在首次组合那帧就整页录制，与菜单退出挤在同一帧。
+
+## 改动
+
+1. **首帧不录制**：`ScreenScaffold` 延后两帧（`withFrameNanos` ×2）再开 `layerBackdrop`，
+   让首帧只付组合/测量成本
+2. **顶栏实色兜底**：`AllegroTopBar` 在 `backdrop=null` 时用 `surface 85%` 实色，
+   避免这两帧顶栏完全透明闪烁
+3. **二级页场景打点**（之前缺失，导致卡顿无法量化）：
+   - `nav-push`：推入时刻 + 页面名
+   - `nav-frame`：二级页首次组合时刻
+   - `secondary-backdrop`：录制开启时刻
+   三者时间戳相减即可算出"推入→首帧→录制"各段耗时
+
+## 预期看到什么
+
+从菜单点进设置/书签等页面**首帧更快**（菜单退出与整页录制不再同帧）；
+顶栏在这两帧用实色，不闪。
+
+## 下次排查
+
+导出诊断日志，搜 `nav-push` / `nav-frame`：
+两者时间差 = 推入到首帧耗时；若 > 50ms 说明组合仍重，需进一步拆。
+
 # 0.98.0-beta
 
 **转场改用真弹簧（Luna 配方）——解决"阻尼感太低、速率太快"。**
