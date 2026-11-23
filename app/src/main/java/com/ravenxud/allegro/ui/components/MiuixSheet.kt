@@ -463,19 +463,14 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 0.94.6：图标与文字共用固定宽度，水平居中对齐（不再因文字长短偏移）
         // 0.94.3：纯白 92% → 主题色淡底 10%（不再"白块"），按压时加深
         val cellPressedPressed = interactionSource.collectIsPressedAsState().value
         Box(
             Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                // 0.94.5：回退偏白底（surface 88%，可读性优先）+ 低程度 GPU 模糊
-                .graphicsLayer {
-                    // 低程度模糊：轻微柔化圆底，保持"玻璃感"但不影响图标清晰
-                    renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                        null, 6f, 6f, androidx.compose.ui.graphics.TileMode.Clamp,
-                    )
-                }
+                // 0.94.6：去掉模糊，只留偏白底（可读性优先）
                 .background(
                     if (cellPressedPressed) {
                         MiuixTheme.colorScheme.surface.copy(alpha = 1f)
@@ -510,6 +505,8 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MiuixTheme.colorScheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,  // 文字也居中
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
