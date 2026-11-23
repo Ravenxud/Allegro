@@ -47,6 +47,16 @@ class FilterEngine private constructor(
 ) {
 
     val networkRuleCount: Int get() = networkRules.size
+
+    // 0.95.0：规则索引——原实现每请求线性扫全部规则（5k-15k 条，单请求 0.3-1.5ms）
+    // 按 hostSuffix 建 inverted index + 纯 substring 规则单独存，命中范围从全表缩到相关规则
+    private val rulesByHostSuffix: Map<String, List<NetworkRule>> by lazy {
+        networkRules.filter { it.hostSuffix != null }.groupBy { it.hostSuffix!!.lowercase() }
+    }
+    private val substringRules: List<NetworkRule> by lazy {
+        networkRules.filter { it.hostSuffix == null && it.substring != null }
+    }
+
     val cosmeticRuleCount: Int get() = cosmeticGlobal.size + cosmeticByHost.values.sumOf { it.size }
 
     /**
@@ -59,7 +69,18 @@ class FilterEngine private constructor(
         if (networkRules.isEmpty()) return false
         val host = hostOf(url) ?: return false
         var blocked = false
-        for (rule in networkRules) {
+        // 0.95.0：只遍历可能命中的规则（host 后缀链 + 纯 substring 规则）
+        val candidates = buildList {
+            var h = host.lowercase()
+            while (true) {
+                rulesByHostSuffix[h]?.let { addAll(it) }
+                val dot = h.indexOf('.')
+                if (dot < 0) break
+                h = h.substring(dot + 1)
+            }
+            if (includePathFragments) addAll(substringRules)
+        }
+        for (rule in candidates) {
             if (!includePathFragments && rule.hostSuffix == null) continue
             if (!rule.matches(host, url)) continue
             if (rule.exception) return false

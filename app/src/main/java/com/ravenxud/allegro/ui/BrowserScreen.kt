@@ -620,6 +620,9 @@ fun BrowserScreen(
                     val btnAlpha = (1f - expand).coerceAtLeast(0f)
                     val progressTarget = (tab?.progress ?: 0) / 100f
                     val progressAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+                    // 0.95.0：进度环 PathMeasure 缓存（避免每帧新建 Path/PathMeasure）
+                    var ringCacheKey by remember { androidx.compose.runtime.mutableStateOf<Pair<Float, Float>?>(null) }
+                    var ringMeasure by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.PathMeasure?>(null) }
                     LaunchedEffect(progressTarget, tab?.isLoading) {
                         if (progressTarget >= 1f) {
                             progressAnim.animateTo(1f, androidx.compose.animation.core.tween(220))
@@ -773,23 +776,32 @@ fun BrowserScreen(
                                                 drawContent()
                                                 val p = progressAnim.value
                                                 if (p > 0.002f) {
-                                                    // 沿胶囊内圈描边：进度 = 圆角矩形周长的一段
+                                                    // 0.95.0：Path/PathMeasure 按尺寸缓存——
+                                                    // 原实现每帧新建对象（加载期每帧分配，GC 压力）
                                                     val stroke = 2.5.dp.toPx()
                                                     val inset = 1.dp.toPx() + stroke / 2f
-                                                    val path = androidx.compose.ui.graphics.Path().apply {
-                                                        addRoundRect(
-                                                            androidx.compose.ui.geometry.RoundRect(
-                                                                left = inset,
-                                                                top = inset,
-                                                                right = size.width - inset,
-                                                                bottom = size.height - inset,
-                                                                radiusX = 22.dp.toPx() - inset,
-                                                                radiusY = 22.dp.toPx() - inset,
-                                                            ),
-                                                        )
-                                                    }
-                                                    val measure = androidx.compose.ui.graphics.PathMeasure().apply {
-                                                        setPath(path, false)
+                                                    val cacheKey = size.width to size.height
+                                                    val measure = if (ringCacheKey != cacheKey) {
+                                                        val path = androidx.compose.ui.graphics.Path().apply {
+                                                            addRoundRect(
+                                                                androidx.compose.ui.geometry.RoundRect(
+                                                                    left = inset,
+                                                                    top = inset,
+                                                                    right = size.width - inset,
+                                                                    bottom = size.height - inset,
+                                                                    radiusX = 22.dp.toPx() - inset,
+                                                                    radiusY = 22.dp.toPx() - inset,
+                                                                ),
+                                                            )
+                                                        }
+                                                        androidx.compose.ui.graphics.PathMeasure().also {
+                                                            it.setPath(path, false)
+                                                        }.also {
+                                                            ringCacheKey = cacheKey
+                                                            ringMeasure = it
+                                                        }
+                                                    } else {
+                                                        ringMeasure!!
                                                     }
                                                     val total = measure.length
                                                     if (total > 0f) {

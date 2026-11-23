@@ -206,10 +206,14 @@ class WebViewBrowserController(
         )
         _state.update { it.copy(tabs = it.tabs + tab) }
         if (!background) {
-            capturePreview(_state.value.activeTabId)
+            // 0.95.0 P0-1：旧页预览延后抓，避免新建标签时主线程 draw 阻塞
+            val prevActive = _state.value.activeTabId
             _state.update { it.copy(activeTabId = id) }
             showTab(id)
             ensureView(id).loadUrl(url)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { capturePreview(prevActive) }
+            }
         }
         return id
     }
@@ -220,9 +224,14 @@ class WebViewBrowserController(
         if (current.activeTabId == tabId) return
         val tab = current.tabs.firstOrNull { it.id == tabId } ?: return
 
-        capturePreview(current.activeTabId)
+        // 0.95.0 P0-1：旧页预览**延后抓**——WebView.draw 是主线程同步开销，
+        // 不能挤在切标签瞬间（切标签卡顿头号来源）。先切，空闲再补。
+        val prevActive = current.activeTabId
         _state.update { it.copy(activeTabId = tabId) }
         showTab(tabId)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { capturePreview(prevActive) }
+        }
         pool.peek(tabId)?.let { view ->
             if (view.url == null && tab.url != "about:blank") view.loadUrl(tab.url)
         }
@@ -1444,7 +1453,8 @@ class WebViewBrowserController(
                 val disk = previewCache.loadFromDisk(id)
                 if (disk != null) updateTab(id) { it.copy(preview = disk) }
             }
-            // 磁盘也没有的（且有活 WebView 才能抓）才抓屏，最多 3 张 + 摊帧
+            // 0.95.0 P0-1：抓屏延后到面板动画稳定后（250ms），不与转场抢主线程
+            kotlinx.coroutines.delay(250)
             val need = _state.value.tabs.filter {
                 (it.id == activeId || it.preview == null) && pool.peek(it.id) != null
             }.map { it.id }

@@ -1,3 +1,25 @@
+# 0.95.0-beta
+
+**性能优化三项（P0-1 + 进度环缓存 + 规则索引化）。**
+
+## P0-1 切标签主线程 WebView.draw 移除
+
+- selectTab / openTab 的旧页 capturePreview 从"切换瞬间同步执行"改为 post 延后
+- refreshPreviews 的抓屏延后 250ms（等面板动画稳定），不与转场抢主线程
+
+## 进度环 Path 缓存
+
+环绕路径 Path/PathMeasure 按尺寸缓存（原每帧新建，加载期 GC 压力）
+
+## 广告规则索引化
+
+按 hostSuffix 建 inverted index + 纯 substring 规则单列；
+匹配从"全表线性扫 5k-15k 条"缩到"host 后缀链相关规则"，首屏请求 CPU 大幅下降
+
+## 预期看到什么
+
+切标签更跟手、加载期掉帧减少、网页首屏请求更快。
+
 # 0.94.6-beta
 
 **菜单：去掉模糊 + 文字居中对齐。**
