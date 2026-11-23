@@ -512,14 +512,16 @@ fun SheetRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(com.ravenxud.allegro.ui.theme.Dimens.RowHeight)
+            // 0.94.2：height → heightIn(min)——大字体不裁字（GOTCHAS §2）
+            .heightIn(min = com.ravenxud.allegro.ui.theme.Dimens.RowHeight)
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null)
-        Text(title, modifier = Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        // 0.94.2：15sp → Body 16sp（设计系统四档字号）
+        Text(title, modifier = Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         value?.let {
             Spacer(Modifier.width(8.dp))
             Text(it, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
