@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,13 +54,21 @@ fun AnchoredMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (!expanded) return
-    // 弹出时做一次缩放+淡入，避免"硬弹出"
+    // 0.94.1：支持完整退出动画——收起时先播退出再移除（原实现直接 return 只能看到进场）
     val anim = remember { Animatable(0f) }
+    val visible = remember { mutableStateOf(expanded) }
     LaunchedEffect(expanded) {
-        anim.snapTo(0f)
-        anim.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 480f))
+        if (expanded) {
+            visible.value = true
+            anim.snapTo(0f)
+            // 使用统一弹簧（Stable：无过冲，菜单是低频大面）
+            anim.animateTo(1f, com.ravenxud.allegro.ui.theme.SpringSpec.Stable(stiffness = 480f).toSpec())
+        } else if (visible.value) {
+            anim.animateTo(0f, tween(120, easing = com.ravenxud.allegro.ui.theme.Motion.Easing.Accelerate))
+            visible.value = false
+        }
     }
+    if (!visible.value) return
     val positionProvider = remember { MenuPositionProvider() }
     Popup(
         popupPositionProvider = positionProvider,
@@ -67,13 +79,13 @@ fun AnchoredMenu(
             modifier = modifier
                 .width(232.dp)
                 .graphicsLayer {
-                    scaleX = 0.92f + 0.08f * anim.value
-                    scaleY = 0.92f + 0.08f * anim.value
+                    scaleX = 0.96f + 0.04f * anim.value
+                    scaleY = 0.96f + 0.04f * anim.value
                     alpha = anim.value
                 },
             shape = Shapes.FloatingPanel,
             color = MiuixTheme.colorScheme.surface,
-            shadowElevation = 12.dp,
+            // 0.94.1：去掉 12dp 外部阴影，改 1dp 内描边（全站"少外阴影"方向）
         ) {
             Column(Modifier.padding(vertical = 6.dp)) { content() }
         }
