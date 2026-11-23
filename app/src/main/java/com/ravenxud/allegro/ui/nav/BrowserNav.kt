@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.ravenxud.allegro.ui.SecondaryScreen
 import androidx.compose.animation.core.FastOutLinearInEasing
-import com.ravenxud.allegro.ui.theme.DampedSpringEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
@@ -29,10 +29,12 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 // 0.93.0：转场时长集中在 NavDisplayEffects（数据化）
 private val fx = NavDisplayEffects.Default
 private val SoftMotion = NavMotion(
-    // 0.97.0：曲线换阻尼振荡 easing（Luna 做法）——尾段弹簧式收敛，不是匀速刹停
-    commit = NavSettleSpec.Tween(fx.commitMs, DampedSpringEasing),
-    cancel = NavSettleSpec.Tween(fx.cancelMs, DampedSpringEasing),
-    programmatic = NavSettleSpec.Tween(fx.commitMs, DampedSpringEasing),
+    // 0.97.1：曲线回退 FastOutSlowIn——Luna 的阻尼曲线实测"前 40% 走完 84% 行程"
+    // （t=0.2 已 0.48、t=0.5 已 0.92），在 Luna 的 500ms 下可用，但在我们 320ms 下
+    // 会变成"猛冲+拖尾"，观感更突兀。阻尼曲线留给长时长场景（如 500ms+）。
+    commit = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
+    cancel = NavSettleSpec.Tween(fx.cancelMs, androidx.compose.animation.core.FastOutLinearInEasing),
+    programmatic = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
 )
 
 /**
