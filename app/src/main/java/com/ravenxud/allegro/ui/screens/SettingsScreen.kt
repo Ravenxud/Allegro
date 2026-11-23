@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -136,12 +137,24 @@ fun SettingsScreen(
     }
 
     val topBarBackdrop = rememberLayerBackdrop()
+    // 0.98.4：设置页是**自建外壳**（不用 ScreenScaffold），所以 0.98.1 的"首帧不录制"
+    // 优化没覆盖到它——这是设置页独有卡顿的根因。这里补齐相同的延后策略。
+    var topBarBackdropEnabled by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.ravenxud.allegro.util.DiagLog.log(
+            "nav-frame",
+            "设置 at=${android.os.SystemClock.uptimeMillis()}",
+        )
+        withFrameNanos { }
+        withFrameNanos { }
+        topBarBackdropEnabled = true
+    }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.layout.Box(
             Modifier
                 .fillMaxSize()
                 // 顺序要紧：layerBackdrop 在前，背景色才被录进层里；反过来玻璃采样到透明，会渲染成灰板
-                .layerBackdrop(topBarBackdrop)
+                .then(if (topBarBackdropEnabled) Modifier.layerBackdrop(topBarBackdrop) else Modifier)
                 .background(MiuixTheme.colorScheme.background),
         ) {
         LazyColumn(
@@ -550,7 +563,8 @@ fun SettingsScreen(
         com.ravenxud.allegro.ui.design.AllegroTopBar(
             title = stringResource(R.string.screen_settings),
             onBack = onBack,
-            backdrop = topBarBackdrop,
+            // 0.98.4：延后录制期间传 null → 顶栏走实色兜底，不闪
+            backdrop = if (topBarBackdropEnabled) topBarBackdrop else null,
         )
 
         com.ravenxud.allegro.ui.components.ZoomDialog(

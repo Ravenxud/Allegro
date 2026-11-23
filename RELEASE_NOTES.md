@@ -1,3 +1,46 @@
+# 0.98.4-beta
+
+**修设置页独有卡顿：它自建外壳，没享受到 ScreenScaffold 的延后录制。**
+
+## 根因（日志直接证据）
+
+翻真机日志发现：
+```
+[nav-push] SETTINGS at=714003085   ← 设置页推入 5 次
+[nav-push] SETTINGS at=714013425
+[nav-push] SETTINGS at=714304081
+...
+[nav-frame] 站点设置 ...            ← 只有"站点设置"的首帧，SETTINGS 从无配对
+```
+
+SETTINGS 推入 5 次却**一次都没有 nav-frame** → 说明设置页**不经过 ScreenScaffold**。
+代码确认：`SettingsScreen` 自己实现了外壳（`rememberLayerBackdrop` + `AllegroTopBar`），
+所以 0.98.1 在 `ScreenScaffold` 里加的"首帧不录制"优化**没覆盖到它**。
+
+设置页因此在转场首帧同步做整页离屏录制（~10MB），这就是它独有的顿挫；
+其他二级页都走 ScreenScaffold（已延后），所以"好很多"。
+
+全项目检查确认：**只有 SettingsScreen 是自建外壳**。
+
+## 改动
+
+- 设置页补齐与 ScreenScaffold 相同的延后策略：首两帧不录制，
+  顶栏走 `backdrop=null` 的实色兜底（不闪）
+- 补上 `nav-frame` 打点，下次日志能看到"设置"的首帧耗时
+
+## 预期看到什么
+
+设置页跳转不再顿一下，与书签/历史等其他页一致。
+
+## 下次验证
+
+导日志搜 `nav-push` / `nav-frame`，SETTINGS 现在应该能有配对记录，
+差值应与其他页同量级（40–80ms）。
+
+## 回退
+
+去掉延后逻辑，恢复首帧录制。
+
 # 0.98.3-beta
 
 **修两个独立问题：设置页首帧 Binder 阻塞 + 常驻流光动画拖低帧率。**
