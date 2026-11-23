@@ -409,8 +409,9 @@ fun SheetGroupedGrid(
                 fontSize = 12.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            // 每组最多两行；超出则翻页（保持格子尺寸一致）
-            SheetPagedGrid(items = group.items, columns = columns, rowsPerPage = 2)
+            // 0.96.1：组内直接用网格——不再每组套一个 Pager（多个 Pager 叠加导致
+            // 标题裁切、内容错位、溢出遮挡 Dock）
+            SheetGrid(items = group.items, columns = columns)
         }
     }
 }
