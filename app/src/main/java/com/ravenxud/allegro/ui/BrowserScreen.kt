@@ -604,20 +604,7 @@ fun BrowserScreen(
                     var frost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
                     // 进度条：数据 → 单点动画（Luna 也是状态驱动，范围外不做动画）
                     val progressColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.95f)
-                    // 进度条上的"流光"：0→1 循环，用作高光在已加载弧段上的位置
-                    val shimmer = androidx.compose.animation.core.rememberInfiniteTransition(label = "pillShimmer")
-                        .animateFloat(
-                            initialValue = 0f,
-                            targetValue = 1f,
-                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                animation = androidx.compose.animation.core.tween(
-                                    durationMillis = 1400,
-                                    easing = androidx.compose.animation.core.LinearEasing,
-                                ),
-                                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-                            ),
-                            label = "shimmerPos",
-                        )
+
                     // 键盘真的在的时候才算「展开」：系统返回键收键盘后，焦点可能还留在输入框上
                     val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime
                         .getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
@@ -633,6 +620,32 @@ fun BrowserScreen(
                     val btnAlpha = (1f - expand).coerceAtLeast(0f)
                     val progressTarget = (tab?.progress ?: 0) / 100f
                     val progressAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+                    // 进度条上的"流光"：0→1 循环，用作高光在已加载弧段上的位置。
+                    // 0.98.3：**只在实际加载时创建**——原来无条件 rememberInfiniteTransition，
+                    // 静置时也在每帧推进，Compose 永不 idle，导致"跑不到高帧率"。
+                    // 用 derivedStateOf 把进度折成布尔，只在跨越阈值时重组（不每帧重组）。
+                    val showShimmer by remember {
+                        androidx.compose.runtime.derivedStateOf {
+                            progressAnim.value > 0.002f && progressAnim.value < 0.995f
+                        }
+                    }
+                    val shimmer = if (showShimmer) {
+                        androidx.compose.animation.core.rememberInfiniteTransition(label = "pillShimmer")
+                            .animateFloat(
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                    animation = androidx.compose.animation.core.tween(
+                                        durationMillis = 1400,
+                                        easing = androidx.compose.animation.core.LinearEasing,
+                                    ),
+                                    repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+                                ),
+                                label = "shimmerPos",
+                            )
+                    } else {
+                        null
+                    }
                     // 0.95.0：进度环 PathMeasure 缓存（避免每帧新建 Path/PathMeasure）
                     var ringCacheKey by remember { androidx.compose.runtime.mutableStateOf<Pair<Float, Float>?>(null) }
                     var ringMeasure by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.PathMeasure?>(null) }
@@ -841,7 +854,7 @@ fun BrowserScreen(
                                                         // 流动光效：一段更亮的高光沿已加载的弧来回扫
                                                         val hl = (span * 0.32f).coerceAtMost(span)
                                                         if (hl > 1f) {
-                                                            val t = shimmer.value
+                                                            val t = shimmer?.value ?: 0f
                                                             arc(
                                                                 from = start + (span - hl) * t,
                                                                 len = hl,

@@ -1,3 +1,40 @@
+# 0.98.3-beta
+
+**修两个独立问题：设置页首帧 Binder 阻塞 + 常驻流光动画拖低帧率。**
+
+## ① 设置页"明显顿一下"（其他页好很多）
+
+**根因**：设置页在首次组合时同步执行两个**跨进程 Binder 调用**：
+```kotlin
+val kernel = remember { WebView.getCurrentWebViewPackage() ... }  // Binder
+val version = remember { packageManager.getPackageInfo(...) ... } // Binder
+```
+`remember` 的首次计算正好落在转场首帧，可能各耗时数十 ms。其他二级页没有这类调用，
+所以只有设置页明显。
+
+**修法**：改为先给占位值（`…` / 空串），`LaunchedEffect` 首帧后异步取。
+
+## ② 无法跑到高帧率
+
+**根因**：底栏进度环的流光：
+```kotlin
+rememberInfiniteTransition().animateFloat(... infiniteRepeatable(1400ms) ...)
+```
+**无条件创建**——即使没在加载、进度为 0，它也在每帧推进，Compose 永不进入 idle，
+系统合成器被持续占用，所以"跑不到高帧率"。
+
+**修法**：只在实际加载时创建（`progressAnim.value in (0.002, 0.995)`），
+用 `derivedStateOf` 把进度折成布尔，只在跨阈值时重组（不每帧重组）。
+
+## 预期看到什么
+
+- 设置页跳转不再明显顿一下（与书签/历史等其他页一致）
+- 静置时 CPU/GPU 负载下降，可跑满屏幕刷新率
+
+## 回退
+
+两处各自独立可回退。
+
 # 0.98.2-beta
 
 **修"菜单进二级页的顿挫"：菜单快速退场，不再与页面首帧抢时间。**

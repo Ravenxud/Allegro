@@ -92,16 +92,22 @@ fun SettingsScreen(
     val repoInput = remember { androidx.compose.runtime.mutableStateOf(settings.updateRepo()) }
 
     // 内核信息（系统 WebView 版本/提供方）
-    val kernel = remember {
-        runCatching {
+    // 0.98.3：`WebView.getCurrentWebViewPackage()` 是跨进程 Binder 调用，可能耗时数十 ms。
+    // 原先放在 remember 里 → 首帧同步阻塞（设置页"明显顿一下"、其他页不明显的原因）。
+    // 改为先给占位值，首帧后再异步取。
+    var kernel by remember { androidx.compose.runtime.mutableStateOf("…" to "…") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kernel = runCatching {
             val info = android.webkit.WebView.getCurrentWebViewPackage()
             (info?.versionName ?: "未知") to (info?.packageName ?: "未知")
         }.getOrDefault("未知" to "未知")
     }
     val updating by adBlock.updating.collectAsState()
     var updateMessage = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val version = remember {
-        runCatching {
+    // 0.98.3：getPackageInfo 也是 Binder 调用，同样移出首帧
+    var version by remember { androidx.compose.runtime.mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
