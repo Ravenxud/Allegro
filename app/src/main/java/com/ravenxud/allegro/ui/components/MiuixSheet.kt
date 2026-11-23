@@ -469,12 +469,18 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
             Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                // 0.94.4：底色加深保证可读（10%→18%，按压 30%）；用 primary 淡底 + surface 打底
+                // 0.94.5：回退偏白底（surface 88%，可读性优先）+ 低程度 GPU 模糊
+                .graphicsLayer {
+                    // 低程度模糊：轻微柔化圆底，保持"玻璃感"但不影响图标清晰
+                    renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                        null, 6f, 6f, androidx.compose.ui.graphics.TileMode.Clamp,
+                    )
+                }
                 .background(
                     if (cellPressedPressed) {
-                        MiuixTheme.colorScheme.primary.copy(alpha = 0.30f)
+                        MiuixTheme.colorScheme.surface.copy(alpha = 1f)
                     } else {
-                        MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        MiuixTheme.colorScheme.surface.copy(alpha = 0.88f)
                     },
                 )
                 .then(
