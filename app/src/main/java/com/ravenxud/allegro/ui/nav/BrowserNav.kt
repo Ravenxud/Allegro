@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.ravenxud.allegro.ui.SecondaryScreen
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import com.ravenxud.allegro.ui.theme.DampedSpringEasing
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
@@ -29,9 +29,10 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 // 0.93.0：转场时长集中在 NavDisplayEffects（数据化）
 private val fx = NavDisplayEffects.Default
 private val SoftMotion = NavMotion(
-    commit = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
-    cancel = NavSettleSpec.Tween(fx.cancelMs, FastOutLinearInEasing),
-    programmatic = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
+    // 0.97.0：曲线换阻尼振荡 easing（Luna 做法）——尾段弹簧式收敛，不是匀速刹停
+    commit = NavSettleSpec.Tween(fx.commitMs, DampedSpringEasing),
+    cancel = NavSettleSpec.Tween(fx.cancelMs, DampedSpringEasing),
+    programmatic = NavSettleSpec.Tween(fx.commitMs, DampedSpringEasing),
 )
 
 /**

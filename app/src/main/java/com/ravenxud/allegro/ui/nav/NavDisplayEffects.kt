@@ -12,8 +12,11 @@ data class NavDisplayEffects(
     val cancelMs: Int = 320,
     /** 背景后缩幅度（1 → 1-scaleDrop）。 */
     val backgroundScaleDrop: Float = 0.06f,
-    /** 背景压暗量（0 → dimAmount）。 */
-    val dimAmount: Float = 0.08f,
+    /**
+     * 背景压暗量。Luna 默认 0.5（50%）；Allegro 玻璃 UI 偏轻，取 0.25——
+     * 推入二级页时背景明显后退、层次清楚，又不至于死黑。
+     */
+    val dimAmount: Float = 0.25f,
     /** 转场期间是否吞输入（默认否，保持可打断）。 */
     val blockInputDuringTransition: Boolean = false,
 ) {

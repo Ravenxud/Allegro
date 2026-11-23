@@ -979,7 +979,7 @@ fun BrowserScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = 0.08f * secondaryProgress.value }
+                            .graphicsLayer { alpha = com.ravenxud.allegro.ui.nav.NavDisplayEffects.Default.dimAmount * secondaryProgress.value }
                             .background(Color.Black),
                     )
         

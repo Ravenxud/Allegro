@@ -1,3 +1,24 @@
+# 0.97.0-beta
+
+**按 Luna 研究落地转场改进（暗化 + 阻尼曲线）。**
+
+## 改动（依据 docs/reviews/LUNA_SECONDARY_PAGES.md）
+
+1. **背景暗化 0.08 → 0.25**：Luna 默认 0.5（50%），Allegro 玻璃 UI 偏轻取 0.25——
+   推入二级页时背景明显后退、层次清楚，又不至于死黑
+2. **转场曲线换 DampedSpringEasing**（0.93.0 已落地的阻尼振荡解析解）：
+   尾段弹簧式收敛，不是 FastOutSlowIn 的匀速刹停；时长仍 320ms
+3. **压暗读取 NavDisplayEffects**：不再写死 0.08f，参数集中
+
+## 预期看到什么
+
+点进设置/书签等二级页时，背景**明显后退并压暗**（层次更强）；
+转场尾段有柔和收敛感。进入和返回都变。
+
+## 回退
+
+dimAmount 调回 0.08；BrowserNav 三处 easing 回调 FastOutSlowIn/FastOutLinearIn。
+
 # 0.96.2-beta
 
 **回退 0.96.x 菜单分组改动，回到原来的样式。**
