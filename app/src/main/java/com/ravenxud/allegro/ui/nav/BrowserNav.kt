@@ -6,7 +6,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.ravenxud.allegro.ui.SecondaryScreen
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
@@ -24,17 +23,26 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 /**
  * 转场节奏：沿用 miuix 默认的**视觉**（形状不变），只把时长拉长。
  *
- * 0.90.0：转场统一 320ms（ANIMATION_RULES 全屏最长 320ms，560ms 偏慢）。
+ * 0.98.0：转场改用真弹簧（Luna 配方），感知时长约 500ms、有物理阻尼收尾。
  */
 // 0.93.0：转场时长集中在 NavDisplayEffects（数据化）
 private val fx = NavDisplayEffects.Default
 private val SoftMotion = NavMotion(
-    // 0.97.1：曲线回退 FastOutSlowIn——Luna 的阻尼曲线实测"前 40% 走完 84% 行程"
-    // （t=0.2 已 0.48、t=0.5 已 0.92），在 Luna 的 500ms 下可用，但在我们 320ms 下
-    // 会变成"猛冲+拖尾"，观感更突兀。阻尼曲线留给长时长场景（如 500ms+）。
-    commit = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
-    cancel = NavSettleSpec.Tween(fx.cancelMs, androidx.compose.animation.core.FastOutLinearInEasing),
-    programmatic = NavSettleSpec.Tween(fx.commitMs, FastOutSlowInEasing),
+    // 0.98.0：Luna 配方（gr9.java 反编译确认）——
+    // commit/cancel 用**真弹簧** Spring(1.0, 146)：物理阻尼产生柔和收尾，
+    // 感知时长约 500ms（比 tween 320ms 慢）；programmatic 才用 500ms + 阻尼曲线。
+    // 之前只换 tween 曲线、没换弹簧，所以"阻尼感低、速率快"没解决。
+    commit = NavSettleSpec.Spring(
+        dampingRatio = 1.0f,
+        stiffness = 146f,
+        clampOvershoot = true,
+    ),
+    cancel = NavSettleSpec.Spring(
+        dampingRatio = 1.0f,
+        stiffness = 146f,
+        clampOvershoot = true,
+    ),
+    programmatic = NavSettleSpec.Tween(500, com.ravenxud.allegro.ui.theme.DampedSpringEasing),
 )
 
 /**

@@ -1,3 +1,48 @@
+# 0.98.0-beta
+
+**转场改用真弹簧（Luna 配方）——解决"阻尼感太低、速率太快"。**
+
+## 根因（我之前判断错了两次）
+
+- 第一次：只把 `tween(320)` 的曲线换成阻尼 easing → 曲线前冲太猛，观感更突兀（已回退）
+- 真正原因：**Luna 的 commit/cancel 用的是真弹簧，不是 tween**
+
+反编译 `gr9.java` 确认其 NavMotion：
+| spec | Luna 实现 |
+|---|---|
+| commit | `Spring(dampingRatio=1.0, stiffness=146, clampOvershoot=true)` |
+| cancel | 同上 |
+| programmatic | `Tween(500, 阻尼曲线)` |
+
+## 本版改动
+
+commit/cancel 改为 `NavSettleSpec.Spring(1.0f, 146f, clampOvershoot=true)`——
+真 spring 的物理阻尼产生柔和收尾；programmatic 用 `Tween(500, DampedSpringEasing)`。
+
+## 实测时长（临界阻尼 spring，ω=12.08）
+
+| 到达进度 | 用时 |
+|---|---|
+| 90% | 322ms |
+| 95% | 393ms |
+| 99% | **549ms** |
+
+对比原 `tween(320)`：320ms 时已 100%（匀速刹停，无阻尼尾段）。
+
+## 同步更新
+
+`docs/ANIMATION_RULES.md` 新增"导航转场例外"：320ms 是 **tween 时长上限**，
+弹簧转场时长由物理决定、不做毫秒约束。
+
+## 预期看到什么
+
+点进/返回二级页时，动作**先快后缓、尾段柔和衰减**（有明显阻尼感），
+整体比之前慢约 100–200ms，不再"一下就到位"。
+
+## 回退
+
+commit/cancel 换回 `NavSettleSpec.Tween(320, FastOutSlowInEasing)`。
+
 # 0.97.1-beta
 
 **回退转场曲线（实测不适合 320ms），保留暗化改进。**

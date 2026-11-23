@@ -51,7 +51,19 @@
 | `Duration.Quick` | 160ms | 小面积淡入淡出、指示器、Toast 进出、菜单透明度、完成后的退出 | 大页面滑入、需要看清空间关系的共享转场 | 小提示轻巧出现/消失，不遮挡阅读，也不拖住下一步操作。 |
 | `Duration.Standard` | 200ms | 菜单、普通面板、内容交叉淡入、标准滑动、进度追赶 | 全屏级复杂转场、连续手势释放 | 大多数 UI 变化能看清过程，又不会影响连续操作。 |
 | `Duration.Emphasized` | 260ms | 较大 sheet、较大区域位移、非弹簧的共享元素近似转场 | 按钮按压、图标变色、频繁列表微调 | 较大内容移动时有明确方向，收尾不仓促。 |
-| `Duration.Long` | 320ms | 二级页、首页等全屏级一次性转场；导航宿主可覆盖的 motion 时长 | 任何小组件、连续循环、通过叠加多个 Long 形成长动画 | 页面层级建立清楚，但没有超过 320ms 的漫长等待。 |
+| `Duration.Long` | 320ms | 二级页、首页等全屏级**一次性 tween** 转场 | 任何小组件、连续循环、通过叠加多个 Long 形成长动画 | 页面层级建立清楚，但没有超过 320ms 的漫长等待。 |
+
+### 导航转场例外：用真弹簧而非 tween（0.98.0）
+
+二级页转场的 commit/cancel **不用 `Duration.Long`**，改用 `NavSettleSpec.Spring(dampingRatio=1.0, stiffness=146)`：
+
+- **实测感知时长**：到 90% 用 322ms、到 95% 用 393ms、到 99% 用 549ms
+- **为什么**：tween(320) 是"匀速 + 到点刹停"，没有阻尼收尾；真弹簧是物理衰减，尾段自然柔和
+- **来源**：Luna 反编译确认其 commit/cancel 正是 `Spring(1.0, 146, clampOvershoot=true)`
+- **要点**：`dampingRatio=1.0` 是临界阻尼，配合 `clampOvershoot=true` 不过冲
+
+这与"全屏转场最长 320ms"不冲突：320ms 是 **tween 时长上限**；弹簧的时长由物理决定，
+不做毫秒约束。programmatic（程序化跳转）仍可用 `Tween(500, DampedSpringEasing)`。
 
 ### 专用例外，不是第六档
 
