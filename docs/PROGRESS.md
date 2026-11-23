@@ -1,64 +1,111 @@
 # 进度快照（PROGRESS）
 
-> 保存时间：2026-11-22 23:35（Asia/Shanghai）
-> 分支：`refactor/navdisplay-rewrite`（本地领先 origin 若干提交，**未 push**）
-> 最新提交：`3fe4ec6`（菜单重设计方案文档）
-> 当前版本：**0.93.0-beta / versionCode 250**
+> 保存时间：2026-11-23 23:50（Asia/Shanghai）
+> 分支：`refactor/navdisplay-rewrite`（本地领先 origin 51 个提交，**未 push**）
+> 最新提交：`6973b6b`（0.98.4 设置页自建外壳修复）
+> 当前版本：**0.98.4-beta / versionCode 268**
 
 ---
 
 ## 1. 当前稳定状态
 
-- **最新可交付 APK**：`/sdcard/Download/DSH-Go/Allegro-0.93.0-beta-debug.apk`
-- 构建链：`/opt/tools/gradle-9.9.1` + JDK21 + Android SDK 37 + aapt2 qemu shim
-  命令：`GRADLE_USER_HOME=/opt/gradle-home JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ANDROID_HOME=/opt/android-sdk /opt/tools/gradle-9.9.1/bin/gradle :app:assembleDebug -Pandroid.aapt2FromMavenOverride=/opt/aapt2shim/aapt2`
-- 单测：107 用例（98 通过 / 9 跳过），lint：1 error（miuix vendor）+ 109 warnings
-- git 工作区干净；本地 commit 全部保存，无未提交改动
+- **最新可交付 APK**：`/sdcard/Download/DSH-Go/Allegro-0.98.4-beta-debug.apk`
+- git 工作区**干净**，无未提交改动
+- 构建链：
+  ```bash
+  export GRADLE_USER_HOME=/opt/gradle-home \
+         ANDROID_HOME=/opt/android-sdk \
+         JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64
+  /opt/tools/gradle-9.9.1/bin/gradle :app:assembleDebug \
+    -Pandroid.aapt2FromMavenOverride=/opt/aapt2shim/aapt2
+  ```
+- 单测：107 用例（98 通过 / 9 跳过）；lint：1 error（miuix vendor）+ 109 warnings
 
-## 2. 已完成里程碑
+## 2. 本轮（0.96.x–0.98.x）完成内容
 
-| 阶段 | 版本 | 内容 |
+### 菜单重设计
+| 版本 | 内容 |
+|---|---|
+| 0.94.0 | 消除菜单双层动画 + 抓帧模糊后台化（+latest 门控）|
+| 0.94.1 | AnchoredMenu 补齐退出动画 + 去外部阴影 |
+| 0.94.2 | SheetRow 统一（heightIn 防裁字 + Body 16sp）|
+| 0.94.3–0.94.6 | 按钮配色与按压反馈（最终：偏白 surface 88%，去模糊）|
+| 0.96.0–0.96.1 | 主菜单语义分组 → **布局错乱，已回退** |
+| 0.96.2 | **回退 0.96.x 分组**，恢复原 SheetPagedGrid 样式 |
+
+### 转场（Luna 逆向驱动）
+| 版本 | 内容 | 结果 |
 |---|---|---|
-| 性能打点 | 0.84.0 | PerfTrace（冷启动/首帧/首开页/掉帧）|
-| 启动优化 | 0.84.1–0.84.3 | DiagLog 异步、WebView 预热、ServiceLocator 拆分 |
-| 内存稳定 | 0.84.4–0.85.3 | preview LRU+磁盘 WebP、3 个 P0（丢标签/崩溃源）修复 |
-| 标签页转场 | 0.85.x–0.88.x | 多次尝试后定为**全分辨率飞行快照**、统一 spring、交叉淡化、快照 tabId 归属+序号门控 |
-| UI 大改 | 0.91.2–0.92.3 | P0 玻璃预设 → P1 组件 → P2/P3 首页 → P4 悬浮 Dock → P5 连续曲率 → P6 顶栏统一 |
-| 性能优化 | 0.90.x–0.91.0 | 转场 320ms、进度节流、脚本缓存、下载去阻塞、磨砂 GPU 化 |
-| Luna 借鉴 | 0.93.0 | 阻尼振荡 easing、sealed Spring 断言、NavDisplayEffects 数据化 |
-| 应用图标 | 0.91.1 | 玻璃 A + 浏览器窗口 + 清新渐变（adaptive icon）|
+| 0.97.0 | 暗化 0.08→0.25 + 曲线换阻尼 easing | 曲线错（320ms 下猛冲）|
+| 0.97.1 | **回退曲线**，保留暗化 0.25 | ✅ |
+| 0.98.0 | **改真弹簧 `Spring(1.0, 146)`**（Luna 配方）| ✅ 阻尼感/速率解决 |
+| 0.98.1 | 二级页首帧不录制 + 顶栏实色兜底 + 场景打点 | ✅ |
+| 0.98.2 | 菜单快速退场（200→80ms）| ✅ 其他页顿挫消失 |
+| 0.98.3 | 设置页 Binder 调用移出首帧 + 流光动画条件化 | 部分 |
+| 0.98.4 | **设置页自建外壳补齐延后录制** | 待验证 |
 
-## 3. 关键决策与教训
+### 性能优化
+- 0.95.0：切标签去主线程 WebView.draw、进度环 Path 缓存、**广告规则索引化**（全表扫→倒排索引）
+- 0.98.3：流光 `rememberInfiniteTransition` 改条件创建（**修"跑不到高帧率"**）
 
-- **真实 WebView 缩放方案失败**（0.88.0）：挖洞+原生 View 变换导致截图证实不工作，已回退；无 adb 不做复杂转场重构
-- **实时玻璃模糊失败**（0.88.3）：GraphicsLayer 录制干扰 WebView 渲染 → 闪屏；对 WebView 用 PixelCopy 是正确取舍
-- **磨砂最终决定**（0.88.5）：去掉底栏模糊，改半透明纯色（用户决定）
-- **动画规则**：见 `docs/ANIMATION_RULES.md`（HyperOS 风格，全站统一）
-- **流程**：每版「构建+单测 → test-engineer 静态审查 → 交付」
+## 3. 关键发现（务必记住）
 
-## 4. 团队状态（已暂停）
+1. **设置页是唯一自建外壳的二级页**
+   - `SettingsScreen` 自己实现 `rememberLayerBackdrop` + `AllegroTopBar`，不走 `ScreenScaffold`
+   - 任何在 ScreenScaffold 做的优化**都不会自动覆盖设置页**
+   - 全项目扫描确认：只有它一个例外
 
-- `code-reviewer`：核心代码审核（报告 docs/reviews/ 下多份）
-- `test-engineer`：交付前审查 + 测试健康
-- `motion-designer`：动画/UI 方案（菜单方案已完成）
-- 全部待命；暂停前 motion-designer 报告 `MENU_REDESIGN.md` 已产出并 commit
+2. **Luna 转场真正的配方**（`gr9.java` 反编译）
+   - commit/cancel = **真弹簧 `Spring(1.0, 146)`**，不是 tween
+   - programmatic = `Tween(500, 阻尼曲线)`
+   - `NavDisplayEffects` 默认 `dimAmount=0.5`、`enableCornerClip=true`、`blockInput=false`
 
-## 5. 未完成 / 待办
+3. **阻尼振荡 easing 不能乱用**
+   - 实测 t=0.2 已 0.48、t=0.5 已 0.92（前 40% 走完 84% 行程）
+   - 只在长时长（500ms+）可用；320ms 下是负优化
 
-**用户暂停的工作**：菜单 UI/动画/性能重设计（方案已在 `docs/reviews/MENU_REDESIGN.md`，未实施）
-推荐顺序（方案里）：统一动画状态源 → 抓帧后台化/合并 → 即时反馈与绘制态优化 → 视觉 → AnchoredMenu → 溢出菜单
+4. **常驻无限动画会锁死帧率**
+   - `rememberInfiniteTransition` 无条件创建 → Compose 永不 idle → 跑不到高帧率
 
-**其他候选**：
-- 1.0 计划阶段 3（设备分级）/ 阶段 4（发布工程）/ 阶段 5（合规 values-en、密码加密）
-- 报告待办：`docs/reviews/perf-full-review.md` 里 P0×3（主线程 WebView.draw 移除等，部分已做）、
-  `web-scroll-perf.md` 的规则索引化、`search-perf.md` 的进度环路径缓存
-- tag 只到 v0.73.0-beta；打 tag/Release 需用户授权
+5. **子代理在本环境反复失败**（累计 10+ 次）
+   - code-reviewer / test-engineer / motion-designer / 临时 subagent 均出现过静默失败
+   - 结论：**关键研究自己动手更可靠**，子代理只做辅助
+
+## 4. 场景打点（排查转场用）
+
+日志里搜这些 key：
+| key | 含义 |
+|---|---|
+| `nav-push` | 推入二级页时刻 + 页面名 |
+| `nav-frame` | 二级页首次组合时刻 |
+| `secondary-backdrop` | 玻璃录制开启时刻 |
+
+`nav-frame - nav-push` = 推入到首帧耗时（真机实测 40–160ms）。
+
+## 5. 待办
+
+**待验证**：
+- 0.98.4 设置页卡顿是否消失（需用户真机确认 + 日志看 SETTINGS 是否有配对 nav-frame）
+
+**未实施（已写方案）**：
+- `docs/reviews/MENU_REDESIGN.md`：菜单统一材质（Solid/SnapshotGlass/BackdropGlass）、
+  AnchoredMenu 材质统一、溢出菜单行样式
+- `docs/reviews/UI_REDESIGN.md` P6 剩余：逐页 `contentUnderBar` 确认
+- `docs/reviews/perf-full-review.md` 剩余 P1/P2
+- 1.0 计划阶段 3（设备分级）/ 4（发布工程）/ 5（合规 values-en、密码加密）
+
+**需要授权**：
+- 打 tag / 发 Release（需 GITHUB_TOKEN）
 
 ## 6. 关键文件索引
 
-- 交接：`AGENTS.md`、`docs/HANDOFF.md`、`RELEASE_NOTES.md`（逐版记录，顶部最新）
-- 设计：`docs/DESIGN_SYSTEM.md`、`docs/ANIMATION_RULES.md`、`docs/reviews/UI_REDESIGN.md`
-- 逆向：`docs/reviews/LUNA_DEEP_ANALYSIS.md`（565 行取证）
-- 性能：`docs/reviews/perf-full-review.md`、`web-scroll-perf.md`、`search-perf.md`、`secondary-transition-perf.md`、`jank-investigation.md`
-- 菜单：`docs/reviews/MENU_REDESIGN.md`（待实施）
+- 交接：`AGENTS.md`、`docs/HANDOFF.md`、`RELEASE_NOTES.md`（逐版，顶部最新）
+- 设计规范：`docs/DESIGN_SYSTEM.md`、`docs/ANIMATION_RULES.md`
+- 逆向研究：`docs/reviews/LUNA_DEEP_ANALYSIS.md`、`LUNA_SECONDARY_PAGES.md`
+- 性能报告：`docs/reviews/perf-full-review.md`、`web-scroll-perf.md`、`search-perf.md`、
+  `secondary-transition-perf.md`、`jank-investigation.md`
+- 方案（未实施）：`docs/reviews/MENU_REDESIGN.md`、`UI_REDESIGN.md`
 - 源码主路径：`app/src/main/java/com/ravenxud/allegro/`
+- 转场：`ui/nav/BrowserNav.kt`、`ui/nav/NavDisplayEffects.kt`
+- 二级页外壳：`ui/screens/ScreenScaffold.kt`、`ui/screens/SettingsScreen.kt`（自建）
+- 玻璃预设：`ui/theme/AllegroGlass.kt`、`ui/design/AllegroComponents.kt`
