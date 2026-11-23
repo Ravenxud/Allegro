@@ -387,6 +387,34 @@ fun SheetGrid(
 /** 单元格固定高度（圆 + 8dp 间距 + 标签 + 上下内边距）。 */
 private val SHEET_CELL_HEIGHT = 104.dp
 
+/** 菜单分组：标题 + 入口（0.96.0 主菜单语义分组）。 */
+data class SheetGroup(val title: String, val items: List<SheetItem>)
+
+/**
+ * 分组版菜单网格（0.96.0）：每组标题 + 两行四列，超出一页可翻页。
+ * 保持原 SheetPagedGrid 不变（其他菜单继续用）。
+ */
+@Composable
+fun SheetGroupedGrid(
+    groups: List<SheetGroup>,
+    columns: Int = 4,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        groups.filter { it.items.isNotEmpty() }.forEach { group ->
+            Text(
+                text = group.title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp),
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            // 每组最多两行；超出则翻页（保持格子尺寸一致）
+            SheetPagedGrid(items = group.items, columns = columns, rowsPerPage = 2)
+        }
+    }
+}
+
 /** 分页网格：一页最多 12 项（3 行 × 4 列），页面指示点居中。 */
 @Composable
 fun SheetPagedGrid(

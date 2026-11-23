@@ -44,6 +44,8 @@ import com.ravenxud.allegro.browser.TabState
 import com.ravenxud.allegro.data.model.ThemeMode
 import com.ravenxud.allegro.ui.components.MiuixSheet
 import com.ravenxud.allegro.ui.components.SheetCircleButton
+import com.ravenxud.allegro.ui.components.SheetGroup
+import com.ravenxud.allegro.ui.components.SheetGroupedGrid
 import com.ravenxud.allegro.ui.components.SheetPagedGrid
 import com.ravenxud.allegro.ui.components.MiuixSheetDialog
 import com.ravenxud.allegro.ui.components.SheetItem
@@ -145,52 +147,73 @@ fun AppMenu(
         SheetCircleButton(AllegroIcons.Settings) { onNavigate(SecondaryScreen.SETTINGS) }
     }
     val body: @Composable ColumnScope.() -> Unit = {
-        SheetPagedGrid(
-            listOf(
-                SheetItem(AllegroIcons.Search, stringResource(R.string.menu_reader), onClick = onReader),
-                SheetItem(AllegroIcons.Play, stringResource(R.string.menu_read_aloud), onClick = onReadAloud),
-                SheetItem(AllegroIcons.Download, stringResource(R.string.menu_save_offline), onClick = onSaveOffline),
-                SheetItem(AllegroIcons.Share, stringResource(R.string.menu_share_page), onClick = onSharePage),
-                SheetItem(AllegroIcons.Folder, stringResource(R.string.menu_offline_pages), onClick = onOfflinePages),
-                SheetItem(AllegroIcons.Edit, stringResource(R.string.userscript_title), onClick = onUserScripts),
-                SheetItem(AllegroIcons.Settings, stringResource(R.string.menu_site_settings), onClick = onSiteSettings),
-                SheetItem(AllegroIcons.Hide, stringResource(R.string.menu_pick_element), onClick = onPickElement),
-                SheetItem(AllegroIcons.Blocklist, stringResource(R.string.menu_privacy_report), onClick = onPrivacyReport),
-                SheetItem(AllegroIcons.Home, stringResource(R.string.menu_home), onClick = onHome),
-                SheetItem(AllegroIcons.Favorites, stringResource(R.string.app_menu_bookmark), onClick = onBookmark),
-                SheetItem(AllegroIcons.ListView, stringResource(R.string.screen_bookmarks)) {
-                    onNavigate(SecondaryScreen.BOOKMARKS)
-                },
-                SheetItem(AllegroIcons.GridView, stringResource(R.string.menu_tab_groups), onClick = onTabGroups),
-                SheetItem(AllegroIcons.Recent, stringResource(R.string.screen_history)) {
-                    onNavigate(SecondaryScreen.HISTORY)
-                },
-                SheetItem(AllegroIcons.Download, stringResource(R.string.screen_downloads)) {
-                    onNavigate(SecondaryScreen.DOWNLOADS)
-                },
-                SheetItem(
-                    AllegroIcons.Theme,
-                    stringResource(R.string.menu_desktop_site),
-                    active = desktopSite,
-                    onClick = onToggleDesktopSite,
+        // 0.96.0：19 个入口按语义分组（不再混排，用户不必记位置）
+        SheetGroupedGrid(
+            groups = listOf(
+                SheetGroup(
+                    title = "阅读与内容",
+                    items = listOf(
+                        SheetItem(AllegroIcons.Search, stringResource(R.string.menu_reader), onClick = onReader),
+                        SheetItem(AllegroIcons.Play, stringResource(R.string.menu_read_aloud), onClick = onReadAloud),
+                        SheetItem(AllegroIcons.Download, stringResource(R.string.menu_save_offline), onClick = onSaveOffline),
+                        SheetItem(AllegroIcons.Share, stringResource(R.string.menu_share_page), onClick = onSharePage),
+                    ),
                 ),
-                SheetItem(
-                    AllegroIcons.Blocklist,
-                    stringResource(R.string.menu_adblock_site),
-                    active = !adBlockPaused,
-                    onClick = onToggleAdBlockSite,
+                SheetGroup(
+                    title = "站点与隐私",
+                    items = listOf(
+                        SheetItem(AllegroIcons.Settings, stringResource(R.string.menu_site_settings), onClick = onSiteSettings),
+                        SheetItem(AllegroIcons.Hide, stringResource(R.string.menu_pick_element), onClick = onPickElement),
+                        SheetItem(AllegroIcons.Blocklist, stringResource(R.string.menu_privacy_report), onClick = onPrivacyReport),
+                        SheetItem(
+                            AllegroIcons.Blocklist,
+                            stringResource(R.string.menu_adblock_site),
+                            active = !adBlockPaused,
+                            onClick = onToggleAdBlockSite,
+                        ),
+                    ),
                 ),
-                SheetItem(
-                    AllegroIcons.Theme,
-                    stringResource(R.string.settings_theme),
-                    active = true,
-                    onClick = onCycleTheme,
+                SheetGroup(
+                    title = "导航",
+                    items = listOf(
+                        SheetItem(AllegroIcons.Home, stringResource(R.string.menu_home), onClick = onHome),
+                        SheetItem(AllegroIcons.Favorites, stringResource(R.string.app_menu_bookmark), onClick = onBookmark),
+                        SheetItem(AllegroIcons.ListView, stringResource(R.string.screen_bookmarks)) {
+                            onNavigate(SecondaryScreen.BOOKMARKS)
+                        },
+                        SheetItem(AllegroIcons.GridView, stringResource(R.string.menu_tab_groups), onClick = onTabGroups),
+                        SheetItem(AllegroIcons.Recent, stringResource(R.string.screen_history)) {
+                            onNavigate(SecondaryScreen.HISTORY)
+                        },
+                        SheetItem(AllegroIcons.Download, stringResource(R.string.screen_downloads)) {
+                            onNavigate(SecondaryScreen.DOWNLOADS)
+                        },
+                        SheetItem(AllegroIcons.Folder, stringResource(R.string.menu_offline_pages), onClick = onOfflinePages),
+                        SheetItem(AllegroIcons.Edit, stringResource(R.string.userscript_title), onClick = onUserScripts),
+                    ),
                 ),
-                SheetItem(
-                    AllegroIcons.Background,
-                    stringResource(R.string.menu_page_dark),
-                    active = pageDark,
-                    onClick = onTogglePageDark,
+                SheetGroup(
+                    title = "显示与模式",
+                    items = listOf(
+                        SheetItem(
+                            AllegroIcons.Theme,
+                            stringResource(R.string.menu_desktop_site),
+                            active = desktopSite,
+                            onClick = onToggleDesktopSite,
+                        ),
+                        SheetItem(
+                            AllegroIcons.Background,
+                            stringResource(R.string.menu_page_dark),
+                            active = pageDark,
+                            onClick = onTogglePageDark,
+                        ),
+                        SheetItem(
+                            AllegroIcons.Theme,
+                            stringResource(R.string.settings_theme),
+                            active = true,
+                            onClick = onCycleTheme,
+                        ),
+                    ),
                 ),
             ),
         )
