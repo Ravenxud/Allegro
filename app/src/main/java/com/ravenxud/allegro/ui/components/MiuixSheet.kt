@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -445,6 +446,7 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
         animationSpec = com.ravenxud.allegro.ui.theme.Motion.Tabs.Cards,
         label = "cellEnter",
     )
+    val interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = modifier
             .graphicsLayer {
@@ -457,15 +459,21 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
             .height(SHEET_CELL_HEIGHT)
             .clip(RoundedCornerShape(18.dp))
             .pressScale()
-            .clickable(onClick = item.onClick),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = item.onClick),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 0.94.3：纯白 92% → 主题色淡底 10%（不再"白块"），按压时加深
+        val cellPressedPressed = interactionSource.collectIsPressedAsState().value
         Box(
             Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.92f))
+                .background(
+                    MiuixTheme.colorScheme.primary.copy(
+                        alpha = if (cellPressedPressed) 0.22f else 0.10f,
+                    ),
+                )
                 .then(
                     if (item.active) {
                         Modifier.border(
