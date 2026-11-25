@@ -9,8 +9,6 @@ import com.ravenxud.allegro.ui.design.AllegroRow
 import com.ravenxud.allegro.ui.design.AllegroTopBar
 import com.ravenxud.allegro.ui.theme.Dimens
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -136,25 +134,25 @@ fun SettingsScreen(
         }
     }
 
-    val topBarBackdrop = rememberLayerBackdrop()
-    // 0.98.4：设置页是**自建外壳**（不用 ScreenScaffold），所以 0.98.1 的"首帧不录制"
-    // 优化没覆盖到它——这是设置页独有卡顿的根因。这里补齐相同的延后策略。
-    var topBarBackdropEnabled by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // 0.99.0：**设置页彻底去掉玻璃录制**。
+    //
+    // 前三次尝试（0.98.1 延后录制 / 0.98.3 移 Binder / 0.98.4 自建外壳补齐）都没解决卡顿，
+    // 根因是"延后录制"只是把整页离屏录制（~10MB）从首帧**挪到第 3 帧**——
+    // 用户感知仍是"进去后顿一下"。录制本身只要发生就会顿。
+    //
+    // 而 ANIMATION_RULES 早就写明："玻璃只服务悬浮 chrome 与首页内容卡；
+    // 设置行、长列表和大面积正文仍用实色 surface"。设置页是长列表 + 大量正文，
+    // 用玻璃顶栏本身违反设计规则。所以正确做法是**不录制**，顶栏走实色。
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.ravenxud.allegro.util.DiagLog.log(
             "nav-frame",
             "设置 at=${android.os.SystemClock.uptimeMillis()}",
         )
-        withFrameNanos { }
-        withFrameNanos { }
-        topBarBackdropEnabled = true
     }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.layout.Box(
             Modifier
                 .fillMaxSize()
-                // 顺序要紧：layerBackdrop 在前，背景色才被录进层里；反过来玻璃采样到透明，会渲染成灰板
-                .then(if (topBarBackdropEnabled) Modifier.layerBackdrop(topBarBackdrop) else Modifier)
                 .background(MiuixTheme.colorScheme.background),
         ) {
         LazyColumn(
@@ -560,11 +558,10 @@ fun SettingsScreen(
         }
         }
 
+        // 0.99.0：不传 backdrop → 顶栏走实色兜底（无录制、无卡顿）
         com.ravenxud.allegro.ui.design.AllegroTopBar(
             title = stringResource(R.string.screen_settings),
             onBack = onBack,
-            // 0.98.4：延后录制期间传 null → 顶栏走实色兜底，不闪
-            backdrop = if (topBarBackdropEnabled) topBarBackdrop else null,
         )
 
         com.ravenxud.allegro.ui.components.ZoomDialog(

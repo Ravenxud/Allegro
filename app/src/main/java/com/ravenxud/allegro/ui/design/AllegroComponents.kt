@@ -104,8 +104,8 @@ fun AllegroTopBar(
     val density = LocalDensity.current
     val fadePx = with(density) { TopBarFadeHeight.toPx() }
     val bandColor = MiuixTheme.colorScheme.surface
-    val fadeMod = if (backdrop != null) {
-        Modifier.drawWithContent {
+    // 0.99.0：实色模式也要栏下渐隐——否则内容滚到栏下会出现生硬接缝
+    val fadeMod = Modifier.drawWithContent {
             drawContent()
             drawRect(
                 brush = Brush.verticalGradient(
@@ -116,9 +116,6 @@ fun AllegroTopBar(
                 topLeft = Offset(0f, size.height),
                 size = Size(size.width, fadePx),
             )
-        }
-    } else {
-        Modifier
     }
     Column(
         modifier.fillMaxWidth()
