@@ -109,3 +109,25 @@
 - 转场：`ui/nav/BrowserNav.kt`、`ui/nav/NavDisplayEffects.kt`
 - 二级页外壳：`ui/screens/ScreenScaffold.kt`、`ui/screens/SettingsScreen.kt`（自建）
 - 玻璃预设：`ui/theme/AllegroGlass.kt`、`ui/design/AllegroComponents.kt`
+
+---
+
+## 7. 后端（已暂停，2026-11-26）
+
+**状态**：P1 已实现并全测试通过，按用户要求暂停在此，不继续 P2–P4。
+
+- 位置：`backend/`（15 个文件）+ `docs/backend/NODE_BACKEND_DESIGN.md`
+- 提交：`e275981`
+- 测试：35 个全过（17 合并单测 + 18 端到端）
+- 实现：零依赖 Node 服务，WebDAV 门面 4 动词 + 同步密钥，客户端**零改动**可接入
+- 已验证：PROPFIND 207 / MKCOL 201·405 / PUT 204 / GET 404·200，结构与 `SyncPayload.decode` 一致
+
+**已实现的关键修复**：
+1. 目录隐式存在（否则新建组"测试连接"必失败）
+2. 读→合并→写在同一事务（防并发丢更新，有回归测试）
+3. 解析失败原样透传（不毁数据）
+
+**未开始**：P2 更新分发、P3 规则聚合、P4 墓碑删除传播（设计已在文档里）
+
+**注意**：`backend/` 不参与 Android 构建，`app/` 的任何构建命令都不受影响。
+
