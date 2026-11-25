@@ -92,10 +92,13 @@ fun MiuixSheet(
     /** true = 完全不透明（用于盖住自身界面的场景，如标签面板的溢出菜单）。 */
     solid: Boolean = false,
     /**
-     * 0.98.2：快速退场——点击菜单项要跳页时，菜单不再做 200ms 全高下移，
-     * 改 80ms 快速淡出，避免与页面转场首帧（60–80ms 才出画）重叠造成视觉断档。
+     * 0.99.2：**瞬时退场**——点击菜单项跳二级页时，菜单不做任何下滑/淡出动画，
+     * 直接消失，视觉由二级页转场接管。
+     *
+     * 0.98.2 曾把它做成 80ms 快速下滑，但用户仍能看到"菜单往下走"这一下；
+     * 跳页场景下这段位移没有信息量，反而是顿挫来源，所以彻底取消。
      */
-    fastDismiss: Boolean = false,
+    instantDismiss: Boolean = false,
     /** 网页滚动位移（px）：玻璃跟着平移，做到零延迟跟手。 */
     scrollOffsetPx: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
@@ -120,12 +123,14 @@ fun MiuixSheet(
                     spring(dampingRatio = 0.9f, stiffness = 320f),
                 initialOffsetY = { it },
             ) + fadeIn(tween(Motion.Duration.Quick)),
-            exit = slideOutVertically(
-                animationSpec = tween(
-                    if (fastDismiss) 80 else Motion.Duration.Standard,
-                    easing = Motion.Easing.Accelerate,
-                ),
-            ) { it } + fadeOut(tween(if (fastDismiss) 80 else Motion.Duration.Quick)),
+            exit = if (instantDismiss) {
+                // 0.99.2：跳页时**完全没有退场动画**（连淡出都不要），菜单瞬间消失
+                fadeOut(tween(0))
+            } else {
+                slideOutVertically(
+                    animationSpec = tween(Motion.Duration.Standard, easing = Motion.Easing.Accelerate),
+                ) { it } + fadeOut(tween(Motion.Duration.Quick))
+            },
         ) {
             SheetCard(
                 onDismiss = onDismiss,

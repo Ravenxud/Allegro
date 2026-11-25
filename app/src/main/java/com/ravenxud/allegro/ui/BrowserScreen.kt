@@ -333,11 +333,11 @@ fun BrowserScreen(
 
     val appMenuState = remember { MutableTransitionState(false) }
     appMenuState.targetState = showAppMenu
-    // 0.98.2：菜单项跳页时快速退场（否则 200ms 下移与页面首帧重叠 → 视觉顿挫）
-    var appMenuFastDismiss by remember { mutableStateOf(false) }
+    // 0.99.2：菜单项跳页时**瞬时退场**（取消下滑动画，由二级页转场接管视觉）
+    var appMenuInstantDismiss by remember { mutableStateOf(false) }
     LaunchedEffect(showAppMenu) {
         // 重新打开时复位
-        if (showAppMenu) appMenuFastDismiss = false
+        if (showAppMenu) appMenuInstantDismiss = false
     }
     val contextMenuState = remember { MutableTransitionState(false) }
     contextMenuState.targetState = menu != null
@@ -1093,7 +1093,7 @@ fun BrowserScreen(
                     if (appMenuState.currentState || appMenuState.targetState) {
                         AppMenu(
                             visibleState = appMenuState,
-                            fastDismiss = appMenuFastDismiss,
+                            instantDismiss = appMenuInstantDismiss,
                             themeMode = themeMode,
                             pageDark = tab?.pageDarkEnabled == true,
                             onDismiss = { showAppMenu = false },
@@ -1102,7 +1102,7 @@ fun BrowserScreen(
                                 showAppMenu = false
                             },
                             onNavigate = { target ->
-                                appMenuFastDismiss = true   // 页面接管，菜单快速退场
+                                appMenuInstantDismiss = true   // 页面接管，菜单瞬间消失（无下滑）
                                 showAppMenu = false
                                 pushSecondary(target)
                             },
