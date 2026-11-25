@@ -91,10 +91,32 @@ class ScrollStateModule : JsModule {
 
           document.addEventListener('scroll', function(){ report(false); }, true);
           window.addEventListener('resize', function(){ refreshScroller(); report(true); }, { passive: true });
-          // 触摸开始时重新确认一次（应对懒加载后页面结构变化）
-          document.addEventListener('touchstart', function(){ refreshScroller(); report(true); }, { passive: true, capture: true });
+          // 0.99.1：touchstart 不再全量重扫！
+          // 原实现每次触摸都跑 querySelectorAll + 最多 300 次 getComputedStyle + getBoundingClientRect
+          // = 强制样式重算 + 强制布局（实测 10-40ms），用户每次点屏幕/开始滚动都要付这笔钱，
+          // 是"网页滚动起步僵一下"的直接原因。
+          // 现在触摸只读已缓存的 scroller（零成本）；结构变化靠 MutationObserver 延迟重扫。
+          document.addEventListener('touchstart', function(){ report(false); }, { passive: true, capture: true });
 
-          function boot(){ refreshScroller(); report(true); }
+          // 结构变化（懒加载/路由切换）才重扫，且延后到空闲，不阻塞输入
+          var rescanTimer = null;
+          function scheduleRescan(){
+            if (rescanTimer) return;
+            rescanTimer = setTimeout(function(){
+              rescanTimer = null;
+              if (document.visibilityState !== 'visible') return;
+              refreshScroller(); report(true);
+            }, 600);
+          }
+          try {
+            var mo = new MutationObserver(function(){ scheduleRescan(); });
+            mo.observe(document.documentElement, { childList: true, subtree: true });
+          } catch (e) {}
+
+          // 0.99.1：boot 的重扫延后一帧，避免与首屏渲染抢主线程
+          function boot(){
+            setTimeout(function(){ refreshScroller(); report(true); }, 0);
+          }
           if (document.readyState === 'complete') boot();
           else window.addEventListener('load', function(){ boot(); }, { once: true });
           setTimeout(boot, 500);

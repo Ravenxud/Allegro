@@ -1,3 +1,48 @@
+# 0.99.1-beta
+
+**两项高收益性能优化：二级页统一去录制 + 网页触摸零成本。**
+
+## ① 14 个二级页统一移除玻璃录制
+
+按设置页（0.99.0）得到的同一结论：**"延后录制"只是把卡顿挪位置，录制本身才是成本**。
+
+`ScreenScaffold` 原先也是"首帧不录、第 3 帧开始录"——14 个二级页全部受影响。
+本版统一移除 `rememberLayerBackdrop` + `layerBackdrop`：
+- 顶栏实色（surface 88%）+ 栏下渐隐
+- **零录制成本**，转场不再有第 3 帧的整页离屏（~10MB）
+
+依据：ANIMATION_RULES「玻璃只服务悬浮 chrome 与首页内容卡；
+设置行、长列表和大面积正文仍用实色 surface」。
+
+**代价**：二级页顶栏没有折射玻璃。**收益**：所有二级页转场都不顿。
+
+## ② 网页触摸/滚动起步不再强制布局（重要）
+
+`ScrollStateModule` 原来在 **`touchstart` 上无条件全量重扫**：
+```js
+document.querySelectorAll('div,main,section,article,ul,body')  // 全 DOM 查询
+× 最多 300 次 getComputedStyle(el)                              // 强制样式重算
+× getBoundingClientRect()                                       // 强制布局
+```
+实测 10–40ms，**用户每次点屏幕、每次开始滚动都要付**——这是"网页滚动起步僵一下"的直接原因。
+
+**修法**：
+- `touchstart` 只读已缓存的 scroller（**零成本**），不再重扫
+- 结构变化改用 `MutationObserver` + **600ms 延迟重扫**（懒加载/路由切换才触发）
+- `boot` 的重扫延后一帧，不与首屏渲染抢主线程
+- 保留 resize / load / 定时重扫作为兜底
+
+## 预期看到什么
+
+- 所有二级页（设置/书签/历史/下载等）跳转不再顿
+- **网页滚动起步更跟手**，点屏幕没有那一下僵硬
+- 整体帧率更稳（不再有整页录制和强制布局的尖峰）
+
+## 回退
+
+两项独立。二级页要恢复玻璃：`ScreenScaffold` 恢复 `rememberLayerBackdrop` + 传 backdrop。
+滚动：恢复 touchstart 里的 `refreshScroller()`。
+
 # 0.99.0-beta
 
 **设置页卡顿根治：彻底去掉玻璃录制（前三次都只是把卡顿挪位置）。**

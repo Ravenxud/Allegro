@@ -42,8 +42,6 @@ import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -90,29 +88,24 @@ fun ScreenScaffold(
     // 注意 1：必须自己铺一层不透明底色 —— 二级页是叠在首页之上的浮层，
     //         少了这层就会透出下层（0.44 的回归 bug）。
     // 注意 2：layerBackdrop 必须写在 background 外层，底色才会被录进玻璃层。
-    val backdrop = rememberLayerBackdrop()
-    // 0.98.1：首帧不录制——二级页首次组合要付 LazyColumn 测量 + shader 首编译，
-    // 再叠一次整页离屏录制（~10MB）会和"菜单退出"挤在同一帧 → 菜单进二级页几毫秒卡顿。
-    // 延后两帧再开录制；这两帧顶栏用实色兜底（见 AllegroTopBar 的 null backdrop 分支）。
-    var backdropEnabled by remember { mutableStateOf(false) }
-    // 0.98.1：首帧时刻打点（与 nav-push 相减 = 推入到首帧的耗时）
+    // 0.99.1：**二级页统一不录制玻璃**（与设置页 0.99.0 同一结论）。
+    //
+    // 0.98.1 的"延后两帧录制"只是把整页离屏录制（~10MB）从首帧挪到第 3 帧——
+    // 录制只要发生就会顿一下，用户感知不变。而 14 个二级页都是长列表 + 大面积正文，
+    // ANIMATION_RULES 明确要求这类页面用实色 surface，玻璃只服务悬浮 chrome 与首页卡。
+    //
+    // 因此这里彻底不录制：顶栏实色 + 栏下渐隐（AllegroTopBar 的 null backdrop 分支）。
+    // 代价是没有折射玻璃，收益是**零录制成本、转场不顿、滚动不卡**。
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.ravenxud.allegro.util.DiagLog.log(
             "nav-frame",
             "$title at=${android.os.SystemClock.uptimeMillis()}",
         )
     }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }   // 等首帧组合 + 测量完成
-        withFrameNanos { }   // 再错开一帧，避开转场首帧
-        backdropEnabled = true
-        com.ravenxud.allegro.util.DiagLog.log("secondary-backdrop", "on")
-    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .then(if (backdropEnabled) Modifier.layerBackdrop(backdrop) else Modifier)
                 .background(MiuixTheme.colorScheme.background),
         ) {
             content(
@@ -126,7 +119,7 @@ fun ScreenScaffold(
         AllegroTopBar(
             title = title,
             onBack = onBack,
-            backdrop = if (backdropEnabled) backdrop else null,
+            // 0.99.1：不传 backdrop → 实色顶栏（无录制、无卡顿）
             actions = actions,
         )
     }
