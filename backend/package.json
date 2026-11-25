@@ -1,0 +1,14 @@
+{
+  "name": "allegro-sync-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Allegro 配套后端：WebDAV 门面 + 同步密钥（零依赖，仅用 Node 标准库）",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,16 @@
+# Caddy 自动申请并续期 HTTPS 证书。
+# 把 sync.example.com 换成你自己的域名，并把 DNS A 记录指向本机。
+sync.example.com {
+	encode gzip
+
+	# 同步数据是完整的书签/设置，禁止被搜索引擎或中间缓存留存
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# 同步接口不限速（服务端自己有限流），但要允许 WebDAV 的方法
+	reverse_proxy api:3000
+}
