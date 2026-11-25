@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -386,56 +388,84 @@ half4 main(float2 coord) {
 /** UI 大改 P0：AllegroGlass 语义预设展示（Chrome / HomeCard），验证预设正常渲染玻璃。 */
 @Composable
 private fun AllegroGlassDemo() {
-    // 1.0.0：改用 kyant 的背板（单一引擎）
+    // 1.0.0：四档预设同屏对照。
+    // 背景刻意用「高对比棋盘 + 彩色条纹」——平滑渐变看不出模糊，也看不出折射，
+    // 那样对照屏就没有区分度（0.99.x 的教训）。
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val backdrop = rememberLayerBackdrop(layer) {
-        drawRect(Color(0xFF4A9EFF))
+        drawRect(Color(0xFFEDEDED))
         drawContent()
     }
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-    Box(modifier = Modifier.fillMaxWidth().height(200.dp)) {
-        // 捕获层（背景）：彩色渐变 + 文字，供玻璃采样
+
+    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+        // 捕获层：条纹 + 棋盘 + 文字，全部会进背板
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .layerBackdrop(backdrop)
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF4A9EFF), Color(0xFF7C5CFF)),
-                    ),
-                ),
-            contentAlignment = Alignment.Center,
+                .background(Color(0xFFEDEDED)),
         ) {
-            Text("Allegro 背景内容", color = Color.White)
-        }
-        // 1.0.0 重构：四档新预设同屏对照（原先是 chrome / homeCard 两档内嵌 miuix 玻璃）。
-        // 无 adb 环境下，这就是"真机验收玻璃"的窗口。
-        Row(
-            modifier = Modifier.matchParentSize().padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val presets = listOf(
-                "Chrome" to com.ravenxud.allegro.ui.theme.AllegroGlass.chrome(),
-                "Card" to com.ravenxud.allegro.ui.theme.AllegroGlass.card(),
-                "Sheet" to com.ravenxud.allegro.ui.theme.AllegroGlass.sheet(),
-            )
-            presets.forEach { (label, spec) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp, 96.dp)
-                            .appGlass(backdrop = backdrop, cornerRadius = 24.dp, spec = spec),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(label, color = Color.White, fontSize = 13.sp) }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "blur ${spec.blurRadius.value.toInt()} / refr ${spec.refractionHeight.value.toInt()}",
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 10.sp,
-                    )
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                repeat(7) {
+                    Box(Modifier.width(22.dp).fillMaxHeight().background(Color(0xFF4A9EFF)))
                 }
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind { checkerboard(Color(0xFF2F3640), Color(0xFFF5F6FA)) },
+            )
+        }
+
+        // 玻璃层：四个对照
+        Column(
+            modifier = Modifier.matchParentSize().padding(horizontal = 10.dp, vertical = 26.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            val chrome = com.ravenxud.allegro.ui.theme.AllegroGlass.chrome()
+            val card = com.ravenxud.allegro.ui.theme.AllegroGlass.card()
+            val sheet = com.ravenxud.allegro.ui.theme.AllegroGlass.sheet()
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                PresetSwatch("Chrome", chrome, backdrop)
+                PresetSwatch("Card", card, backdrop)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                PresetSwatch("Sheet", sheet, backdrop)
+                // 对照组：同样的模糊但**关掉折射**，用来判断折射是否过强
+                PresetSwatch("无折射", chrome.withoutRefraction(), backdrop)
             }
         }
     }
 }
+
+@Composable
+private fun PresetSwatch(
+    label: String,
+    spec: com.ravenxud.allegro.ui.glass.GlassSpec,
+    backdrop: com.kyant.backdrop.Backdrop,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(150.dp, 78.dp)
+                .appGlass(backdrop = backdrop, cornerRadius = 22.dp, spec = spec),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = Color.White, fontSize = 15.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "blur ${spec.blurRadius.value.toInt()} · refr ${spec.refractionHeight.value.toInt()} · tint ${(spec.tintAlpha * 100).toInt()}%",
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 10.sp,
+        )
+    }
+}
+
