@@ -39,10 +39,9 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
+import com.ravenxud.allegro.ui.glass.appGlass
 import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.util.DiagLog
-import top.yukonga.miuix.kmp.glass.glass
-import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
@@ -387,14 +386,19 @@ half4 main(float2 coord) {
 /** UI 大改 P0：AllegroGlass 语义预设展示（Chrome / HomeCard），验证预设正常渲染玻璃。 */
 @Composable
 private fun AllegroGlassDemo() {
-    val backdrop = top.yukonga.miuix.kmp.blur.rememberLayerBackdrop()
+    // 1.0.0：改用 kyant 的背板（单一引擎）
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val backdrop = rememberLayerBackdrop(layer) {
+        drawRect(Color(0xFF4A9EFF))
+        drawContent()
+    }
     val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     Box(modifier = Modifier.fillMaxWidth().height(200.dp)) {
         // 捕获层（背景）：彩色渐变 + 文字，供玻璃采样
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .miuixLayerBackdrop(backdrop)
+                .layerBackdrop(backdrop)
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(Color(0xFF4A9EFF), Color(0xFF7C5CFF)),
@@ -404,39 +408,34 @@ private fun AllegroGlassDemo() {
         ) {
             Text("Allegro 背景内容", color = Color.White)
         }
+        // 1.0.0 重构：四档新预设同屏对照（原先是 chrome / homeCard 两档内嵌 miuix 玻璃）。
+        // 无 adb 环境下，这就是"真机验收玻璃"的窗口。
         Row(
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize().padding(12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Chrome 玻璃卡
-            Box(
-                modifier = Modifier
-                    .size(140.dp, 120.dp)
-                    .glass(
-                        backdrop = backdrop,
-                        shape = top.yukonga.miuix.kmp.material.GlassShape(cornerRadius = 24.dp),
-                        style = com.ravenxud.allegro.ui.theme.AllegroGlass.chromeStyle(),
-                        material = com.ravenxud.allegro.ui.theme.AllegroGlass.chromeMaterial(),
-                        shading = false,
-                        noiseCoefficient = 0f,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) { Text("Chrome", color = Color.White) }
-            // HomeCard 玻璃卡（ior 1.5，少扭曲）
-            Box(
-                modifier = Modifier
-                    .size(140.dp, 120.dp)
-                    .glass(
-                        backdrop = backdrop,
-                        shape = top.yukonga.miuix.kmp.material.GlassShape(cornerRadius = 24.dp),
-                        style = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardStyle(),
-                        material = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardMaterial(),
-                        shading = false,
-                        noiseCoefficient = 0f,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) { Text("HomeCard", color = Color.White) }
+            val presets = listOf(
+                "Chrome" to com.ravenxud.allegro.ui.theme.AllegroGlass.chrome(),
+                "Card" to com.ravenxud.allegro.ui.theme.AllegroGlass.card(),
+                "Sheet" to com.ravenxud.allegro.ui.theme.AllegroGlass.sheet(),
+            )
+            presets.forEach { (label, spec) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp, 96.dp)
+                            .appGlass(backdrop = backdrop, cornerRadius = 24.dp, spec = spec),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = Color.White, fontSize = 13.sp) }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "blur ${spec.blurRadius.value.toInt()} / refr ${spec.refractionHeight.value.toInt()}",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 10.sp,
+                    )
+                }
+            }
         }
     }
 }

@@ -38,17 +38,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import com.ravenxud.allegro.ui.components.pressScale
+import com.ravenxud.allegro.ui.glass.appGlass
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import com.ravenxud.allegro.ui.theme.Dimens
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.glass
-import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyles
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -86,20 +83,14 @@ fun AllegroTopBar(
     backdrop: Backdrop? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val glassMod = if (backdrop != null) {
-        Modifier.glass(
-            backdrop = backdrop,
-            shape = GlassShape(cornerRadius = 0.dp),
-            style = com.ravenxud.allegro.ui.theme.AllegroGlass.chromeStyle(),  // 0.91.9 P6：语义预设，深色适配
-            material = GlassMaterials.puredThinGlass(isSystemInDarkTheme()),
-            shading = false,
-            noiseCoefficient = 0f,
-        )
-    } else {
-        // 0.98.1：无 backdrop 时用实色兜底——否则首帧顶栏完全透明会闪一下
-        // （ScreenScaffold 首帧刻意延后录制玻璃，靠这条保证视觉连续）
-        Modifier.background(MiuixTheme.colorScheme.surface.copy(alpha = 0.85f))
-    }
+    // 1.0.0 重构：单一引擎 = kyant backdrop（appGlass）。
+    // backdrop 为 null 时 appGlass 内部自动退化成实色 + 发丝描边，不再需要这里分支。
+    val chromeSpec = com.ravenxud.allegro.ui.theme.AllegroGlass.chrome()
+    val glassMod = Modifier.appGlass(
+        backdrop = backdrop,
+        shape = RoundedCornerShape(0.dp),
+        spec = chromeSpec,
+    )
     // 栏下淡出：内容穿过玻璃后被拦腰切断会看到一条生硬的接缝，用 surface 渐变把它化开
     val density = LocalDensity.current
     val fadePx = with(density) { TopBarFadeHeight.toPx() }
@@ -195,7 +186,7 @@ fun AllegroCard(
     modifier: Modifier = Modifier,
     header: String? = null,
     variant: AllegroCardVariant = AllegroCardVariant.Solid,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
+    backdrop: Backdrop? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -212,27 +203,18 @@ fun AllegroCard(
                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
             }
             AllegroCardVariant.Glass -> {
-                // 玻璃卡：用 AllegroGlass 语义预设；无 Backdrop 时回退实色（不假装有模糊）
-                if (backdrop != null) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(Shapes.Card)
-                            .glass(
-                                backdrop = backdrop,
-                                shape = top.yukonga.miuix.kmp.material.GlassShape(cornerRadius = 24.dp),
-                                style = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardStyle(),
-                                material = com.ravenxud.allegro.ui.theme.AllegroGlass.homeCardMaterial(),
-                                shading = false,
-                                noiseCoefficient = 0f,
-                            ),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
-                    }
-                } else {
-                    Surface(shape = Shapes.Card, color = MiuixTheme.colorScheme.surface) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
-                    }
+                // 1.0.0：卡片走 appGlass(card) 预设。
+                // backdrop=null 时 appGlass 内部退化成实色 + 发丝描边，不再需要 here 判分支。
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .appGlass(
+                            backdrop = backdrop,
+                            shape = Shapes.Card,
+                            spec = com.ravenxud.allegro.ui.theme.AllegroGlass.card(),
+                        ),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
                 }
             }
         }

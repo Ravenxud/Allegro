@@ -1,3 +1,95 @@
+# 1.0.0-beta
+
+**UI 底座重构：删除 9185 行内嵌玻璃栈，全站统一到 kyant backdrop 单引擎。**
+
+## 为什么做
+
+研究（`docs/reviews/UI_FOUNDATION_RESEARCH.md`）发现两个事实：
+
+1. **两套玻璃引擎并存**：内嵌 miuix `glass()` 与 kyant `appGlass()` 同时在跑，
+   而 `GlassModifier.kt` 的注释还写着「全站唯一材质入口」——名不副实。
+2. **9185 行内嵌只为 2 处界面活着**：顶栏 + 首页卡。而 90% 的界面
+   （设置页 + 14 个二级页）在 0.99.0/0.99.1 已因卡顿放弃实时玻璃。
+
+## 做了什么
+
+### ① 删除内嵌玻璃栈（−9185 行 / −38 文件）
+
+```
+top/yukonga/miuix/kmp/blur/     15 文件  4527 行
+top/yukonga/miuix/kmp/material/ 20 文件  3917 行
+top/yukonga/miuix/kmp/glass/     3 文件   741 行
+```
+
+连带解决：
+- **lint error 1 → 0**（原内嵌 `DrawBackdropModifier.kt:985` 的 SuspiciousCompositionLocalModifierRead）
+- **消除 API 冲突**：不再需要 `import ... as miuixLayerBackdrop`
+- **删除死代码**：`DeviceTilt` / `TiltLight`（曾以 50Hz 注册陀螺仪，幸好无调用者）
+
+### ② 充分调用 kyant 的能力（此前只用了 blur + vibrancy）
+
+新 `GlassSpec` 把 kyant 的能力全部暴露出来：
+
+| 能力 | 之前 | 现在 |
+|---|---|---|
+| `blur()` | ✅ | ✅ |
+| `lens()` 折射 | ❌ | ✅ 玻璃感来源 |
+| `highlight()` + `HighlightStyle.Ambient` 边缘高光 | ❌ | ✅ |
+| `innerShadow()` / `shadow()` | ❌ | ✅ 可选 |
+| `colorControls()` 饱和/亮度 | ❌ | ✅ |
+| `colorFilter()` 着色 | ❌（改用白色叠加） | ✅ 给采样背景着色 |
+| `rememberCanvasBackdrop` | ❌ | ✅ 首页零录制 |
+
+### ③ 四档语义预设（`AllegroGlass`）
+
+| 预设 | 用途 | 折射 |
+|---|---|---|
+| `chrome()` | 二级页顶栏 | 轻（12dp，避免正文文字"游泳"）|
+| `card()` | 首页内容卡 | **关**（大卡片有文字，折射会发飘）|
+| `sheet()` | 菜单/面板 | 中（16dp）|
+| `dock()` | 底栏胶囊 | 轻（10dp）|
+
+### ④ 首页改用 canvas 背板：零录制
+
+首页壁纸是**静态位图**，原来用 `rememberLayerBackdrop` 录制整屏（~10MB 离屏）。
+现在用 `rememberCanvasBackdrop` **把壁纸直接画进背板**——玻璃采样的就是壁纸本身，
+**没有任何 GraphicsLayer 录制**。这是本项目一直卡顿的根源，现在从架构上消除了。
+
+### ⑤ 调试屏改造为「材质对照屏」
+
+原 `ShaderSmokeScreen` 依赖内嵌引擎，已改写为**三档预设同屏对照**
+（Chrome / Card / Sheet，含 blur 与折射参数）。无 adb 环境下，这就是真机验收玻璃的窗口。
+
+## 预期看到什么（需真机确认）
+
+- **顶栏**：比之前更"玻璃"——有边缘高光和轻微折射
+- **首页卡**：模糊更厚、色彩更通透（vibrancy + 饱和度 1.18）
+- **菜单**：最厚一档，可读性优先
+- 二级页顶栏仍是实色（0.99.1 的决定，未改回）
+- 整体应该**更跟手**（不再有整页离屏录制）
+
+## 怎么验收
+
+设置 → 关于 → 调试 → **材质对照屏**（原 Shader 测试页），
+三档预设同屏对比，看折射和高光是否符合预期。
+
+## 回退
+
+```
+git revert <本提交>
+```
+内嵌栈代码在 git 历史里完整保留，随时可恢复。
+
+## 附带数据
+
+| 指标 | 重构前 | 重构后 |
+|---|---|---|
+| 内嵌 Kotlin | 9185 行 / 38 文件 | **0** |
+| 玻璃相关代码 | 9185 + 141 行 | **379 行** |
+| lint error | 1 | **0** |
+| lint warning | 109 | 112 |
+| 单元测试 | 107 | 108（GlassQualityTest → GlassSpecTest）|
+
 # 0.99.2-beta
 
 **取消菜单跳页时的下滑动画——菜单瞬间消失。**

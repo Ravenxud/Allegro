@@ -178,7 +178,8 @@ private fun SheetCard(
                     Modifier.appGlass(
                         backdrop = backdrop,
                         shape = cardShape,
-                        spec = com.ravenxud.allegro.ui.glass.GlassSpec(blur = 26.dp),
+                        // 1.0.0 重构：菜单用 sheet 语义预设（最厚一档）
+                        spec = com.ravenxud.allegro.ui.theme.AllegroGlass.sheet(),
                     )
                 } else {
                     Modifier

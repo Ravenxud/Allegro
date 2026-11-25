@@ -71,13 +71,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.glass
-import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyles
+import com.kyant.backdrop.Backdrop
+import com.ravenxud.allegro.ui.glass.appGlass
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 壁纸是否偏亮：决定文字与磨砂底色，跟随「图」而不是跟随系统深浅色。 */
@@ -141,12 +136,44 @@ fun HomeScreen(
             .take(4)
     }
 
-    val backdrop = rememberLayerBackdrop()
+    // 1.0.0 重构：壁纸是**静态位图**，用 kyant 的 canvas backdrop 直接画进背板，
+    // 玻璃采样的就是壁纸本身——零 GraphicsLayer 录制（原来每次录制整屏 ~10MB 离屏，
+    // 正是二级页/首页卡顿的根源）。
+    val wallpaperImage = androidx.compose.runtime.remember(bitmap) {
+        bitmap?.asImageBitmap()
+    }
+    // MiuixTheme 是 @Composable，不能进 draw lambda，先取值出来
+    val fallbackColor = MiuixTheme.colorScheme.background
+    // 用 rememberUpdatedState 保证 canvas 里始终读到最新壁纸（lambda 可能被缓存）
+    val currentWallpaper = androidx.compose.runtime.rememberUpdatedState(wallpaperImage)
+    val backdrop: Backdrop = com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
+        val img = currentWallpaper.value
+        if (img != null) {
+            // 复刻 ContentScale.Crop：取大比例铺满，居中裁切
+            val scale = maxOf(
+                size.width / img.width.toFloat(),
+                size.height / img.height.toFloat(),
+            )
+            val drawWidth = (img.width * scale).toInt()
+            val drawHeight = (img.height * scale).toInt()
+            drawImage(
+                image = img,
+                dstOffset = androidx.compose.ui.unit.IntOffset(
+                    ((size.width - drawWidth) / 2f).toInt(),
+                    ((size.height - drawHeight) / 2f).toInt(),
+                ),
+                dstSize = androidx.compose.ui.unit.IntSize(drawWidth, drawHeight),
+            )
+        } else {
+            // 无壁纸：画默认底色，玻璃仍能采样到一层实色（不会变透明）
+            drawRect(fallbackColor)
+        }
+    }
 
     CompositionLocalProvider(LocalBrightWallpaper provides bright) {
         Box(Modifier.fillMaxSize()) {
-            // 只记录「壁纸 + 压暗」，卡片本身不进层，避免自采样
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            // 壁纸与压暗照常绘制；玻璃不再录制它（见 backdrop 处说明）
+            Box(Modifier.fillMaxSize()) {
                 Wallpaper(bitmap)
                 Scrim(bright)
             }
@@ -297,7 +324,13 @@ private fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().glassSurface(backdrop, corner),
+        modifier = Modifier
+            .fillMaxWidth()
+            .appGlass(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(corner),
+                spec = com.ravenxud.allegro.ui.theme.AllegroGlass.card(),
+            ),
         content = content,
     )
 }
@@ -369,25 +402,6 @@ private fun CardDivider() {
  * miuix 玻璃 + 一层同向磨砂底：
  * 亮壁纸用「白底 + 深字」，暗壁纸用「黑底 + 白字」，两种都能保住折射又读得清。
  */
-@Composable
-private fun Modifier.glassSurface(backdrop: Backdrop, corner: Dp): Modifier {
-    val bright = LocalBrightWallpaper.current
-    val frost = if (bright) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.36f)  // 0.91.5 P3A：更清透
-    val radius = with(LocalDensity.current) { corner.toPx() }
-    return this
-        .glass(
-            backdrop = backdrop,
-            shape = GlassShape(cornerRadius = corner),
-            style = GlassStyles.CommonMediumRegularLowLight,
-            material = GlassMaterials.puredThinGlass(isSystemInDarkTheme()),
-            shading = false,
-            // 关掉噪点抖动通道：省一遍 shader 采样，肉眼几乎无差别
-            noiseCoefficient = 0f,
-        )
-        .drawBehind { drawRoundRect(color = frost, cornerRadius = CornerRadius(radius, radius)) }
-        .clip(RoundedCornerShape(corner))
-}
-
 /* ---------------------------------------------------------------- 壁纸 */
 
 @Composable
