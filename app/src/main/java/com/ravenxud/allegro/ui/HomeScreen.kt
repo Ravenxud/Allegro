@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui
 
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -203,7 +205,7 @@ fun HomeScreen(
                         Text(
                             text = stringResource(R.string.home_privacy_summary, blockedCount),
                             modifier = Modifier.weight(1f),
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Secondary,
                             color = ink(),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -288,7 +290,7 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
         Text(
             text = title,
             modifier = Modifier.weight(1f),
-            fontSize = 20.sp,
+            fontSize = TypeScale.Title,
             fontWeight = FontWeight.SemiBold,
             color = ink(),
             style = TextStyle(
@@ -303,7 +305,7 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.home_see_all),
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Secondary,
                     color = inkDim(),
                 )
                 Icon(
@@ -340,7 +342,7 @@ private fun SiteRow(title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Shapes.RowHighlight)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -348,14 +350,14 @@ private fun SiteRow(title: String, subtitle: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 color = ink(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = inkFaint(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -383,7 +385,7 @@ private fun PlaceholderRow(text: String, icon: ImageVector) {
             tint = inkFaint(),
         )
         Spacer(Modifier.width(12.dp))
-        Text(text = text, fontSize = 14.sp, color = inkDim())
+        Text(text = text, fontSize = TypeScale.Secondary, color = inkDim())
     }
 }
 

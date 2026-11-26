@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.design.AllegroRow
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -69,7 +71,7 @@ fun TabGroupsScreen(
         ) {
             Text(
                 stringResource(R.string.groups_intro),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
             )
@@ -89,7 +91,7 @@ fun TabGroupsScreen(
                         )
                     }
                     HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                    com.ravenxud.allegro.ui.components.SettingRow(
+                    AllegroRow(
                         title = stringResource(R.string.groups_create),
                         summary = stringResource(R.string.groups_create_summary),
                         onClick = {
@@ -112,7 +114,7 @@ fun TabGroupsScreen(
             Text(
                 stringResource(R.string.groups_existing),
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
-                fontSize = 13.sp,
+                fontSize = TypeScale.Secondary,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
 
@@ -136,11 +138,11 @@ fun TabGroupsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(group.name, fontSize = 15.sp, maxLines = 1)
+                                Text(group.name, fontSize = TypeScale.Body, maxLines = 1)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     stringResource(R.string.groups_count, count),
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Caption,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
@@ -148,7 +150,7 @@ fun TabGroupsScreen(
                                 text = stringResource(
                                     if (group.collapsed) R.string.groups_expand else R.string.groups_collapse,
                                 ),
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Secondary,
                                 color = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = Spacing.s).clickable {
                                     scope.launch { controller.setTabGroupCollapsed(group.id, !group.collapsed) }

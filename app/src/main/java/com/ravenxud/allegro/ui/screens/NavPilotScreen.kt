@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ravenxud.allegro.ui.components.GroupedCard
 import com.ravenxud.allegro.ui.components.SectionLabel
-import com.ravenxud.allegro.ui.components.SettingRow
+import com.ravenxud.allegro.ui.design.AllegroRow
 import com.ravenxud.allegro.ui.theme.Dimens
 import com.ravenxud.allegro.ui.theme.TypeScale
 import top.yukonga.miuix.kmp.basic.Text
@@ -65,19 +65,19 @@ fun NavPilotScreen(onBack: () -> Unit) {
                 )
                 SectionLabel("栈状态")
                 GroupedCard {
-                    SettingRow(
+                    AllegroRow(
                         title = "当前栈深：${backStack.size}",
                         summary = "栈顶：${backStack.last()}（栈底恒为 Root）",
                     ) { }
                 }
                 SectionLabel("操作")
                 GroupedCard {
-                    SettingRow(
+                    AllegroRow(
                         title = "push 一个详情页",
                         summary = "观察转场动画",
                         onClick = { controller.push(PilotDetail) },
                     )
-                    SettingRow(
+                    AllegroRow(
                         title = "replace 成详情页",
                         summary = "验证二级页之间跳转不叠栈",
                         onClick = {
@@ -85,14 +85,14 @@ fun NavPilotScreen(onBack: () -> Unit) {
                             else backStack[backStack.lastIndex] = PilotDetail
                         },
                     )
-                    SettingRow(
+                    AllegroRow(
                         title = "弹回栈底（保留 Root）",
                         summary = "NavDisplay 不允许空栈：栈底必须是 Root",
                         onClick = {
                             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                         },
                     )
-                    SettingRow(
+                    AllegroRow(
                         title = "退出试点",
                         summary = "返回设置",
                         onClick = onBack,
@@ -121,7 +121,7 @@ fun NavPilotScreen(onBack: () -> Unit) {
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 GroupedCard {
-                    SettingRow(
+                    AllegroRow(
                         title = "返回上一页",
                         summary = "controller.pop()",
                         onClick = { controller.pop() },

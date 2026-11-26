@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.annotation.SuppressLint
 import android.view.ViewGroup
@@ -88,15 +89,15 @@ fun ReaderScreen(
                 },
                 actions = {
                     IconButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(12) }) {
-                        Text("A-", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+                        Text("A-", fontSize = TypeScale.Body, color = MiuixTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(30) }) {
-                        Text("A+", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+                        Text("A+", fontSize = TypeScale.Body, color = MiuixTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = { dark = !dark; render() }) {
                         Text(
                             if (dark) "☾" else "☀",
-                            fontSize = 15.sp,
+                            fontSize = TypeScale.Body,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
                     }

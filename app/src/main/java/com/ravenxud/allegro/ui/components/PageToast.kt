@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -61,7 +62,7 @@ fun PageToastHost(
                     .clip(CircleShape)
                     .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.95f))
                     .padding(horizontal = 20.dp, vertical = 10.dp),
-                fontSize = 14.sp,
+                fontSize = TypeScale.Secondary,
                 color = MiuixTheme.colorScheme.onSurface,
             )
         }

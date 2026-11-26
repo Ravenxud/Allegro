@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,18 +44,18 @@ fun ZoomDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = Shapes.Card,
             color = MiuixTheme.colorScheme.surface,
         ) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Text(
                     text = "页面缩放",
-                    fontSize = 17.sp,
+                    fontSize = TypeScale.Title,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "范围 ${range.first}% – ${range.last}%",
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Caption,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
 
@@ -71,7 +72,7 @@ fun ZoomDialog(
                     )
                     Text(
                         text = "$value%",
-                        fontSize = 24.sp,
+                        fontSize = TypeScale.Title,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     TextButton(

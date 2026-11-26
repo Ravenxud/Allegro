@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.design.AllegroRow
+import com.ravenxud.allegro.ui.theme.TypeScale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,7 +79,7 @@ fun WebDavScreen(
         ) {
             Text(
                 stringResource(R.string.sync_intro),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
             )
@@ -115,7 +117,7 @@ fun WebDavScreen(
 
             Spacer(Modifier.height(Spacing.m))
             Card(modifier = Modifier.fillMaxWidth()) {
-                com.ravenxud.allegro.ui.components.SettingRow(
+                AllegroRow(
                     title = stringResource(R.string.sync_test),
                     summary = stringResource(R.string.sync_test_summary),
                     onClick = {
@@ -133,7 +135,7 @@ fun WebDavScreen(
                     },
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                com.ravenxud.allegro.ui.components.SettingRow(
+                AllegroRow(
                     title = stringResource(R.string.sync_upload),
                     summary = stringResource(R.string.sync_upload_summary),
                     onClick = {
@@ -151,7 +153,7 @@ fun WebDavScreen(
                     },
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                com.ravenxud.allegro.ui.components.SettingRow(
+                AllegroRow(
                     title = stringResource(R.string.sync_download),
                     summary = stringResource(R.string.sync_download_summary),
                     onClick = {
@@ -185,7 +187,7 @@ fun WebDavScreen(
 
             Text(
                 stringResource(R.string.sync_note),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = Spacing.m, start = Spacing.xs),
             )

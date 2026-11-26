@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -235,7 +237,9 @@ private fun SheetCard(
                     Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.55f)),
+                        // 1.3.0：原来写死 Color.White 55%，暗色主题下会成为一条刺眼亮线。
+                        // 改用主题 onSurface 低透明，亮/暗都成立。
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
                 )
                 Box(
                     modifier = Modifier
@@ -267,7 +271,7 @@ private fun SheetCard(
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                fontSize = 15.sp,
+                                fontSize = TypeScale.Body,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         } ?: Spacer(Modifier.weight(1f))
@@ -471,7 +475,7 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
                 translationY = (1f - enter) * 12f
             }
             .height(SHEET_CELL_HEIGHT)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(Shapes.Tile)
             .pressScale()
             .clickable(interactionSource = interactionSource, indication = null, onClick = item.onClick),
         verticalArrangement = Arrangement.Center,
@@ -515,7 +519,7 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
         Spacer(Modifier.height(8.dp))
         Text(
             text = item.label,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Caption,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MiuixTheme.colorScheme.onSurface,
@@ -530,7 +534,7 @@ fun SheetSection(title: String) {
     Text(
         text = title,
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
-        fontSize = 13.sp,
+        fontSize = TypeScale.Secondary,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )
 }
@@ -554,10 +558,10 @@ fun SheetRow(
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         // 0.94.2：15sp → Body 16sp（设计系统四档字号）
-        Text(title, modifier = Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, modifier = Modifier.weight(1f), fontSize = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         value?.let {
             Spacer(Modifier.width(8.dp))
-            Text(it, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text(it, fontSize = TypeScale.Secondary, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
     }
 }

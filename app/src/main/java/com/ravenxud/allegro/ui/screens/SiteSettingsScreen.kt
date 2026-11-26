@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.design.AllegroRow
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,7 +98,7 @@ fun SiteSettingsScreen(
                     Column(Modifier.padding(Spacing.l)) {
                         Text(
                             stringResource(R.string.site_no_host),
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Secondary,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -104,11 +106,11 @@ fun SiteSettingsScreen(
             } else {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(Spacing.l)) {
-                        Text(host, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(host, fontSize = TypeScale.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             stringResource(R.string.site_hint),
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Caption,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -151,7 +153,7 @@ fun SiteSettingsScreen(
 
                 Spacer(Modifier.height(Spacing.m))
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    com.ravenxud.allegro.ui.components.SettingRow(
+                    AllegroRow(
                         title = stringResource(R.string.site_clear_data),
                         summary = stringResource(R.string.site_clear_data_summary),
                         onClick = { controller.clearCurrentSiteData() },
@@ -163,7 +165,7 @@ fun SiteSettingsScreen(
             Text(
                 stringResource(R.string.site_configured_title),
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
-                fontSize = 13.sp,
+                fontSize = TypeScale.Secondary,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
 
@@ -186,11 +188,11 @@ fun SiteSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(site.host, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(site.host, fontSize = TypeScale.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     site.deviations().joinToString(" · "),
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Caption,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }

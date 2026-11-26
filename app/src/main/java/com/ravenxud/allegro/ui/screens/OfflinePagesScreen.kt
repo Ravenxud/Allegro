@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,14 +79,14 @@ fun OfflinePagesScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     entry.title.ifBlank { entry.url },
-                                    fontSize = 15.sp,
+                                    fontSize = TypeScale.Body,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     "${formatter.format(Date(entry.savedAt))} · ${humanSize(entry.sizeBytes)}",
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Caption,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }

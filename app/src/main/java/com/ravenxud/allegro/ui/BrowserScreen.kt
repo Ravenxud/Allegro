@@ -1,4 +1,6 @@
 package com.ravenxud.allegro.ui
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.nav.BrowserNavHost
 import com.ravenxud.allegro.ui.nav.SecondaryRoute
 import com.ravenxud.allegro.ui.nav.currentSecondary
@@ -741,7 +743,7 @@ fun BrowserScreen(
                                 alpha = chromeAlpha * (1f - tabsProgress)
                                 translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
                             }
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
+                            .clip(Shapes.FloatingPanel),
                     ) {
                         androidx.compose.foundation.layout.Box {
                             frost?.let { bmp ->
@@ -797,7 +799,7 @@ fun BrowserScreen(
                                     Box(
                                         Modifier
                                             .weight(1f)
-                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                                            .clip(Shapes.Card)
                                             .drawWithContent {
                                                 drawContent()
                                                 val p = progressAnim.value
@@ -1287,7 +1289,7 @@ private fun TabCountButton(
             ) {
                 Text(
                     text = if (count > 99) "99+" else count.toString(),
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.Caption,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
             }

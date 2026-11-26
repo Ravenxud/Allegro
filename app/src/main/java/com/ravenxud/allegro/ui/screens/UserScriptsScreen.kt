@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -147,14 +148,14 @@ private fun ScriptRow(script: UserScript, onToggle: (Boolean) -> Unit, onDelete:
             Column(Modifier.weight(1f)) {
                 Text(
                     script.name,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     script.matches.joinToString(" "),
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

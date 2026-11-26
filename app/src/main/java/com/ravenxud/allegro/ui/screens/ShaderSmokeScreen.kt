@@ -1,5 +1,8 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.design.AllegroRow
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -118,10 +121,10 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(Spacing.m)) {
                     Text(
                         stringResource(R.string.shader_smoke_env, Build.VERSION.SDK_INT.toString()),
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(gpu, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Text(gpu, fontSize = TypeScale.Caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = when (compileOk) {
@@ -129,7 +132,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
                             false -> "AGSL：编译失败 → $compileError"
                             null -> "AGSL：未编译"
                         },
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                         color = when (compileOk) {
                             true -> Color(0xFF2E7D32)
                             false -> Color(0xFFC62828)
@@ -139,7 +142,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (backdropFound) "Backdrop：类已打包 ✓" else "Backdrop：未找到类 ✗",
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                         color = if (backdropFound) Color(0xFF2E7D32) else Color(0xFFC62828),
                     )
                 }
@@ -148,7 +151,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(Spacing.m))
             Text(
                 stringResource(R.string.shader_smoke_preview),
-                fontSize = 13.sp,
+                fontSize = TypeScale.Secondary,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
             )
@@ -185,7 +188,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
                         )
                         Text(
                             "AGSL",
-                            fontSize = 34.sp,
+                            fontSize = TypeScale.Title,
                             color = Color(0xFF3D7EFF),
                             modifier = Modifier.align(Alignment.Center),
                         )
@@ -234,7 +237,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
                     summary = stringResource(R.string.shader_smoke_enable_summary),
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                com.ravenxud.allegro.ui.components.SettingRow(
+                AllegroRow(
                     title = stringResource(R.string.shader_smoke_uniform),
                     summary = stringResource(R.string.shader_smoke_uniform_rule),
                     onClick = { },
@@ -244,7 +247,7 @@ fun ShaderSmokeScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(Spacing.m))
             Text(
                 stringResource(R.string.shader_smoke_note),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = Spacing.xs),
             )
@@ -340,7 +343,7 @@ private fun ShaderOnBackdropDemo() {
                 ),
         )
         if (failed.isNotEmpty()) {
-            Text("AGSL 失败：$failed", fontSize = 12.sp, color = Color(0xFFC62828))
+            Text("AGSL 失败：$failed", fontSize = TypeScale.Caption, color = Color(0xFFC62828))
         }
     }
 }
@@ -458,13 +461,13 @@ private fun PresetSwatch(
                 .appGlass(backdrop = backdrop, cornerRadius = 22.dp, spec = spec),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = Color.White, fontSize = 15.sp)
+            Text(label, color = Color.White, fontSize = TypeScale.Body)
         }
         Spacer(Modifier.height(4.dp))
         Text(
             "blur ${spec.blurRadius.value.toInt()} · refr ${spec.refractionHeight.value.toInt()} · tint ${(spec.tintAlpha * 100).toInt()}%",
             color = Color.White.copy(alpha = 0.9f),
-            fontSize = 10.sp,
+            fontSize = TypeScale.Caption,
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui
 
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,7 +72,7 @@ fun TabsRail(
                 Text(
                     stringResource(R.string.rail_tabs),
                     modifier = Modifier.weight(1f),
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Secondary,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 IconButton(onClick = onNew) {
@@ -142,12 +144,12 @@ private fun GroupHeader(
         Text(
             text = (if (collapsed) "▸ " else "▾ ") + name,
             modifier = Modifier.weight(1f),
-            fontSize = 12.sp,
+            fontSize = TypeScale.Caption,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text("$count", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Text("$count", fontSize = TypeScale.Caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
@@ -174,7 +176,7 @@ private fun TabRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = if (blank) stringResource(R.string.tab_new_page) else tab.title.ifBlank { tab.url },
-                fontSize = 13.sp,
+                fontSize = TypeScale.Secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = if (active) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
@@ -182,7 +184,7 @@ private fun TabRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = if (blank) "" else tab.url,
-                fontSize = 11.sp,
+                fontSize = TypeScale.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -210,6 +212,6 @@ private fun RailEntry(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        Text(title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, fontSize = TypeScale.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

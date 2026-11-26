@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui
 
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.squircle
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.graphics.Bitmap
@@ -490,19 +492,19 @@ private fun TabGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                    .clip(Shapes.FloatingPanel)
                     .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.78f))
                     .border(
                         1.dp,
                         MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                        androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                        Shapes.FloatingPanel,
                     )
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     stringResource(R.string.tabs_title, state.tabs.size),
-                    fontSize = 20.sp,
+                    fontSize = TypeScale.Title,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -639,7 +641,7 @@ private fun TabGrid(
                         Text(
                             stringResource(R.string.tabs_new),
                             color = MiuixTheme.colorScheme.onPrimary,
-                            fontSize = 16.sp,
+                            fontSize = TypeScale.Body,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -659,7 +661,7 @@ private fun TabGrid(
                     Text(
                         stringResource(R.string.tabs_incognito),
                         color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                         maxLines = 1,
                     )
                 }
@@ -933,7 +935,7 @@ private fun TabCard(
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                         // 0.85.4：当前标签标题加 Medium 字重，层次更清楚
                         fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
                         color = if (active) MiuixTheme.colorScheme.primary

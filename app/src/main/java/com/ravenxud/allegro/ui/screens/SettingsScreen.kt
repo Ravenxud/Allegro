@@ -53,7 +53,6 @@ import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.ravenxud.allegro.ui.components.GroupedCard
 import com.ravenxud.allegro.ui.components.SectionLabel
-import com.ravenxud.allegro.ui.components.SettingRow
 import com.ravenxud.allegro.ui.screens.settings.SettingGroup
 import com.ravenxud.allegro.ui.screens.settings.SettingsEmptyHint
 import com.ravenxud.allegro.ui.screens.settings.SettingsHeader

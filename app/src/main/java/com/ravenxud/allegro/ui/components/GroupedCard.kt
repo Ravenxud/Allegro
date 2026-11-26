@@ -31,10 +31,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 分组卡片（Luna 形态）：24dp 圆角、白色面、行与行之间用细分隔线。
- * 与 Miuix `Card` 的区别：圆角与内边距由令牌控制，不随组件默认值漂移。
- */
+
 @Composable
 fun GroupedCard(
     modifier: Modifier = Modifier,
@@ -50,7 +47,6 @@ fun GroupedCard(
     )
 }
 
-/** 组间分隔线（只出现在组内行之间，不跨组）。 */
 @Composable
 fun GroupDivider() {
     Box(
@@ -62,52 +58,6 @@ fun GroupDivider() {
     )
 }
 
-/**
- * 设置行（Luna 形态）：**纯文字 + 右侧 chevron，无行首图标**。
- * 行高 60dp；有 summary 时两行排列，summary 13sp 灰字。
- */
-@Composable
-fun SettingRow(
-    title: String,
-    summary: String? = null,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Dimens.RowHeight)
-            .pressScale()
-            .clickable(onClick = onClick)
-            .padding(start = Dimens.RowStart, end = Dimens.RowEnd, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(
-                text = title,
-                fontSize = TypeScale.Row,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            summary?.let {
-                Text(
-                    text = it,
-                    fontSize = TypeScale.Secondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        Icon(
-            AllegroIcons.ChevronForward,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
 
 /** 组标题（Luna 没有，但我们的一页式设置需要；保持 13sp 灰、贴左上）。 */
 @Composable

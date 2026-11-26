@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.ravenxud.allegro.ui.components.GroupDivider
 import com.ravenxud.allegro.ui.components.GroupedCard
 import com.ravenxud.allegro.ui.components.SectionLabel
-import com.ravenxud.allegro.ui.components.SettingRow
+import com.ravenxud.allegro.ui.design.AllegroRow
 import com.ravenxud.allegro.ui.legal.EntryStatus
 import com.ravenxud.allegro.ui.legal.ThirdPartyRegistry
 import com.ravenxud.allegro.ui.theme.Dimens
@@ -60,7 +60,7 @@ fun LicensesScreen(onBack: () -> Unit) {
                 GroupedCard {
                     vendored.forEachIndexed { index, entry ->
                         if (index > 0) GroupDivider()
-                        SettingRow(
+                        AllegroRow(
                             title = entry.name,
                             summary = "${entry.license} · ${entry.author}\n${entry.usage}",
                         ) { openUrl(context, entry.url) }
@@ -72,7 +72,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             GroupedCard {
                 ThirdPartyRegistry.referenceEntries.forEachIndexed { index, entry ->
                     if (index > 0) GroupDivider()
-                    SettingRow(
+                    AllegroRow(
                         title = entry.name,
                         summary = "${entry.license} · ${entry.usage}",
                     ) { openUrl(context, entry.url) }
@@ -85,7 +85,7 @@ fun LicensesScreen(onBack: () -> Unit) {
                     .filter { it.status == EntryStatus.DEPENDENCY }
                     .forEachIndexed { index, entry ->
                         if (index > 0) GroupDivider()
-                        SettingRow(
+                        AllegroRow(
                             title = entry.name,
                             summary = "${entry.license} · ${entry.usage}",
                         ) { openUrl(context, entry.url) }

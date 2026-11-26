@@ -141,7 +141,7 @@ fun MenuActionRow(
         Text(
             text = label,
             modifier = Modifier.weight(1f),
-            fontSize = 15.sp,
+            fontSize = TypeScale.Body,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MiuixTheme.colorScheme.onSurface,

@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,21 +91,21 @@ fun PrivacyReportScreen(
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 stringResource(R.string.privacy_report_total, total),
-                                fontSize = 26.sp,
+                                fontSize = TypeScale.Title,
                             )
                         }
                         if (hostCount > 0) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 stringResource(R.string.privacy_report_hosts, hostCount),
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Secondary,
                                 color = MiuixTheme.colorScheme.primary,
                             )
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             stringResource(R.string.privacy_report_hint),
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Caption,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -116,7 +117,7 @@ fun PrivacyReportScreen(
                     Text(
                         stringResource(R.string.privacy_report_top),
                         modifier = Modifier.padding(top = Spacing.m, start = Spacing.xs),
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -129,11 +130,11 @@ fun PrivacyReportScreen(
                             Text(
                                 host,
                                 Modifier.weight(1f),
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.Secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text("$count", fontSize = 14.sp, color = MiuixTheme.colorScheme.primary)
+                            Text("$count", fontSize = TypeScale.Secondary, color = MiuixTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -149,7 +150,7 @@ fun PrivacyReportScreen(
                     Text(
                         stringResource(R.string.picker_rules_title),
                         modifier = Modifier.weight(1f),
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Secondary,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     if (rules.isNotEmpty()) {
@@ -159,7 +160,7 @@ fun PrivacyReportScreen(
                                 adBlock.clearLocalCosmeticRules()
                                 version++
                             },
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Secondary,
                             color = MiuixTheme.colorScheme.primary,
                         )
                     }
@@ -189,7 +190,7 @@ fun PrivacyReportScreen(
                             Text(
                                 rule,
                                 Modifier.weight(1f),
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Secondary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )

@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -204,7 +205,7 @@ private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = TypeScale.Secondary,
             color = if (active) MiuixTheme.colorScheme.onPrimary
             else MiuixTheme.colorScheme.onSurface,
         )
@@ -232,7 +233,7 @@ private fun BookmarkRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = bookmark.title.ifBlank { bookmark.url },
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -242,7 +243,7 @@ private fun BookmarkRow(
                         append(hostOf(bookmark.url))
                         if (!folderName.isNullOrBlank()) append(" · ").append(folderName)
                     },
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Caption,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

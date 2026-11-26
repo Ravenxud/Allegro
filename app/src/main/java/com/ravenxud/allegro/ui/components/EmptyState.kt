@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +44,11 @@ fun EmptyState(
                 modifier = Modifier.size(IconSize.empty),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
             )
-            Text(title, fontSize = 15.sp)
+            Text(title, fontSize = TypeScale.Body)
             subtitle?.let {
                 Text(
                     text = it,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Secondary,
                     textAlign = TextAlign.Center,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )

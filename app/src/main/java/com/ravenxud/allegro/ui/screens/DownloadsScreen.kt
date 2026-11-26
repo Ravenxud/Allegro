@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +154,7 @@ private fun GroupHeader(text: String) {
     Text(
         text = text,
         modifier = Modifier.fillMaxWidth().padding(top = Spacing.s, start = Spacing.xs),
-        fontSize = 13.sp,
+        fontSize = TypeScale.Secondary,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )
 }
@@ -183,14 +184,14 @@ private fun DownloadCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = item.fileName,
-                        fontSize = 15.sp,
+                        fontSize = TypeScale.Body,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = statusLine(item, percent),
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Caption,
                         color = statusColor(item.status),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -245,7 +246,7 @@ private fun DownloadCard(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "$percent%",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Caption,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.weight(1f))
@@ -259,7 +260,7 @@ private fun DownloadCard(
                     if (extra.isNotEmpty()) {
                         Text(
                             text = extra,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Caption,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }

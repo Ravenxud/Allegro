@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.design.AllegroRow
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -84,19 +86,19 @@ fun SiteRulesScreen(
         ) {
             Text(
                 stringResource(R.string.rules_intro),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
             )
 
             Card(modifier = Modifier.fillMaxWidth()) {
-                com.ravenxud.allegro.ui.components.SettingRow(
+                AllegroRow(
                     title = stringResource(R.string.rules_export),
                     summary = stringResource(R.string.rules_export_summary),
                     onClick = onExport,
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                com.ravenxud.allegro.ui.components.SettingRow(
+                AllegroRow(
                     title = stringResource(R.string.rules_import),
                     summary = stringResource(R.string.rules_import_summary),
                     onClick = onImport,
@@ -107,7 +109,7 @@ fun SiteRulesScreen(
             Text(
                 stringResource(R.string.rules_sites),
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
-                fontSize = 13.sp,
+                fontSize = TypeScale.Secondary,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
 
@@ -135,11 +137,11 @@ fun SiteRulesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(site.host, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(site.host, fontSize = TypeScale.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     summary(site.host),
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Caption,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -162,7 +164,7 @@ fun SiteRulesScreen(
                 Text(
                     stringResource(R.string.rules_whitelist),
                     modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Secondary,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 whitelist.forEach { host ->
@@ -176,7 +178,7 @@ fun SiteRulesScreen(
                             ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(host, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1)
+                            Text(host, Modifier.weight(1f), fontSize = TypeScale.Secondary, maxLines = 1)
                             IconButton(onClick = {
                                 adBlock.setSiteAllowed(host, false)
                                 version++

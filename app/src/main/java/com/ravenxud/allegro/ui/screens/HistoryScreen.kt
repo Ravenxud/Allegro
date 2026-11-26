@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,7 +95,7 @@ fun HistoryScreen(
                             text = label,
                             modifier = Modifier.fillMaxWidth()
                                 .padding(top = Spacing.m, bottom = Spacing.xs, start = Spacing.xs),
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Secondary,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -130,14 +131,14 @@ private fun HistoryRow(entry: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
             Column(Modifier.weight(1f)) {
                 Text(
                     text = entry.title.ifBlank { entry.url },
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = hostOf(entry.url),
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Caption,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -146,7 +147,7 @@ private fun HistoryRow(entry: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
             Spacer(Modifier.height(0.dp))
             Text(
                 text = timeOf(entry.lastVisitedAt),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Caption,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = Spacing.s),
             )
