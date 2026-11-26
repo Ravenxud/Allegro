@@ -277,7 +277,7 @@ fun AboutScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Allegro 是一款极简 Android 浏览器",
+                        text = "浏览 · 阅读 · 净化 · 自动化 · 同步\n一个 App 装下",
                         fontSize = TypeScale.Caption,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         textAlign = TextAlign.Center,

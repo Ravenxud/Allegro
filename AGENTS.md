@@ -1,9 +1,12 @@
 # AGENTS.md — 接手这份代码的 AI 请先读这一页
 
-> 项目：**Allegro**（仓库内部名 SimpleBrowser）— 极简 Android 浏览器
-> 当前版本：**0.83.0-beta / versionCode 187**
+> 项目：**Allegro**（仓库内部名 SimpleBrowser）— 以浏览器为中枢的 Android 复合工具
+>
+> **定位（2026-11 调整）**：不再是"极简浏览器"。五个功能域并列：
+> 浏览 / 阅读 / 净化 / 自动化 / 数据。见 [docs/POSITIONING.md](docs/POSITIONING.md)
+> 当前版本：**1.5.0-beta / versionCode 284**
 > 分支：`refactor/navdisplay-rewrite` → `origin` = `github.com/Ravenxud/Allegro`
-> 最近一次可交付包：`Allegro-0.83.0-beta-debug.apk`
+> 最近一次可交付包：`/sdcard/Download/DSH-Go/Allegro-1.5.0-beta-debug.apk`
 
 ---
 
@@ -24,7 +27,8 @@ Android 13+（minSdk 33）的单 Activity 浏览器：WebView 池化、标签页
 
 - 包名 `com.ravenxud.allegro`
 - 语言：**界面文案目前只有中文**（`values/strings.xml`），1.0 前要补 `values-en`
-- 代码量：169 个 Kotlin 文件 / 约 26.5k 行；其中 38 个文件是从 miuix 内嵌的玻璃栈（见 §5）
+- 代码量：约 140 个 Kotlin 文件 / 约 1.9 万行。**内嵌 miuix 玻璃栈已在 1.0.0 全部删除**
+  （9185 行 → 0），现为单一引擎：kyant backdrop（见 §5）
 
 ---
 
@@ -38,18 +42,21 @@ app/src/main/java/com/ravenxud/allegro/
 │   ├── BrowserScreen.kt        浏览器根：底栏（地址栏+磨砂进度环）、WebView 宿主、覆盖层
 │   ├── HomeScreen.kt           首页：壁纸（默认/Bing/自定义）+ 玻璃卡
 │   ├── TabSwitcherOverlay.kt   标签页：卡片、飞行缩略图、关闭/重排动画
-│   ├── screens/                二级页（ScreenScaffold + 12 个页面）
+│   ├── screens/                二级页（ScreenScaffold + AboutScreen 等）
+│   ├── screens/settings/       设置页（数据驱动分组 / 折叠头部 / 搜索）
+│   ├── motion/                 动效原语（EnterFromBottom / animatedCount）
 │   ├── design/AllegroComponents.kt  设计系统组件（TopBar/Card/Row/IconButton）
 │   ├── nav/BrowserNav.kt       导航宿主 + 转场（560ms / 取消 320ms）
 │   └── theme/                  令牌：Motion / Dimens / Shapes / TypeScale
 ├── data/               Room（v3）+ SettingsRepository（SharedPreferences）
 ├── adblock/            规则引擎、订阅、隐私统计
 ├── sync/  download/  reader/  js/  desktop/  update/   各功能模块
-└── top/yukonga/miuix/kmp/   内嵌的 miuix-glass / blur / material（Apache-2.0）
+└── ui/glass/               唯一材质入口（appGlass + GlassSpec，背后是 kyant backdrop）
 ```
 
-**内嵌玻璃栈是重点**：它不是 Maven 依赖，而是 38 个源文件（`miuix-glass` 在 0.9.4 时还没发布）。
-改动前先读 [docs/GLASS_VENDOR.md](docs/GLASS_VENDOR.md)。
+**玻璃只走一个引擎**：`ui/glass/GlassModifier.kt` 的 `appGlass()` 是唯一入口，
+背后是 kyant backdrop（`blur` / `lens` 折射 / `highlight` 边缘光 / `innerShadow`）。
+旧的内嵌 miuix 玻璃栈（38 文件 / 9185 行）已在 1.0.0 删除，**不要再引回来**。
 
 ---
 
@@ -60,8 +67,9 @@ app/src/main/java/com/ravenxud/allegro/
 - **浏览器 UI**：`BrowserScreen` 内部是 `Scaffold`，**顶栏已移除**，地址栏并入底栏（`bottomBar`）。
   WebView 是 `AndroidView`，铺满全屏（底栏浮在它上面）。
 - **底栏磨砂**：`PixelCopy` 抓「底栏上方一条」→ 480 宽预模糊 → 只在切标签/加载中抓，**不做轮询**。
-- **玻璃顶栏**：二级页用 `rememberLayerBackdrop()` + `layerBackdrop()` 录制内容，顶栏 `Modifier.glass` 采样。
-  录制被**节流到 120ms**（`LayerBackdropModifier.kt`），否则长列表滚动会卡。
+- **顶栏（现状）**：二级页顶栏**实色 + 栏下渐隐**，**不录制玻璃**。
+  原因是 0.99.x 实测：整页离屏录制（~10MB）与转场同帧就会顿，延后只是换个位置顿。
+  玻璃只保留在**静态内容之上**（首页壁纸、菜单快照）。
 - **首页**：壁纸三种来源；文字/磨砂底色跟随**壁纸平均亮度**（`LocalBrightWallpaper`）。
 - **标签页**：2 列网格，卡面只放预览，标题在卡外；共享元素从 `tab.preview` 飞到卡片位。
 
@@ -99,18 +107,18 @@ export GRADLE_USER_HOME=/opt/gradle-home
 
 ---
 
-## 6. 下一步（1.0 计划，已排好序）
+## 6. 下一步（按 docs/POSITIONING.md 的模块路线）
 
-| 阶段 | 内容 |
-|---|---|
-| 0 | 打点：冷启动/首屏/首开页 + 掉帧计数，写进 DiagLog |
-| 1 | 启动优化：ServiceLocator 延迟初始化、DiagLog 异步、WebView 预热 |
-| 2 | 内存与稳定性：WebView 池上限、preview LRU、`onRenderProcessGone` 兜底 |
-| 3 | 设备分级：低端机关玻璃折射/关底栏 PixelCopy/缩短转场 |
-| 4 | 发布工程：Baseline Profile、R8 与资源收缩、CI |
-| 5 | 合规：`values-en`、隐私说明、许可补 miuix、WebDAV 密码加密 |
+1.0 计划的五个阶段（打点 / 启动优化 / 内存稳定 / 发布工程 / 合规）已完成大半，
+当前重点转向「功能域做透」：
 
-现状与逐项状态见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
+| 优先级 | 项 | 说明 |
+|---|---|---|
+| 高 | JS 模块资源化 | 现在 JS 写在 Kotlin 字符串里，无高亮、转义差 |
+| 高 | Public Suffix List | 站点规则匹配才能正确处理 `co.uk` / `com.cn` |
+| 中 | 拖拽排序（reorderable 3.1.0）| 书签 / 标签组 / 脚本排序 |
+| 中 | 数据库加密 | Room 现在是明文 |
+| 低 | PDF / 二维码 / 标注 | 新模块，按准则评估 |
 
 ---
 
@@ -120,7 +128,9 @@ export GRADLE_USER_HOME=/opt/gradle-home
 - **文案**：界面中文；注释中文；提交信息用 `feat(scope): x.y.z-beta — 说明` 格式
 - **设计系统**：页面优先用 `AllegroTopBar / AllegroCard / AllegroRow`，不要在页面里手写行
 - **颜色/间距/圆角**：取自 `ui/theme` 令牌，不要硬编码 dp
-- **不做**：不加统计 SDK、不加账号系统、不引入新的图片/网络库（已有 OkHttp）
+- **不做**：不加统计/崩溃上报 SDK、不加强制账号、不引入新的图片/网络库（已有 OkHttp）
+- **定位**：见 [docs/POSITIONING.md](docs/POSITIONING.md)。已不是"极简浏览器"，
+  加模块按该文档 §5 的三条准则判断
 
 ---
 
@@ -131,4 +141,9 @@ export GRADLE_USER_HOME=/opt/gradle-home
 - 0.79–0.82 标签页重做（卡外标题、0.72 比例、飞行、关闭动画）
 - 0.80.4–0.80.6 一轮性能返工（去掉常驻 PixelCopy、设置页 LazyColumn、layerBackdrop 节流）
 - 0.83 设置页加分组关键词搜索，作为 1.0 的第一步
-- 版本总量：仓库内 130 个版本号（0.22.3 → 0.83.0），tag 只打到 `v0.73.0-beta`
+- **1.0.0**：删除内嵌 miuix 玻璃栈（9185 行），统一到 kyant 单引擎；首页改 canvas 背板（零录制）
+- **1.1–1.2**：设置页重写（数据驱动 + 吸顶搜索 + 折叠头部）
+- **1.3**：UI 统一性与动效五阶段（令牌收口 / 列表动效 / 微交互 / 页面入场 / 滚动联动）
+- **1.4**：设置页精简 + 新增「关于」页（低频入口收纳）
+- **1.5**：动效原语库（弹簧化按压、数字滚动）
+- 版本总量：仓库内 160+ 个版本号（0.22.3 → 1.5.0），tag 只打到 `v0.73.0-beta`
