@@ -18,8 +18,6 @@ import com.ravenxud.allegro.data.model.ThemeMode
 import com.ravenxud.allegro.data.model.WallpaperSource
 import com.ravenxud.allegro.ui.design.AllegroRow
 import com.ravenxud.allegro.ui.theme.AllegroIcons
-import com.ravenxud.allegro.update.UpdateRepository
-import com.ravenxud.allegro.update.UpdateState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -43,7 +41,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 fun buildSettingsSections(
     settings: SettingsRepository,
     adBlock: AdBlockRepository,
-    update: UpdateRepository,
     context: Context,
     resources: Resources,
     scope: CoroutineScope,
@@ -64,14 +61,9 @@ fun buildSettingsSections(
     alwaysDesktop: Boolean,
     desktopUa: DesktopUa,
     repoInput: MutableState<String>,
-    updateState: UpdateState,
-    kernel: Pair<String, String>,
-    version: String,
     onOpenSync: () -> Unit,
     onOpenSiteRules: () -> Unit,
-    onOpenShaderSmoke: () -> Unit,
-    onOpenLicenses: () -> Unit,
-    onOpenNavPilot: () -> Unit,
+    onOpenAbout: () -> Unit,
     onClearData: () -> Unit,
 ): List<SettingsSection> = listOf(
 
@@ -298,160 +290,19 @@ fun buildSettingsSections(
         ),
     ),
 
-    // ---------------------------------------------------------------- 内核
+    // ---------------------------------------------------------------- 关于（单一入口）
+    // 内核 / 更新 / 诊断 / 许可都移进了「关于」页——它们都是低频入口，
+    // 和主题/广告/同步混在一起会让设置页变长、变杂。
     SettingsSection(
-        title = stringResource(R.string.settings_kernel),
-        icon = AllegroIcons.Play,
-        keywords = listOf("内核", "WebView", "实验", "GPU"),
-        rows = listOf(
-            {
-                BasicComponent(
-                    title = stringResource(R.string.settings_kernel_version, kernel.first),
-                    summary = stringResource(R.string.settings_kernel_provider, kernel.second),
-                )
-            },
-        ),
-    ),
-
-    // ---------------------------------------------------------------- 更新
-    SettingsSection(
-        title = stringResource(R.string.settings_update_section),
-        icon = AllegroIcons.Download,
-        keywords = listOf("更新", "版本", "检查", "升级"),
-        rows = listOf(
-            {
-                BasicComponent(
-                    title = stringResource(R.string.settings_update_repo),
-                    summary = stringResource(R.string.settings_update_repo_hint),
-                    bottomAction = {
-                        TextField(
-                            value = repoInput.value,
-                            onValueChange = {
-                                repoInput.value = it
-                                settings.setUpdateRepo(it)
-                                com.ravenxud.allegro.di.ServiceLocator.rebindUpdateRepo(it)
-                            },
-                            singleLine = true,
-                            label = "owner/repo",
-                            useLabelAsPlaceholder = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                )
-            },
-            {
-                AllegroRow(
-                    title = stringResource(R.string.settings_update_check),
-                    summary = updateState.summaryText(),
-                    onClick = {
-                        scope.launch {
-                            when (val state = update.check()) {
-                                is UpdateState.Available -> {
-                                    val file = update.download(state.info)
-                                    if (file != null) update.install(file)
-                                }
-                                else -> Unit
-                            }
-                        }
-                    },
-                )
-            },
-        ),
-    ),
-
-    // ---------------------------------------------------------------- 诊断
-    SettingsSection(
-        title = stringResource(R.string.settings_diag_section),
-        icon = AllegroIcons.Edit,
-        keywords = listOf("诊断", "日志", "调试", "材质"),
-        rows = listOf(
-            {
-                AllegroRow(
-                    title = stringResource(R.string.shader_smoke_title),
-                    summary = stringResource(R.string.shader_smoke_entry),
-                    onClick = onOpenShaderSmoke,
-                )
-            },
-            {
-                AllegroRow(
-                    title = "分享日志文件",
-                    summary = "发送到其他应用（系统分享面板）",
-                    onClick = {
-                        com.ravenxud.allegro.util.LogExporter.shareViaSystem(
-                            context,
-                            resources,
-                            "Allegro 诊断日志",
-                        )
-                    },
-                )
-            },
-            {
-                AllegroRow(
-                    title = "复制日志到剪贴板",
-                    summary = "分享面板没有可用目标时用这条",
-                    onClick = {
-                        if (com.ravenxud.allegro.util.LogExporter.copyToClipboard(context)) {
-                            Toast.makeText(context, "已复制日志", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(
-                                context,
-                                R.string.settings_diag_empty,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                )
-            },
-            {
-                AllegroRow(
-                    title = "保存到「下载」目录",
-                    summary = "生成 allegro-diag-*.log 文件",
-                    onClick = {
-                        val name = com.ravenxud.allegro.util.LogExporter.saveToDownloads(context)
-                        Toast.makeText(
-                            context,
-                            if (name != null) "已保存到下载：$name"
-                            else resources.getString(R.string.settings_diag_empty),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    },
-                )
-            },
-            {
-                AllegroRow(
-                    title = "转场实验（miuix-nav）",
-                    summary = "验证 NavDisplay 的转场与返回",
-                    onClick = onOpenNavPilot,
-                )
-            },
-            {
-                AllegroRow(
-                    title = "清空日志",
-                    onClick = {
-                        com.ravenxud.allegro.util.LogExporter.clear()
-                        Toast.makeText(context, "已清空诊断日志", Toast.LENGTH_SHORT).show()
-                    },
-                )
-            },
-        ),
-    ),
-
-    // ---------------------------------------------------------------- 关于
-    SettingsSection(
-        title = stringResource(R.string.settings_about),
+        title = "关于",
         icon = AllegroIcons.Ok,
-        keywords = listOf("关于", "许可", "开源", "致谢", "版本"),
+        keywords = listOf("关于", "版本", "更新", "许可", "开源", "致谢", "内核", "诊断", "日志"),
         rows = listOf(
             {
                 AllegroRow(
-                    title = "开源许可",
-                    summary = "第三方组件与致谢",
-                    onClick = onOpenLicenses,
-                )
-            },
-            {
-                BasicComponent(
-                    title = stringResource(R.string.settings_version, version),
+                    title = "关于 Allegro",
+                    summary = "版本、更新、开源许可、开发者选项",
+                    onClick = onOpenAbout,
                 )
             },
         ),
@@ -468,16 +319,4 @@ private fun WallpaperSource.labelRes(): Int = when (this) {
     WallpaperSource.DEFAULT -> R.string.settings_wallpaper_default
     WallpaperSource.BING -> R.string.settings_wallpaper_bing
     WallpaperSource.CUSTOM -> R.string.settings_wallpaper_custom
-}
-
-/** 更新状态 → 一句话摘要。抽出来避免在行里写 7 分支 when。 */
-@Composable
-private fun UpdateState.summaryText(): String? = when (this) {
-    is UpdateState.Checking -> stringResource(R.string.update_checking)
-    is UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
-    is UpdateState.Available -> stringResource(R.string.update_available, info.versionName)
-    is UpdateState.Downloading -> stringResource(R.string.update_downloading, percent)
-    is UpdateState.Ready -> stringResource(R.string.update_ready)
-    is UpdateState.Failed -> stringResource(R.string.update_failed, message)
-    else -> null
 }

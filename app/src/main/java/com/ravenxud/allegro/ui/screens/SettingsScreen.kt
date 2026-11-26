@@ -67,14 +67,11 @@ import com.ravenxud.allegro.ui.screens.settings.buildSettingsSections
 fun SettingsScreen(
     settings: SettingsRepository,
     adBlock: AdBlockRepository,
-    update: UpdateRepository,
     onBack: () -> Unit,
     onClearData: () -> Unit,
     onOpenSync: () -> Unit = {},
     onOpenSiteRules: () -> Unit = {},
-    onOpenShaderSmoke: () -> Unit = {},
-    onOpenLicenses: () -> Unit = {},
-    onOpenNavPilot: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     onTextZoomChange: (Int) -> Unit = {},
 ) {
     val theme by settings.themeMode.collectAsState()
@@ -91,29 +88,10 @@ fun SettingsScreen(
     var showZoomDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
     val alwaysDesktop by settings.alwaysDesktop.collectAsState()
     val desktopUa by settings.desktopUa.collectAsState()
-    val updateState by update.state.collectAsState()
     val repoInput = remember { androidx.compose.runtime.mutableStateOf(settings.updateRepo()) }
 
-    // 内核信息（系统 WebView 版本/提供方）
-    // 0.98.3：`WebView.getCurrentWebViewPackage()` 是跨进程 Binder 调用，可能耗时数十 ms。
-    // 原先放在 remember 里 → 首帧同步阻塞（设置页"明显顿一下"、其他页不明显的原因）。
-    // 改为先给占位值，首帧后再异步取。
-    var kernel by remember { androidx.compose.runtime.mutableStateOf("…" to "…") }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        kernel = runCatching {
-            val info = android.webkit.WebView.getCurrentWebViewPackage()
-            (info?.versionName ?: "未知") to (info?.packageName ?: "未知")
-        }.getOrDefault("未知" to "未知")
-    }
     val updating by adBlock.updating.collectAsState()
     var updateMessage = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    // 0.98.3：getPackageInfo 也是 Binder 调用，同样移出首帧
-    var version by remember { androidx.compose.runtime.mutableStateOf("") }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        version = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty()
-    }
 
     // 方案 B：内容铺满整屏并从顶栏下穿过，顶栏浮在上面（AllegroTopBar 自带发丝线）
     // 顶栏玻璃需要一份被记录的页面内容层，故背景色 + 滚动内容一起进 layerBackdrop。
@@ -156,11 +134,9 @@ fun SettingsScreen(
     // 1.1.0 重写：数据驱动分组 + 吸顶搜索 + 自动分隔线。
     // 旧版是 635 行「26 个 if (match(...)) + 21 处手写 ComponentDivider」，
     // 分组标题纯文字、搜索框滚走就没了——见 docs/reviews/SETTINGS_REWRITE.md。
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
     val sections = buildSettingsSections(
         settings = settings,
         adBlock = adBlock,
-        update = update,
         context = context,
         resources = resources,
         scope = scope,
@@ -181,14 +157,9 @@ fun SettingsScreen(
         alwaysDesktop = alwaysDesktop,
         desktopUa = desktopUa,
         repoInput = repoInput,
-        updateState = updateState,
-        kernel = kernel,
-        version = version,
         onOpenSync = onOpenSync,
         onOpenSiteRules = onOpenSiteRules,
-        onOpenShaderSmoke = onOpenShaderSmoke,
-        onOpenLicenses = onOpenLicenses,
-        onOpenNavPilot = onOpenNavPilot,
+        onOpenAbout = onOpenAbout,
         onClearData = onClearData,
     )
     val visibleSections = sections.filter { it.matches(query) }
@@ -247,7 +218,13 @@ fun SettingsScreen(
                             Modifier
                                 .animateItem()
                                 .padding(horizontal = Dimens.PagePadding),
-                        ) { SettingGroup(rows = section.rows) }
+                        ) {
+                            SettingGroup(
+                                // 壁纸选「自定义」时该组会多出两行，需要高度过渡
+                                animateHeight = section.title == stringResource(R.string.settings_theme),
+                                rows = section.rows,
+                            )
+                        }
                     }
                 }
             }

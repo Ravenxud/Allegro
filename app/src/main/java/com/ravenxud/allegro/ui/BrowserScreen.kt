@@ -115,6 +115,7 @@ import com.ravenxud.allegro.ui.screens.HistoryScreen
 import com.ravenxud.allegro.ui.screens.OfflinePagesScreen
 import com.ravenxud.allegro.ui.screens.PrivacyReportScreen
 import com.ravenxud.allegro.ui.screens.SiteRulesIo
+import com.ravenxud.allegro.ui.screens.AboutScreen
 import com.ravenxud.allegro.ui.screens.ShaderSmokeScreen
 import com.ravenxud.allegro.ui.screens.TabGroupsScreen
 import com.ravenxud.allegro.ui.screens.SiteRulesScreen
@@ -544,16 +545,20 @@ fun BrowserScreen(
                         onDelete = { controller.deleteOfflineEntry(it) },
                         onBack = back,
                     )
+                    SecondaryScreen.ABOUT -> AboutScreen(
+                        update = update,
+                        onBack = back,
+                        onOpenLicenses = { pushSecondary(SecondaryScreen.LICENSES) },
+                        onOpenShaderSmoke = { pushSecondary(SecondaryScreen.SHADER_SMOKE) },
+                        onOpenNavPilot = { pushSecondary(SecondaryScreen.NAV_PILOT) },
+                    )
                     SecondaryScreen.SETTINGS -> SettingsScreen(
                         settings = settings,
                         adBlock = adBlock,
-                        update = update,
                         onBack = back,
                         onOpenSync = { pushSecondary(SecondaryScreen.SYNC) },
                         onOpenSiteRules = { pushSecondary(SecondaryScreen.SITE_RULES) },
-                        onOpenShaderSmoke = { pushSecondary(SecondaryScreen.SHADER_SMOKE) },
-                    onOpenLicenses = { pushSecondary(SecondaryScreen.LICENSES) },
-                    onOpenNavPilot = { pushSecondary(SecondaryScreen.NAV_PILOT) },
+                        onOpenAbout = { pushSecondary(SecondaryScreen.ABOUT) },
                     onTextZoomChange = { pct ->
                         settings.setTextZoom(pct)
                         controller.applyTextZoom(pct)

@@ -65,15 +65,21 @@ data class SettingsSection(
 @Composable
 fun SettingGroup(
     modifier: Modifier = Modifier,
+    /**
+     * 组内行数是否可能变化（如壁纸选「自定义」会多出两行）。
+     *
+     * 为 true 才挂 `animateContentSize()`：它是一层链式 layout 修饰符，
+     * 常驻在每个组上会白白增加测量开销（8 个组 = 8 层）。
+     * 只有真的会变高的组才需要。
+     */
+    animateHeight: Boolean = false,
     rows: List<@Composable () -> Unit>,
 ) {
     if (rows.isEmpty()) return
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // 1.3.2：组内行数会变（如壁纸选「自定义」多出两行）——高度变化走动画，
-            // 避免列表"突然长高"把下方内容硬顶下去
-            .animateContentSize()
+            .then(if (animateHeight) Modifier.animateContentSize() else Modifier)
             .clip(Shapes.Card)
             .background(MiuixTheme.colorScheme.surface)
             .padding(vertical = 2.dp),
