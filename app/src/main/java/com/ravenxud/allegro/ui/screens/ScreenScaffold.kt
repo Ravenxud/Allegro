@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -102,18 +103,53 @@ fun ScreenScaffold(
             "$title at=${android.os.SystemClock.uptimeMillis()}",
         )
     }
+    // 1.3.3：页面内容入场——淡入 + 上浮 12dp。
+    //
+    // 为什么不做真正的"共享元素"（书签卡飞进详情）：miuix-nav 不暴露
+    // AnimatedVisibilityScope，而 Compose 的 sharedElement/sharedBounds 强制要求它，
+    // 跨页共享元素在当前导航库上无法实现（详见 docs/reviews/UI_UNIFICATION_RESEARCH.md）。
+    // 这里退一步给"整页内容入场"：14 个二级页统一受益，零导航改动、零风险。
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
+    var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }   // 等首帧，避免和转场抢
+        entered = true
+    }
+    val enter by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) {
+            androidx.compose.animation.core.tween(0)
+        } else {
+            androidx.compose.animation.core.tween(
+                durationMillis = 280,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            )
+        },
+        label = "pageEnter",
+    )
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(MiuixTheme.colorScheme.background),
         ) {
-            content(
+            // 只对内容做透明度/位移；底色保持立即不透明，避免"透出下层"（0.44 的回归）
+            Box(
                 Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .then(if (contentUnderBar) Modifier else Modifier.padding(top = Dimens.TopBar)),
-            )
+                    .graphicsLayer {
+                        alpha = enter
+                        translationY = (1f - enter) * 12.dp.toPx()
+                    },
+            ) {
+                content(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .then(if (contentUnderBar) Modifier else Modifier.padding(top = Dimens.TopBar)),
+                )
+            }
         }
 
         AllegroTopBar(
