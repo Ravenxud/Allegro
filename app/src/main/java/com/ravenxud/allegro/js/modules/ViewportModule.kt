@@ -1,6 +1,7 @@
 package com.ravenxud.allegro.js.modules
 
 import com.ravenxud.allegro.js.InjectAt
+import com.ravenxud.allegro.js.JsAssets
 import com.ravenxud.allegro.js.JsContext
 import com.ravenxud.allegro.js.JsModule
 
@@ -15,29 +16,13 @@ class ViewportModule : JsModule {
     override val priority = 0
 
     override fun js(context: JsContext): String {
-        val content = if (context.desktopMode) {
+        // 桌面模式给固定宽度，普通模式按设备自适应。
+        // 变量通过占位符 {{viewport}} 传入，模板本体在 assets/js/viewport.js。
+        val viewportContent = if (context.desktopMode) {
             "width=1280"
         } else {
             "width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes"
         }
-        return """
-            (function(){
-              if (window.__sbViewport) return;
-              window.__sbViewport = true;
-              var apply = function(){
-                var head = document.head;
-                if (!head) return;
-                var meta = document.querySelector('meta[name=viewport]');
-                if (!meta) {
-                  meta = document.createElement('meta');
-                  meta.name = 'viewport';
-                  head.appendChild(meta);
-                }
-                meta.setAttribute('content', '$content');
-              };
-              if (document.head) apply();
-              else document.addEventListener('DOMContentLoaded', apply, { once: true });
-            })();
-        """.trimIndent()
+        return JsAssets.load("viewport", mapOf("viewport" to viewportContent))
     }
 }

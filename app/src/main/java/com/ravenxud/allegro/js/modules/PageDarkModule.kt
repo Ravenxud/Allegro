@@ -1,6 +1,7 @@
 package com.ravenxud.allegro.js.modules
 
 import com.ravenxud.allegro.js.InjectAt
+import com.ravenxud.allegro.js.JsAssets
 import com.ravenxud.allegro.js.JsContext
 import com.ravenxud.allegro.js.JsModule
 
@@ -20,41 +21,5 @@ class PageDarkModule : JsModule {
     override val injectAt = InjectAt.DOC_END
     override val priority = 10
 
-    override fun js(context: JsContext): String = """
-        (function(){
-          var STYLE_ID = '__sb_dark_canvas';
-          var CLASS = '__sb-dark-canvas';
-
-          function pageSupportsDark(){
-            try {
-              return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-            } catch (e) { return false; }
-          }
-
-          function apply(enabled){
-            var root = document.documentElement;
-            var style = document.getElementById(STYLE_ID);
-
-            if (!enabled || pageSupportsDark()) {
-              if (style) style.remove();
-              if (root) root.classList.remove(CLASS);
-              return false;
-            }
-
-            if (!style) {
-              style = document.createElement('style');
-              style.id = STYLE_ID;
-              style.textContent = [
-                'html.' + CLASS + '{color-scheme:dark;background-color:#000 !important}',
-                'html.' + CLASS + ' body{background-color:#000 !important}'
-              ].join('');
-              (document.head || root).appendChild(style);
-            }
-            if (root) root.classList.add(CLASS);
-            return true;
-          }
-
-          window.__sbDarkPage = function(enabled){ return apply(!!enabled); };
-        })();
-    """.trimIndent()
+    override fun js(context: JsContext): String = JsAssets.load("page-dark")
 }

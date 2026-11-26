@@ -16,6 +16,7 @@ class SimpleBrowserApp : Application() {
         installCrashLogger()
         PerfTrace.markProcessStart()
         DiagLog.init(this)
+        com.ravenxud.allegro.js.JsAssets.init(this)
         ServiceLocator.init(this)
         PerfTrace.onAppCreated()
     }

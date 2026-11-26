@@ -1,6 +1,7 @@
 package com.ravenxud.allegro.js.modules
 
 import com.ravenxud.allegro.js.InjectAt
+import com.ravenxud.allegro.js.JsAssets
 import com.ravenxud.allegro.js.JsContext
 import com.ravenxud.allegro.js.JsModule
 
@@ -23,31 +24,8 @@ class DesktopHintsModule : JsModule {
     override val priority = -10
 
     override fun js(context: JsContext): String {
+        // 非桌面模式不注入（保持原行为：这句守卫必须在 Kotlin 侧）
         if (!context.desktopMode) return ""
-        return """
-            (function(){
-              if (window.__sbDesktopHints) return;
-              window.__sbDesktopHints = true;
-              try {
-                var meta = { mobile: false, platform: 'macOS', platformVersion: '14.0.0' };
-                if (navigator.userAgentData) {
-                  Object.defineProperty(navigator, 'userAgentData', {
-                    configurable: true,
-                    get: function(){
-                      return {
-                        mobile: false,
-                        platform: 'macOS',
-                        brands: navigator.userAgentData.brands,
-                        getHighEntropyValues: function(){ return Promise.resolve(meta); },
-                        toJSON: function(){ return meta; }
-                      };
-                    }
-                  });
-                }
-                Object.defineProperty(navigator, 'platform', { configurable: true, get: function(){ return 'MacIntel'; } });
-                Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: function(){ return 0; } });
-              } catch (e) {}
-            })();
-        """.trimIndent()
+        return JsAssets.load("desktop-hints")
     }
 }

@@ -1,3 +1,81 @@
+# 1.7.0-beta
+
+**JS 模块资源化：8 个模块从 Kotlin 字符串搬进 assets。**
+
+## 为什么做
+
+原来每个 JS 模块把 100~200 行 JS 写成 Kotlin 字符串字面量，带来三个实际问题：
+
+1. **没有语法高亮**——编辑器里就是一大段字符串，改 JS 像改文本
+2. **转义恶心**——`$` 要写成 `${'$'}`，正则反斜杠要双重转义
+3. **diff 难看**——改一行 JS，diff 里是整段字符串的变动
+
+## 做了什么
+
+### ① 新增 `js/JsAssets.kt`
+
+```kotlin
+JsAssets.load("scroll-state")                                  // 纯静态
+JsAssets.load("viewport", mapOf("viewport" to "width=1280"))   // 带占位符
+```
+
+- **模板缓存**：assets 是 IO，而每个页面注入都会调 `js()`，所以原始文本只读一次常驻内存
+- **占位符**：需要运行时变量的用 `{{name}}` 替换，不必把模板搬回 Kotlin
+- **失败兜底**：资源缺失返回空串（不崩溃），并写一条诊断日志
+- context 由 `Application.onCreate` 注入（模块侧只有 `JsContext`，拿不到 Android Context）
+
+### ② 8 个模块搬到 `assets/js/`
+
+| 模块 | 文件 |
+|---|---|
+| BlobDownload | `blob-download.js` |
+| BridgePrelude | `bridge-prelude.js` |
+| DesktopHints | `desktop-hints.js` |
+| MediaSniffer | `media-sniffer.js` |
+| PageDark | `page-dark.js` |
+| ScrollState | `scroll-state.js` |
+| TopRoom | `top-room.js` |
+| Viewport | `viewport.js`（含 `{{viewport}}` 占位符）|
+
+### ③ 三个保留在 Kotlin（它们是逻辑，不是模板）
+
+| 模块 | 为什么保留 |
+|---|---|
+| `DesktopHintsModule` | 有 `if (!desktopMode) return ""` 守卫（Kotlin 侧判断）|
+| `ViewportModule` | 需要按 desktopMode 计算 viewport 内容，传给占位符 |
+| `UserScriptModule` | 是**生成器**：按 URL 取脚本、拼 GM API 前置、逐条 append |
+
+## 安全性核验（三件事都做了）
+
+1. **内容逐字一致**：抽样对比 git HEAD 里的原字符串与提取后的 `.js`，`scroll-state` / `page-dark` / `bridge-prelude` 全部一致
+2. **无转义残留**：检查 `${'$'}` 之类 Kotlin 转义，零命中；文件里唯一的 `$` 是正则锚点 `(\?|$)`，合法 JS
+3. **资源已进包**：`unzip -l` 确认 8 个文件都在 `assets/js/` 下
+
+## 数据
+
+| 指标 | 前 | 后 |
+|---|---|---|
+| Kotlin 模块行数 | 约 600 | **278** |
+| JS 资源 | 0 | 8 文件 / 340 行 / 36 KB |
+
+## 收益（开发侧，用户无感）
+
+- JS 现在有语法高亮、可单独格式化与检查
+- 改一行 JS 的 diff 就是一行
+- 后续加注入模块不用再写大段字符串字面量
+
+## 请验收
+
+这次**界面没有任何变化**，但注入逻辑全在 JS 里，所以要确认功能没坏：
+
+1. 网页深色（设置里开页面深色）是否生效
+2. 桌面版模式网页排版是否正常（viewport 注入）
+3. 广告过滤 / 元素隐藏是否正常
+4. 用户脚本是否仍能运行
+5. 视频嗅探、blob 下载是否正常
+
+如果某项失效，最可能是对应 `.js` 没被加载——顶部日志里会有 `js-asset` 开头的记录。
+
 # 1.6.0-beta
 
 **真正的性能修复：三处「每帧重组整个界面」。**
