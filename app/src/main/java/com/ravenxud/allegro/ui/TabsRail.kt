@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui
 
+import com.ravenxud.allegro.ui.components.pressScale
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
@@ -99,6 +100,7 @@ fun TabsRail(
                     if (!section.collapsed) {
                         items(section.tabs, key = { it.id }) { tab ->
                             TabRow(
+                                modifier = Modifier.animateItem(),
                                 tab = tab,
                                 active = tab.id == state.activeTabId,
                                 onClick = { onSelect(tab.id) },
@@ -137,6 +139,7 @@ private fun GroupHeader(
         modifier = Modifier
             .fillMaxWidth()
             .clip(com.ravenxud.allegro.ui.theme.Shapes.Tiny)
+            .pressScale()
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -159,16 +162,18 @@ private fun TabRow(
     active: Boolean,
     onClick: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val blank = tab.url == "about:blank"
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(com.ravenxud.allegro.ui.theme.Shapes.Tiny)
             .background(
                 if (active) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
                 else MiuixTheme.colorScheme.surface,
             )
+            .pressScale()
             .clickable(onClick = onClick)
             .padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -206,6 +211,7 @@ private fun RailEntry(
         modifier = Modifier
             .fillMaxWidth()
             .clip(com.ravenxud.allegro.ui.theme.Shapes.Tiny)
+            .pressScale()
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

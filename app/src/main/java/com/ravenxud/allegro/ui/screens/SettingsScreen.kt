@@ -225,18 +225,28 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(Dimens.GroupGap),
             ) {
                 if (visibleSections.isEmpty()) {
-                    item(key = "settings-empty") { SettingsEmptyHint(query) }
+                    item(key = "settings-empty") {
+                        androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                            SettingsEmptyHint(query)
+                        }
+                    }
                 }
 
                 visibleSections.forEach { section ->
+                    // 1.3.2：加 animateItem——搜索过滤时分组淡入淡出并平滑位移，
+                    // 不再"一整片瞬间消失/出现"
                     item(key = "h-${section.title}") {
                         androidx.compose.foundation.layout.Box(
-                            Modifier.padding(horizontal = Dimens.PagePadding),
+                            Modifier
+                                .animateItem()
+                                .padding(horizontal = Dimens.PagePadding),
                         ) { SettingsSectionHeader(section) }
                     }
                     item(key = "g-${section.title}") {
                         androidx.compose.foundation.layout.Box(
-                            Modifier.padding(horizontal = Dimens.PagePadding),
+                            Modifier
+                                .animateItem()
+                                .padding(horizontal = Dimens.PagePadding),
                         ) { SettingGroup(rows = section.rows) }
                     }
                 }

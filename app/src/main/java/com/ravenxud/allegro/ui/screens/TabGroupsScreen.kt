@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.components.pressScale
 import com.ravenxud.allegro.ui.design.AllegroRow
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
@@ -152,7 +153,7 @@ fun TabGroupsScreen(
                                 ),
                                 fontSize = TypeScale.Secondary,
                                 color = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = Spacing.s).clickable {
+                                modifier = Modifier.padding(horizontal = Spacing.s).pressScale().clickable {
                                     scope.launch { controller.setTabGroupCollapsed(group.id, !group.collapsed) }
                                 },
                             )

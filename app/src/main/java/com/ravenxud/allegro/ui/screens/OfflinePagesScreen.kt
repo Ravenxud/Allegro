@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.components.pressScale
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.clickable
@@ -71,6 +72,7 @@ fun OfflinePagesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateItem()
+                            .pressScale()
                             .clickable { onOpen(entry.fileName) },
                     ) {
                         Row(

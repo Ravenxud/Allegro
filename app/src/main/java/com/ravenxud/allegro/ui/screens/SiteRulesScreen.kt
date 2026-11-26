@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.components.pressScale
 import com.ravenxud.allegro.ui.design.AllegroRow
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
@@ -125,6 +126,7 @@ fun SiteRulesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = Spacing.s)
+                            .pressScale()
                             .clickable { onEdit(site.host) },
                     ) {
                         Row(

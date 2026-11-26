@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens.settings
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,9 @@ fun SettingGroup(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // 1.3.2：组内行数会变（如壁纸选「自定义」多出两行）——高度变化走动画，
+            // 避免列表"突然长高"把下方内容硬顶下去
+            .animateContentSize()
             .clip(Shapes.Card)
             .background(MiuixTheme.colorScheme.surface)
             .padding(vertical = 2.dp),
