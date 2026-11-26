@@ -122,7 +122,7 @@ fun PrivacyReportScreen(
                     )
                 }
                 items(stats, key = { it.first }) { (host, count) ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().animateItem()) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
                             verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +177,7 @@ fun PrivacyReportScreen(
                 }
             } else {
                 items(rules, key = { it }) { rule ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().animateItem()) {
                         Row(
                             modifier = Modifier.padding(
                                 start = Spacing.l,

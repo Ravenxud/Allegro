@@ -91,6 +91,7 @@ fun UserScriptsScreen(
                 items(scripts, key = { it.id }) { script ->
                     ScriptRow(
                         script = script,
+                        modifier = Modifier.animateItem(),
                         onToggle = { enabled ->
                             store.setEnabled(script.id, enabled)
                             version++
@@ -139,8 +140,13 @@ fun UserScriptsScreen(
 }
 
 @Composable
-private fun ScriptRow(script: UserScript, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun ScriptRow(
+    script: UserScript,
+    onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,

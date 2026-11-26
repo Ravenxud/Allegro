@@ -86,6 +86,7 @@ fun DownloadsScreen(
                     items(active, key = { it.id }) { item ->
                         DownloadCard(
                             item = item,
+                            modifier = Modifier.animateItem(),
                             live = progress[item.id],
                             onPause = { center.pause(item.id) },
                             onResume = { center.resume(item.id) },
@@ -120,6 +121,7 @@ fun DownloadsScreen(
                     items(finished, key = { it.id }) { item ->
                         DownloadCard(
                             item = item,
+                            modifier = Modifier.animateItem(),
                             live = progress[item.id],
                             onPause = { center.pause(item.id) },
                             onResume = { center.resume(item.id) },
@@ -162,6 +164,7 @@ private fun GroupHeader(text: String) {
 @Composable
 private fun DownloadCard(
     item: DownloadEntity,
+    modifier: Modifier = Modifier,
     live: DownloadProgress?,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -175,7 +178,7 @@ private fun DownloadCard(
 
     Card(
         onClick = { if (item.status == DownloadStatus.DONE) onOpen() },
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .pressScale(),
     ) {

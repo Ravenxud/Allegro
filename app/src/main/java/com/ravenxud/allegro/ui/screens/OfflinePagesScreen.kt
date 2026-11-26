@@ -70,6 +70,7 @@ fun OfflinePagesScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem()
                             .clickable { onOpen(entry.fileName) },
                     ) {
                         Row(
