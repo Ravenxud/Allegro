@@ -54,7 +54,9 @@ fun EnterFromBottom(
             shown = true
         }
     }
-    val progress by animateFloatAsState(
+    // 1.6.0：不用 `by` 委托（会在组合期读取 → 每帧重组这个子树）。
+    // 改成 State，只在 graphicsLayer 里读 .value，动画期间只重绘。
+    val progress = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
         animationSpec = if (reduce) {
             spring(stiffness = Spring.StiffnessVeryLow)
@@ -65,8 +67,9 @@ fun EnterFromBottom(
     )
     Box(
         modifier = modifier.graphicsLayer {
-            alpha = progress.coerceIn(0f, 1f)
-            translationY = (1f - progress) * distance.dp.toPx()
+            val p = progress.value
+            alpha = p.coerceIn(0f, 1f)
+            translationY = (1f - p) * distance.dp.toPx()
         },
     ) { content() }
 }

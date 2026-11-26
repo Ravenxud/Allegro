@@ -101,8 +101,13 @@ fun MiuixSheet(
      * 跳页场景下这段位移没有信息量，反而是顿挫来源，所以彻底取消。
      */
     instantDismiss: Boolean = false,
-    /** 网页滚动位移（px）：玻璃跟着平移，做到零延迟跟手。 */
-    scrollOffsetPx: Int = 0,
+    /**
+     * 网页滚动位移（px）：玻璃跟着平移，做到零延迟跟手。
+     *
+     * 1.6.0：改为 **lambda**。原先这个值由 BrowserScreen 用 `collectAsState` 在根上订阅，
+     * 菜单开着滚动时**每一帧都会重组整个浏览器根**。改成函数后，只在绘制时读取，只触发重绘。
+     */
+    scrollOffsetPx: () -> Int = { 0 },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceMotionNow = Motion.reduceMotion(androidx.compose.ui.platform.LocalContext.current)
@@ -161,7 +166,7 @@ private fun SheetCard(
     actions: @Composable RowScope.() -> Unit,
     glassAlpha: Float,
     scrollable: Boolean,
-    scrollOffsetPx: Int,
+    scrollOffsetPx: () -> Int,
     solid: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -213,7 +218,7 @@ private fun SheetCard(
                                     ),
                                     dstOffset = androidx.compose.ui.unit.IntOffset(
                                         0,
-                                        size.height.toInt() - dstH - scrollOffsetPx,
+                                        size.height.toInt() - dstH - scrollOffsetPx(),
                                     ),
                                     dstSize = androidx.compose.ui.unit.IntSize(
                                         size.width.toInt(),
@@ -645,7 +650,7 @@ fun MiuixSheetDialog(
                 actions = actions,
                 glassAlpha = if (blurOn) 0.52f else 0.9f,
                 scrollable = scrollable,
-                scrollOffsetPx = 0,
+                scrollOffsetPx = { 0 },
                 solid = false,
                 content = content,
             )

@@ -239,7 +239,6 @@ fun BrowserScreen(
     // 网页可见时，菜单的玻璃底来自一张 PixelCopy 快照（WebView 抓不到实时内容）
     // 注意：必须在面板打开前抓，否则 WebView 已 GONE，只能抓到空
     val sheetSnapshot by controller.sheetSnapshot.collectAsState()
-    val sheetScrollDelta by controller.sheetScrollDelta.collectAsState()
 
     // 首页是纯 Compose，可以被真正捕获并模糊；网页是 WebView，抓不到 → 只在首页给菜单玻璃
     val homeSurface = MiuixTheme.colorScheme.surface
@@ -357,8 +356,13 @@ fun BrowserScreen(
         },
         label = "secondaryProgress",
     ) { if (it) 1f else 0f }
-    // 顶/底栏不再直接移除（会造成布局瞬间跳动），改为淡出 + 轻微位移
-    val chromeAlpha by animateFloatAsState(
+    // 顶/底栏不再直接移除（会造成布局瞬间跳动），改为淡出 + 轻微位移。
+    //
+    // 1.6.0 性能修复：**不要用 `by` 委托**。`by` 会在这一行就读取状态，
+    // 于是 chromeAlpha 每帧变化都会**重组整个 BrowserScreen 根**
+    // （1200 行、含 WebView/底栏/全部覆盖层）——这是"动画生硬又卡"的主因。
+    // 改成 State 后，只在 graphicsLayer / 协程里读 `.value`，状态变化只触发**重绘**，不重组。
+    val chromeAlpha = animateFloatAsState(
         targetValue = if (secondaryVisible) 0f else 1f,
         animationSpec = Motion.color(),
         label = "chromeAlpha",
@@ -371,7 +375,7 @@ fun BrowserScreen(
 
     val tabsTransition = updateTransition(targetState = showTabs, label = "tabsTransition")
     val reduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
-    val tabsProgress by tabsTransition.animateFloat(
+    val tabsProgress = tabsTransition.animateFloat(
         transitionSpec = {
             // 0.86.3：进出统一 spring(1,320)——同一弹簧双向播放，速率天然一致、可打断，
             // 关闭不再用 200ms 加速（太急、不自然）
@@ -678,7 +682,7 @@ fun BrowserScreen(
                     // 改用 snapshotFlow 把 chromeAlpha 折成"可见性"阈值，仅穿越时抓一次
                     LaunchedEffect(tab?.id, tab?.url, overlayActive, tab?.isLoading) {
                         androidx.compose.runtime.snapshotFlow {
-                            chromeAlpha > 0.05f && barBounds?.let { it.height > 1f } == true
+                            chromeAlpha.value > 0.05f && barBounds?.let { it.height > 1f } == true
                         }
                             .distinctUntilChanged()
                             .collect { visible ->
@@ -706,7 +710,7 @@ fun BrowserScreen(
                         repeat(2) {
                             kotlinx.coroutines.delay(900)
                             val b = barBounds ?: return@LaunchedEffect
-                            if (overlayActive || chromeAlpha <= 0.05f || b.height <= 1f) return@LaunchedEffect
+                            if (overlayActive || chromeAlpha.value <= 0.05f || b.height <= 1f) return@LaunchedEffect
                             val strip = android.graphics.Rect(
                                 b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
                                 b.right.toInt(), b.top.toInt(),
@@ -721,7 +725,7 @@ fun BrowserScreen(
                         var lastFrost = 0L
                         controller.contentScrollY.collectLatest {
                             val b = barBounds
-                            val usable = !overlayActive && chromeAlpha > 0.05f && b != null &&
+                            val usable = !overlayActive && chromeAlpha.value > 0.05f && b != null &&
                                 b.height > 1f && tab?.url != "about:blank"
                             if (usable && b != null) {
                                 val strip = android.graphics.Rect(
@@ -745,8 +749,8 @@ fun BrowserScreen(
                         modifier = Modifier
                             .padding(start = 12.dp, end = 12.dp, bottom = 20.dp)  // 0.92.2：Dock 整体上抬
                             .graphicsLayer {
-                                alpha = chromeAlpha * (1f - tabsProgress)
-                                translationY = 32.dp.toPx() * (tabsProgress + (1f - chromeAlpha))
+                                alpha = chromeAlpha.value * (1f - tabsProgress.value)
+                                translationY = 32.dp.toPx() * (tabsProgress.value + (1f - chromeAlpha.value))
                             }
                             .clip(Shapes.FloatingPanel),
                     ) {
@@ -1180,7 +1184,8 @@ fun BrowserScreen(
                             backdrop = if (isHome) homeBackdrop else null,
                             snapshot = if (isHome) null else sheetSnapshot,
                             useDialogWindow = false,
-                            scrollOffsetPx = sheetScrollDelta,
+                            // 延迟读取：不在根级订阅，菜单滚动不再重组根
+                            scrollOffsetPx = { controller.sheetScrollDelta.value },
                             desktopSite = controller.isDesktopForCurrentSite(),
                             onToggleDesktopSite = { controller.toggleDesktopForCurrentSite() },
                             adBlockPaused = controller.isAdBlockPausedForCurrentSite(),
@@ -1208,7 +1213,7 @@ fun BrowserScreen(
         stub = tabsStub,
         thumb = tabsThumb,
         fullShot = if (tabsFullShotTabId == state.activeTabId) tabsFullShot else null,
-        progressProvider = { tabsProgress },
+        progressProvider = { tabsProgress.value },
         state = state,
         onSelect = { id ->
             controller.selectTab(id)
