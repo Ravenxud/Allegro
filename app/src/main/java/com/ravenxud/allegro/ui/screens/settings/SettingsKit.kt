@@ -124,35 +124,6 @@ fun SettingsSectionHeader(section: SettingsSection) {
     }
 }
 
-/**
- * 搜索框容器：**吸顶**在顶栏下方。
- *
- * 旧版把搜索框当成 LazyColumn 的第一个 item——往下滚就看不见了，
- * 而设置页恰恰是"滚很深才想起来要搜"的场景。
- * 吸顶后始终可及；滚动时加一层底色，避免与内容糊在一起。
- */
-@Composable
-fun SettingsSearchHeader(
-    query: String,
-    onQueryChange: (String) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.background)
-            .padding(horizontal = Dimens.PagePadding, vertical = 8.dp),
-    ) {
-        top.yukonga.miuix.kmp.basic.TextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = "搜索设置",
-            useLabelAsPlaceholder = true,
-        )
-    }
-}
-
 /** 搜索无结果时的提示，避免用户以为页面空了。 */
 @Composable
 fun SettingsEmptyHint(query: String) {

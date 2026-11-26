@@ -56,16 +56,14 @@ import com.ravenxud.allegro.ui.components.SectionLabel
 import com.ravenxud.allegro.ui.components.SettingRow
 import com.ravenxud.allegro.ui.screens.settings.SettingGroup
 import com.ravenxud.allegro.ui.screens.settings.SettingsEmptyHint
-import com.ravenxud.allegro.ui.screens.settings.SettingsSearchHeader
+import com.ravenxud.allegro.ui.screens.settings.SettingsHeader
 import com.ravenxud.allegro.ui.screens.settings.SettingsSectionHeader
 import com.ravenxud.allegro.ui.screens.settings.buildSettingsSections
-import androidx.compose.foundation.ExperimentalFoundationApi
 
 /**
  * 设置页：SmallTopAppBar + Card(BasicComponent) 组件组，
  * 主题/搜索引擎用 RadioButtonPreference，数据清理用 ArrowPreference。
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     settings: SettingsRepository,
@@ -195,6 +193,19 @@ fun SettingsScreen(
         onClearData = onClearData,
     )
     val visibleSections = sections.filter { it.matches(query) }
+    // 1.2.0：折叠头部。滚动 88dp 走完 0→1；越界即保持折叠。
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val collapsePx = with(density) { 88.dp.toPx() }
+    val collapseProgress = androidx.compose.runtime.remember(listState, collapsePx) {
+        androidx.compose.runtime.derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
+            }
+        }
+    }
 
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.layout.Box(
@@ -203,20 +214,17 @@ fun SettingsScreen(
                 .background(MiuixTheme.colorScheme.background),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(top = Dimens.TopBar),
+                    .statusBarsPadding(),
+                // 顶部留出「顶栏 + 搜索框」的完整高度，内容从折叠头部下方开始
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    top = Dimens.TopBar + 48.dp,
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.GroupGap),
             ) {
-                // 吸顶搜索：滚到多深都能搜
-                stickyHeader(key = "settings-search") {
-                    SettingsSearchHeader(query = query, onQueryChange = { query = it })
-                }
-
                 if (visibleSections.isEmpty()) {
                     item(key = "settings-empty") { SettingsEmptyHint(query) }
                 }
@@ -236,9 +244,12 @@ fun SettingsScreen(
             }
         }
 
-        // 0.99.0：不传 backdrop → 顶栏走实色兜底（无录制、无卡顿）
-        com.ravenxud.allegro.ui.design.AllegroTopBar(
+        // 1.2.0：折叠头部（搜索框上浮收缩 + 标题左移 + 渐隐代替发丝线）
+        SettingsHeader(
+            progress = collapseProgress.value,
             title = stringResource(R.string.screen_settings),
+            query = query,
+            onQueryChange = { query = it },
             onBack = onBack,
         )
 
