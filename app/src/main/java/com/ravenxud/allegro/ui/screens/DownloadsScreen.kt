@@ -247,8 +247,10 @@ private fun DownloadCard(
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // 1.5.0：百分比做滚动过渡——下载进度每跳一次都硬变很"干"
+                    val shownPercent = com.ravenxud.allegro.ui.motion.animatedCount(percent)
                     Text(
-                        text = "$percent%",
+                        text = "$shownPercent%",
                         fontSize = TypeScale.Caption,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )

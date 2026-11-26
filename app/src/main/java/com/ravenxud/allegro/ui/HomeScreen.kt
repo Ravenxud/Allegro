@@ -231,7 +231,11 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = stringResource(R.string.home_privacy_summary, blockedCount),
+                                // 1.5.0：拦截计数滚动过渡
+                                text = stringResource(
+                                    R.string.home_privacy_summary,
+                                    com.ravenxud.allegro.ui.motion.animatedCount(blockedCount),
+                                ),
                                 modifier = Modifier.weight(1f),
                                 fontSize = TypeScale.Secondary,
                                 color = ink(),

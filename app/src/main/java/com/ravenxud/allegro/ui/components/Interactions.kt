@@ -24,9 +24,11 @@ import com.ravenxud.allegro.ui.theme.Motion
 fun Modifier.pressScale(enabled: Boolean = true): Modifier = composed {
     if (!enabled) return@composed this
     var pressed by remember { mutableStateOf(false) }
+    // 1.5.0：缩放改用弹簧——按下/抬起有"弹回"的手感，
+    // 原来的 tween 是匀速进匀速出，显得生硬。
     val scale by animateFloatAsState(
         targetValue = if (pressed) Motion.Press.SCALE else 1f,
-        animationSpec = tween(Motion.Press.DURATION),
+        animationSpec = Motion.Springs.Snappy,
         label = "pressScale",
     )
     val alpha by animateFloatAsState(
