@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -42,9 +41,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 由 `TextField` 自己决定多高（其他地方也都只写 `fillMaxWidth()`）。
  */
 private val SearchReservedHeight = 64.dp
-
-/** 折叠时的纵向缩放。 */
-private const val SEARCH_SCALE_Y = 0.74f
 
 /** 折叠时的横向缩放。 */
 private const val SEARCH_SCALE_X = 0.54f
@@ -89,7 +85,8 @@ fun SettingsHeader(
 
     // 搜索框纵向位置：展开时在顶栏下方，折叠时上浮进顶栏并垂居
     val searchTopExpanded = Dimens.TopBar
-    val searchTopCollapsed = (Dimens.TopBar - SearchReservedHeight * SEARCH_SCALE_Y) / 2
+    // 折叠时垂直居中在顶栏内（不再靠缩放，故按预留高度估算）
+    val searchTopCollapsed = (Dimens.TopBar - SearchReservedHeight) / 2
     val searchTop = searchTopExpanded + (searchTopCollapsed - searchTopExpanded) * p
 
     Box(
@@ -107,23 +104,23 @@ fun SettingsHeader(
         )
 
         // ---- 搜索框（不设高度，交给 TextField 自决）----
+        //
+        // 1.2.2：**不用 graphicsLayer 缩放**。非等比缩放（scaleX 0.54 / scaleY 0.74）
+        // 会把「搜索设置」这几个字横向压扁——文字必须保持等比。
+        // 改为真实宽度收缩（fillMaxWidth(fraction)），TextField 自己重新排版，字形不变形。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset(y = searchTop)
-                .padding(horizontal = Dimens.PagePadding)
-                .graphicsLayer {
-                    // 向右上收缩：origin 在右上角，缩放时朝那一侧靠拢
-                    transformOrigin = TransformOrigin(1f, 0f)
-                    scaleX = 1f + (SEARCH_SCALE_X - 1f) * p
-                    scaleY = 1f + (SEARCH_SCALE_Y - 1f) * p
-                    alpha = 1f - 0.12f * p
-                },
+                .padding(horizontal = Dimens.PagePadding),
+            contentAlignment = Alignment.CenterEnd,
         ) {
             TextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(
+                    fraction = 1f + (SEARCH_SCALE_X - 1f) * p,
+                ),
                 singleLine = true,
                 label = "搜索设置",
                 useLabelAsPlaceholder = true,
