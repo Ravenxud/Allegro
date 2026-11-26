@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -147,23 +148,39 @@ fun HomeScreen(
     }
     // MiuixTheme 是 @Composable，不能进 draw lambda，先取值出来
     val fallbackColor = MiuixTheme.colorScheme.background
+    // 1.3.4：滚动联动——壁纸轻微视差（上限 24dp，配 1.06 缩放避免露底）。
+    // 声明必须放在 backdrop 之前：canvas 背板要按同一偏移绘制，
+    // 否则玻璃卡片采样到的是"没动过的壁纸"，与屏幕上的壁纸错位。
+    val homeScroll = androidx.compose.foundation.rememberScrollState()
+    val reduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
+    val parallaxPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+    val wallpaperShift = if (reduceMotion) {
+        0f
+    } else {
+        -(homeScroll.value.toFloat() / 3f).coerceIn(0f, parallaxPx)
+    }
+    val currentShift = androidx.compose.runtime.rememberUpdatedState(wallpaperShift)
+
     // 用 rememberUpdatedState 保证 canvas 里始终读到最新壁纸（lambda 可能被缓存）
     val currentWallpaper = androidx.compose.runtime.rememberUpdatedState(wallpaperImage)
     val backdrop: Backdrop = com.kyant.backdrop.backdrops.rememberCanvasBackdrop {
         val img = currentWallpaper.value
         if (img != null) {
             // 复刻 ContentScale.Crop：取大比例铺满，居中裁切
+            // 与屏幕壁纸保持同样的 1.06 放大 + 视差位移，保证玻璃采样一致
             val scale = maxOf(
                 size.width / img.width.toFloat(),
                 size.height / img.height.toFloat(),
-            )
+            ) * 1.06f
             val drawWidth = (img.width * scale).toInt()
             val drawHeight = (img.height * scale).toInt()
             drawImage(
                 image = img,
                 dstOffset = androidx.compose.ui.unit.IntOffset(
                     ((size.width - drawWidth) / 2f).toInt(),
-                    ((size.height - drawHeight) / 2f).toInt(),
+                    ((size.height - drawHeight) / 2f + currentShift.value).toInt(),
                 ),
                 dstSize = androidx.compose.ui.unit.IntSize(drawWidth, drawHeight),
             )
@@ -176,7 +193,16 @@ fun HomeScreen(
     CompositionLocalProvider(LocalBrightWallpaper provides bright) {
         Box(Modifier.fillMaxSize()) {
             // 壁纸与压暗照常绘制；玻璃不再录制它（见 backdrop 处说明）
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = wallpaperShift
+                        // 视差会让壁纸上移，底部可能露底；放大 6% 盖住（中心缩放，上下各多 3%）
+                        scaleX = 1.06f
+                        scaleY = 1.06f
+                    },
+            ) {
                 Wallpaper(bitmap)
                 Scrim(bright)
             }
@@ -184,43 +210,47 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(homeScroll)
                     .statusBarsPadding()
                     .padding(horizontal = Spacing.l),
             ) {
                 Spacer(Modifier.height(Spacing.m))
 
                 SectionHeader(stringResource(R.string.home_privacy_title), onAction = onOpenPrivacy)
-                GlassCard(backdrop = backdrop) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = AllegroIcons.Blocklist,
-                            contentDescription = null,
-                            modifier = Modifier.height(28.dp).width(28.dp),
-                            tint = ink(),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.home_privacy_summary, blockedCount),
-                            modifier = Modifier.weight(1f),
-                            fontSize = TypeScale.Secondary,
-                            color = ink(),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(
-                            imageVector = AllegroIcons.ChevronForward,
-                            contentDescription = null,
-                            tint = inkFaint(),
-                        )
+                StaggeredAppear(index = 0) {
+                    GlassCard(backdrop = backdrop) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = AllegroIcons.Blocklist,
+                                contentDescription = null,
+                                modifier = Modifier.height(28.dp).width(28.dp),
+                                tint = ink(),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.home_privacy_summary, blockedCount),
+                                modifier = Modifier.weight(1f),
+                                fontSize = TypeScale.Secondary,
+                                color = ink(),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                imageVector = AllegroIcons.ChevronForward,
+                                contentDescription = null,
+                                tint = inkFaint(),
+                            )
+                        }
+
                     }
                 }
 
                 if (frequent.isNotEmpty()) {
                     SectionHeader(stringResource(R.string.home_section_frequent), onAction = onOpenHistory)
+                StaggeredAppear(index = 1) {
                     GlassCard(backdrop = backdrop) {
                         frequent.forEachIndexed { index, entry ->
                             if (index > 0) CardDivider()
@@ -230,9 +260,12 @@ fun HomeScreen(
                                 onClick = { controller.openTab(entry.url) },
                             )
                         }
+
                     }
+                }
                 } else if (recent.isNotEmpty()) {
                     SectionHeader(stringResource(R.string.home_section_recent), onAction = onOpenHistory)
+                StaggeredAppear(index = 2) {
                     GlassCard(backdrop = backdrop) {
                         recent.forEachIndexed { index, item ->
                             if (index > 0) CardDivider()
@@ -242,11 +275,14 @@ fun HomeScreen(
                                 onClick = { controller.openTab(item.url) },
                             )
                         }
+
                     }
+                }
                 }
 
                 if (showBookmarks && bookmarkList.isNotEmpty()) {
                     SectionHeader(stringResource(R.string.home_section_bookmarks), onAction = onOpenBookmarks)
+                StaggeredAppear(index = 3) {
                     GlassCard(backdrop = backdrop) {
                         bookmarkList.take(4).forEachIndexed { index, item ->
                             if (index > 0) CardDivider()
@@ -256,7 +292,9 @@ fun HomeScreen(
                                 onClick = { controller.openTab(item.url) },
                             )
                         }
+
                     }
+                }
                 }
 
 
@@ -318,6 +356,47 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
             }
         }
     }
+}
+
+
+/**
+ * 卡片依次入场（1.3.4）：淡入 + 上浮 14dp，相邻间隔 45ms。
+ *
+ * 只给首页的**首屏固定卡片**用；列表里的动态项不要用——
+ * 那样滚动时会反复触发入场，观感像卡顿。
+ */
+@Composable
+private fun StaggeredAppear(index: Int, content: @Composable () -> Unit) {
+    val reduce = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
+    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (reduce) {
+            shown = true
+        } else {
+            kotlinx.coroutines.delay(index * 45L)
+            shown = true
+        }
+    }
+    val appear by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = if (reduce) {
+            androidx.compose.animation.core.tween(0)
+        } else {
+            androidx.compose.animation.core.tween(
+                durationMillis = 320,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            )
+        },
+        label = "homeCardAppear",
+    )
+    androidx.compose.foundation.layout.Box(
+        Modifier.graphicsLayer {
+            alpha = appear
+            translationY = (1f - appear) * 14.dp.toPx()
+        },
+    ) { content() }
 }
 
 @Composable
