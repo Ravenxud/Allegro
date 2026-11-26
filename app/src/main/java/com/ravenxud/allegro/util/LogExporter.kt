@@ -61,6 +61,56 @@ object LogExporter {
     }
 
     /** 清空日志文件。 */
+    /**
+     * 通过系统分享面板发送 diag.log（1.1.0：从 SettingsScreen 的私有函数搬到这里）。
+     *
+     * 没有可用接收方（精简 ROM 常见）时退化为复制到剪贴板，保证日志一定拿得出来。
+     * @return true 表示成功调起分享
+     */
+    fun shareViaSystem(context: Context, resources: android.content.res.Resources, subject: String): Boolean {
+        val file = DiagLog.currentFile()
+        if (file == null || !file.exists()) {
+            copyToClipboard(context)
+            android.widget.Toast.makeText(
+                context,
+                resources.getString(com.ravenxud.allegro.R.string.settings_diag_empty),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+            return false
+        }
+        val ok = runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+                clipData = android.content.ClipData.newRawUri("diag.log", uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(
+                android.content.Intent.createChooser(
+                    intent,
+                    resources.getString(com.ravenxud.allegro.R.string.settings_diag_log),
+                ),
+            )
+            true
+        }.getOrDefault(false)
+
+        if (!ok) {
+            copyToClipboard(context)
+            android.widget.Toast.makeText(
+                context,
+                "无法调起分享，已复制日志到剪贴板",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+        return ok
+    }
+
     fun clear(): Boolean = runCatching {
         DiagLog.clear()
         true
