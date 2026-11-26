@@ -220,7 +220,7 @@ fun SettingsScreen(
                     .statusBarsPadding(),
                 // 顶部留出「顶栏 + 搜索框」的完整高度，内容从折叠头部下方开始
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    top = Dimens.TopBar + 48.dp,
+                    top = com.ravenxud.allegro.ui.screens.settings.SettingsHeaderReservedHeight,
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.GroupGap),

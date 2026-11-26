@@ -1,21 +1,28 @@
 package com.ravenxud.allegro.ui.screens.settings
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ravenxud.allegro.ui.components.CircleIconButton
@@ -26,34 +33,36 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 展开时搜索框的高度。 */
-private val SearchFieldHeight = 48.dp
+/**
+ * 搜索框**预留**的竖直空间。
+ *
+ * 关键教训（1.2.1）：1.2.0 曾给父容器设 `height(48dp + TopBar)`，
+ * 结果 miuix `TextField` 被父约束压扁 → 文字显示不全。
+ * 这里改成：**父容器高度只用来"占位"，搜索框自身不设高度**，
+ * 由 `TextField` 自己决定多高（其他地方也都只写 `fillMaxWidth()`）。
+ */
+private val SearchReservedHeight = 64.dp
 
-/** 折叠时搜索框视觉高度（缩放后约 34dp）。 */
-private const val SEARCH_SCALE_Y = 0.72f
+/** 折叠时的纵向缩放。 */
+private const val SEARCH_SCALE_Y = 0.74f
 
-/** 折叠时搜索框占宽度比例。 */
-private const val SEARCH_SCALE_X = 0.52f
+/** 折叠时的横向缩放。 */
+private const val SEARCH_SCALE_X = 0.54f
 
-/** 头部下方渐隐的高度：用多段渐变模拟模糊，替代原来的 1dp 发丝线。 */
+/** 头底下沿的渐隐高度（代替原来的 1dp 发丝线）。 */
 private val VeilHeight = 26.dp
 
 /**
- * 设置页折叠头部（1.2.0）。
+ * 设置页折叠头部（1.2.1：曲线动画 + 修复搜索框文字裁切）。
  *
- * 滚动时（[progress] 0→1）：
- * - **搜索框**上浮到标题行、向右收缩，成为顶栏右侧的窄搜索条；
- * - **标题**缩小并左移到返回箭头旁边；
- * - 头部高度从「顶栏 + 搜索框」收缩为「顶栏」；
- * - 头底用**多段渐隐**过渡，不再画 1dp 分界线。
+ * [progress] 由调用方从滚动位置算出的 0→1 目标值；
+ * **本组件内部再用曲线动画把它平滑掉**——直接跟随滚动会"硬邦邦跟上停下"，
+ * 这是 1.2.0 反馈"过于生硬"的原因。
  *
- * 为什么用渐隐而不是真模糊：真模糊必须把滚动内容录进离屏层
- * （`layerBackdrop`），而那正是 0.99.x 反复卡顿的根源，已在二级页全部移除。
- * 多段渐隐在观感上接近"内容淡出成雾"，且**零离屏开销**。
- *
- * 命中区说明：搜索框用 `graphicsLayer` 缩放（视觉收缩、布局不变），
- * 因此它的可点区域仍是整条顶栏宽度；把返回按钮画在其之后，
- * 保证返回按钮的点击优先。这是为了**避免每帧重新测量 TextField**（会掉帧）。
+ * - 曲线：`FastOutSlowInEasing`，240ms
+ * - 搜索框：上浮进标题行 + 向右收缩
+ * - 标题：缩小左移到返回箭头旁（居中份淡出、左侧份淡入）
+ * - 头底：5 段渐隐，无硬边
  */
 @Composable
 fun SettingsHeader(
@@ -63,40 +72,52 @@ fun SettingsHeader(
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val p = progress.coerceIn(0f, 1f)
+    // 曲线平滑：目标值来自滚动，实际值走缓动曲线
+    val p by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "settingsCollapse",
+    )
+
     val background = MiuixTheme.colorScheme.background
-    val veilPx = with(density) { VeilHeight.toPx() }
+    val veilPx = with(LocalDensity.current) { VeilHeight.toPx() }
 
-    // 展开高度 = 顶栏 + 搜索框；折叠高度 = 顶栏。直接跟随滚动，不做动画（1:1 跟手）。
-    val expandedHeight = Dimens.TopBar + SearchFieldHeight
-    val collapsedHeight = Dimens.TopBar
-    val containerHeight = expandedHeight + (collapsedHeight - expandedHeight) * p
+    // 外层只做"占位"，不约束子项高度（否则 TextField 会被压扁）
+    val reservedHeight = Dimens.TopBar + SearchReservedHeight
+    // 渐隐层高度：展开时连搜索区一起盖住，折叠时缩到顶栏
+    val veilHeight = reservedHeight + (Dimens.TopBar - reservedHeight) * p
 
-    // 搜索框纵向位置：展开时在标题行下方，折叠时上浮进标题行并垂直居中
+    // 搜索框纵向位置：展开时在顶栏下方，折叠时上浮进顶栏并垂居
     val searchTopExpanded = Dimens.TopBar
-    val searchTopCollapsed = (Dimens.TopBar - SearchFieldHeight * SEARCH_SCALE_Y) / 2
+    val searchTopCollapsed = (Dimens.TopBar - SearchReservedHeight * SEARCH_SCALE_Y) / 2
     val searchTop = searchTopExpanded + (searchTopCollapsed - searchTopExpanded) * p
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(containerHeight)
-            .drawVeil(background, veilPx),
+            .height(reservedHeight),
     ) {
-        // ---- 搜索框（画在标题行之下，保证返回按钮的点击优先）----
+        // ---- 渐隐底（自己定高，不参与子项约束）----
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = searchTop)
+                .height(veilHeight)
+                .drawVeil(background, veilPx),
+        )
+
+        // ---- 搜索框（不设高度，交给 TextField 自决）----
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = searchTop)
                 .padding(horizontal = Dimens.PagePadding)
                 .graphicsLayer {
-                    // 向右上收缩：transformOrigin 在右上角，缩放时朝那一侧靠拢
+                    // 向右上收缩：origin 在右上角，缩放时朝那一侧靠拢
                     transformOrigin = TransformOrigin(1f, 0f)
                     scaleX = 1f + (SEARCH_SCALE_X - 1f) * p
                     scaleY = 1f + (SEARCH_SCALE_Y - 1f) * p
-                    alpha = 1f - 0.15f * p
+                    alpha = 1f - 0.12f * p
                 },
         ) {
             TextField(
@@ -109,13 +130,13 @@ fun SettingsHeader(
             )
         }
 
-        // ---- 顶栏行：返回 + 标题（后画，点击优先）----
+        // ---- 顶栏行（后画 → 返回按钮点击优先）----
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(Dimens.TopBar),
         ) {
-            // 展开态标题：居中，随滚动左移缩小并淡出
+            // 展开态标题：居中，随折叠左移缩小并淡出
             Text(
                 text = title,
                 modifier = Modifier
@@ -123,14 +144,14 @@ fun SettingsHeader(
                     .fillMaxWidth()
                     .padding(horizontal = Dimens.CircleButton + Dimens.PagePadding)
                     .graphicsLayer {
-                        alpha = 1f - p * 1.4f
-                        translationX = -20.dp.toPx() * p
-                        val s = 1f - 0.12f * p
+                        alpha = (1f - p * 1.5f).coerceIn(0f, 1f)
+                        translationX = -24.dp.toPx() * p
+                        val s = 1f - 0.14f * p
                         scaleX = s
                         scaleY = s
                     },
                 fontSize = TypeScale.Title,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
@@ -147,18 +168,18 @@ fun SettingsHeader(
                     onClick = onBack,
                     contentDescription = null,
                 )
-                // 折叠态标题：紧贴返回箭头右侧，随滚动淡入
+                // 折叠态标题：紧贴返回箭头右侧，随折叠淡入
                 Text(
                     text = title,
                     modifier = Modifier
                         .padding(start = 12.dp)
                         .graphicsLayer {
-                            alpha = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                            alpha = ((p - 0.4f) / 0.6f).coerceIn(0f, 1f)
                             val s = 0.94f + 0.06f * p
                             scaleX = s
                             scaleY = s
                         },
-                    fontSize = TypeLabel,
+                    fontSize = CollapsedTitleSize,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
@@ -168,32 +189,35 @@ fun SettingsHeader(
     }
 }
 
-/** 折叠态标题字号：18sp，比展开态（20sp）略小，避免与搜索条争视觉。 */
-private val TypeLabel = 18.sp
+/** 折叠态标题字号（展开态是 20sp）。 */
+private val CollapsedTitleSize = 17.sp
 
 /**
- * 头底渐隐：实体背景 + 多段渐变下沿。
+ * 头底渐隐：实体背景 + 5 段渐变下沿。
  *
- * 多段（而非两段）是为了让落点更"雾"，观感接近模糊；
+ * 多段（而非两段）让落点更"雾"，观感接近模糊；
  * 相比 1dp 发丝线，滚动时不会出现一条硬边。
+ *
+ * 为什么不真模糊：真模糊要把滚动内容录进离屏层，而那是 0.99.x 反复卡顿的根源，
+ * 已在二级页全部移除（详见 docs/reviews/SETTINGS_REWRITE.md）。
  */
 private fun Modifier.drawVeil(background: Color, veilPx: Float): Modifier =
     this.drawBehind {
-            // 实体区：整个头部高度
-            drawRect(color = background, size = size)
-            // 下沿渐隐：5 段，模拟雾化边缘
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0.00f to background,
-                    0.35f to background.copy(alpha = 0.82f),
-                    0.62f to background.copy(alpha = 0.46f),
-                    0.84f to background.copy(alpha = 0.16f),
-                    1.00f to Color.Transparent,
-                    startY = size.height,
-                    endY = size.height + veilPx,
-                ),
-                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height),
-                size = androidx.compose.ui.geometry.Size(size.width, veilPx),
-            )
+        drawRect(color = background, size = size)
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.00f to background,
+                0.35f to background.copy(alpha = 0.82f),
+                0.62f to background.copy(alpha = 0.46f),
+                0.84f to background.copy(alpha = 0.16f),
+                1.00f to Color.Transparent,
+                startY = size.height,
+                endY = size.height + veilPx,
+            ),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height),
+            size = androidx.compose.ui.geometry.Size(size.width, veilPx),
+        )
     }
 
+/** 列表顶部要为头部预留的高度（供调用方设置 contentPadding）。 */
+val SettingsHeaderReservedHeight: Dp = Dimens.TopBar + SearchReservedHeight
