@@ -890,6 +890,13 @@ private fun TabCard(
                         // 1.14.7 改成 0.62 导致卡片上下变长。
                         .aspectRatio(0.72f)
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
+                        // 1.15.7：**强制裁剪** —— 真正的 bug 在这里。
+                        //
+                        // active 卡片用的是 `activeShot`（整窗大图，density/尺寸与其他不同），
+                        // Image 的固有尺寸把 Box 撑大 → 图片溢出到下方的标题行，
+                        // 把标题和 X 全盖住了（所以"只有蓝框那张缺 X"）。
+                        // 前 7 版我都在挪 X 的位置，没意识到是图片溢出了容器。
+                        .clipToBounds()
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
                     // 1.15.5：**选中态淡罩移到最底层**（在 Image 之前）。
@@ -914,7 +921,16 @@ private fun TabCard(
                         Image(
                             bitmap = preview.asImageBitmap(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
+                            // 1.15.7：**fillMaxSize → matchParentSize**（根治）。
+                            //
+                            // `fillMaxSize` 会让 Image 的固有尺寸**参与父级测量**：
+                            // active 卡片用的是整窗大图（1080×2400），固有高度远大于
+                            // aspectRatio(0.72f) 算出的高度 → 把 Box 撑高 → 图片溢出到
+                            // 下方标题行，把标题和 X 全盖住。
+                            //
+                            // `matchParentSize` 不参与父级尺寸计算，只填满父级 →
+                            // 预览区高度严格由 aspectRatio 决定，图片绝不可能溢出。
+                            modifier = Modifier.matchParentSize(),
                             contentScale = ContentScale.Crop,
                         )
                     } else {
@@ -971,7 +987,14 @@ private fun TabCard(
                     verticalAlignment = Alignment.CenterVertically,
                     // 0.87.0：留白再分配（上 4 + 下 2 = 原 6dp，行高不变）；
                     // 水平 8dp 避开圆角裁切（沿用 0.85.5 的安全距离）
-                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 2.dp),
+                    //
+                    // 1.15.7：**加不透明背景兜底**。
+                    // active 卡片的预览图（activeShot 整窗大图）会溢出到这一行，
+                    // 把标题和 X 盖住。即使 clipToBounds 失效，这层底色也能保证它们可见。
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MiuixTheme.colorScheme.surface)
+                        .padding(start = 8.dp, end = 8.dp, bottom = 2.dp),
                 ) {
                     tab.favicon?.let {
                         Image(
