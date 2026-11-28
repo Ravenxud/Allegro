@@ -919,31 +919,6 @@ private fun TabCard(
                         )
                     }
 
-                    // 右上角关闭：半透明圆底，和 Luna 一致
-                    // 0.87.0：48dp 透明命中区（更好点）+ 28dp 视觉圆底（仍轻巧）
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(48.dp)
-                            .clickable(onClick = onClose),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(28.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                AllegroIcons.Close,
-                                stringResource(R.string.cd_close),
-                                modifier = Modifier.size(14.dp),
-                                tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
-                            )
-                        }
-                    }
-
                     // 选中态：0.85.4 精致化——描边更醒目（2dp / 85%），加 6% 主题色淡罩，
                     // 当前标签一眼可辨；仍不用粗蓝框、不加外部阴影（沿用既有决策）
                     if (active) {
@@ -966,6 +941,36 @@ private fun TabCard(
                                 shape,
                             ),
                         )
+                    }
+
+                                        // 1.15.0：关闭按钮移到**所有遮罩之后**（最后绘制 = 最上层）。
+                    // 原来它在"选中态遮罩"（matchParentSize 铺满整卡）之前绘制，
+                    // 非活动卡片的 X 被遮罩盖住看不见。
+                    // （仍在 Box 内，保住 BoxScope 的 align）
+                
+                    // 0.87.0：48dp 透明命中区（更好点）+ 28dp 视觉圆底（仍轻巧）
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .zIndex(2f)
+                            .size(48.dp)
+                            .clickable(onClick = onClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                AllegroIcons.Close,
+                                stringResource(R.string.cd_close),
+                                modifier = Modifier.size(14.dp),
+                                tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
+                            )
+                        }
                     }
                 }
 
