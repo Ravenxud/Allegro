@@ -748,7 +748,14 @@ fun BrowserScreen(
                     Surface(
                         color = Color.Transparent,
                         modifier = Modifier
-                            .padding(start = 12.dp, end = 12.dp, bottom = 20.dp)  // 0.92.2：Dock 整体上抬
+                            // 1.11.1：**insets 必须在 Dock 外层**。
+                            // 原来 imePadding/navigationBarsPadding 加在 Dock 内部，
+                            // 手势条高度变成了 Dock 的内部底边距 → 内容被顶上去、
+                            // 下方空出一大块（截图可见的"上下间距不一致"）。
+                            .padding(start = 12.dp, end = 12.dp)
+                            .imePadding()
+                            .navigationBarsPadding()
+                            .padding(bottom = 20.dp)   // Dock 整体上抬（视觉间距，与 insets 无关）
                             .graphicsLayer {
                                 alpha = chromeAlpha.value * (1f - tabsProgress.value)
                                 translationY = 32.dp.toPx() * (tabsProgress.value + (1f - chromeAlpha.value))
@@ -780,9 +787,7 @@ fun BrowserScreen(
                                             0.45f to barColor.copy(alpha = 0.84f),
                                             1f to barColor.copy(alpha = 0.96f),
                                         ),
-                                    )
-                                    .imePadding()
-                                    .navigationBarsPadding(),
+                                    ),
                             ) {
                                 Row(
                                     modifier = Modifier

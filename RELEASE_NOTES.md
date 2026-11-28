@@ -1,3 +1,60 @@
+# 1.11.1-beta
+
+**修 Dock 上下间距不一致（截图可见的搜索框偏上）。**
+
+## 根因
+
+`imePadding()` / `navigationBarsPadding()` 被加在了 **Dock 内部**：
+
+```kotlin
+// 改之前
+Surface(modifier = Modifier.padding(start=12, end=12, bottom=20) ...) {
+    Column(
+        Modifier
+            .background(gradient)
+            .imePadding()          // ← 在内部
+            .navigationBarsPadding // ← 在内部
+    ) {
+        Row(padding(top = 4.dp, bottom = 4.dp)) { 搜索框 … }
+    }
+}
+```
+
+系统手势条的高度（~24–48dp）变成了 **Dock 的内部底边距**，
+于是内容被整体顶上去、下方空出一大块——就是截图里看到的"搜索框偏上"。
+
+内部那行明明写的是 `top = 4.dp, bottom = 4.dp` 对称的，
+但因为外面又套了一层 insets，看起来完全不对称。
+
+## 改法
+
+把 insets 移到 **Dock 外层**，让 Dock 整体被抬到手势条之上，
+内部只剩真正的内容间距：
+
+```kotlin
+Surface(
+    modifier = Modifier
+        .padding(start = 12.dp, end = 12.dp)   // 左右悬浮
+        .imePadding()                          // 键盘弹出时整条上移
+        .navigationBarsPadding()               // 抬到手势条之上
+        .padding(bottom = 20.dp)               // 视觉上抬（与 insets 无关）
+        ...
+) {
+    Row(padding(top = 4.dp, bottom = 4.dp)) { 搜索框 … }   // 真·对称
+}
+```
+
+## 预期看到什么
+
+1. 搜索胶囊在 Dock 里**上下间距一致**（各 4dp）
+2. Dock 整体仍在手势条上方、留 20dp 空
+3. 弹出键盘时整条 Dock 上移（和原来一样）
+
+## 可能的影响
+
+Dock 的背景（磨砂+渐变）以前会**延伸到手势条下面**，现在停在手势条上方。
+这是修对称性的必然结果——如果觉得"Dock 应该更贴底"，把 `bottom = 20.dp` 调小即可。
+
 # 1.11.0-beta
 
 **空态视觉重做 + 主色点缀（行高这项我主动放弃，原因在末尾）。**
