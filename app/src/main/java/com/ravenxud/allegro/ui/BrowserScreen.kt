@@ -217,6 +217,7 @@ fun BrowserScreen(
 
     /** 进二级页：push（返回回上一页）。 */
     fun pushSecondary(screen: SecondaryScreen) {
+        com.ravenxud.allegro.util.PerfTrace.scene("open-secondary")
         if (screen != SecondaryScreen.BROWSER) {
             // 0.98.1：场景化打点——记录推入时刻，供二级页首帧对比算耗时
             com.ravenxud.allegro.util.DiagLog.log(

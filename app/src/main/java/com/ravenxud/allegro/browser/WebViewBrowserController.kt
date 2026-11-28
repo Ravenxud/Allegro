@@ -219,6 +219,7 @@ class WebViewBrowserController(
     }
 
     override fun selectTab(tabId: String) {
+        com.ravenxud.allegro.util.PerfTrace.scene("switch-tab")
         if (sheetVisible) captureForSheet()  // 0.87.4：隐藏面板不抓整窗
         val current = _state.value
         if (current.activeTabId == tabId) return

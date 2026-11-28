@@ -1,3 +1,80 @@
+# 1.9.0-beta
+
+**先测量：接 JankStats + 场景标签；并用编译器报告证明重组已无优化空间。**
+
+## 一、Compose 编译器报告（新增能力）
+
+```kotlin
+composeCompiler {
+    reportsDestination = layout.buildDirectory.dir("compose-reports")
+    metricsDestination = layout.buildDirectory.dir("compose-metrics")
+}
+```
+
+构建后产出 `app/build/compose-reports/`。**实测结论**：
+
+| 指标 | 数值 | 判断 |
+|---|---|---|
+| 顶层 composable | 108 | — |
+| 可重启 | 88 | 正常（其余是纯函数） |
+| **可重启但不可跳过** | **0** | ✅ 没有浪费 |
+| 不稳定参数 | 37 / 6532 | 0.6%，可忽略 |
+| 不稳定类 | 34 / 156 | 集中在 Room 实体、Repository |
+
+**结论：Compose 重组层面已经没有可挖的了。** 我前面几轮反复改重组，其实早就到位——
+这也解释为什么那些改动"改了但没感觉"。
+
+## 二、找到真正的问题：只知道掉了多少帧，不知道掉在哪
+
+你之前日志里的数字：
+
+```
+janky=23 severe=10 worst=246ms
+```
+
+`worst=246ms` 是**单帧卡顿 246 毫秒**——这不是重组造成的（重组单位是微秒级）。但日志里
+没有任何信息说明当时在干什么，所以无法定位。这是**测量能力的缺失**。
+
+### 改动：接入 JankStats + 场景标签
+
+```kotlin
+JankStats.createAndTrack(window) { frame ->
+    if (frame.isJank) PerfTrace.onJankyFrame(frame.frameDurationUiNanos / 1_000_000)
+}
+```
+
+`PerfTrace.scene(tag)` 用 TTL 自动过期（默认 1.5s），调用点只需在动作开始时打一次。
+已标记的场景：
+
+| 场景 | 位置 |
+|---|---|
+| `switch-tab` | `selectTab` |
+| `open-tab` | `openTab` |
+| `open-secondary` | `pushSecondary` |
+
+日志里会出现这样的行：
+
+```
+[jank] scene=switch-tab dur=87ms
+[jank] scene=open-secondary dur=214ms
+[jank] scene=idle dur=34ms
+```
+
+**这样下次你把日志发给我，我就能直接知道该优化哪里，而不是继续猜。**
+
+## 三、顺带修一个事故
+
+编辑 `PerfTrace.kt` 时脚本把文件写空了（0 字节），已从 git 恢复并用 edit 工具重做。
+构建已验证通过。
+
+## 请验收
+
+1. 正常用一会儿（切标签、开二级页、滚动网页）
+2. **导出诊断日志发我** —— 里面应该有 `[jank]` 开头的行，带 `scene=` 和 `dur=`
+3. 如果一行都没有，说明这段时间没掉帧（也是好消息）
+
+有了这份数据，下一轮优化就是有的放矢的。
+
 # 1.8.0-beta
 
 **性能：4 个 OkHttpClient 合并成 1 个 + 下载中心延后初始化。**

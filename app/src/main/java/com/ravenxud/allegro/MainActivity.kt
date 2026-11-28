@@ -97,6 +97,19 @@ class MainActivity : ComponentActivity() {
         // 阶段 0 打点：此刻起等第一帧，再开掉帧统计窗口
         PerfTrace.onActivityCreated()
 
+        // 1.9.0：接 JankStats——每一帧的卡顿都会带上"当时在做什么"，写进诊断日志。
+        // 原来的 Choreographer 计数只知道掉了多少帧，不知道掉在哪个场景，无法指导优化。
+        runCatching {
+            val stats = androidx.metrics.performance.JankStats.createAndTrack(window) { frame ->
+                if (frame.isJank) {
+                    PerfTrace.onJankyFrame(frame.frameDurationUiNanos / 1_000_000L)
+                }
+            }
+            stats.isTrackingEnabled = true
+        }.onFailure {
+            com.ravenxud.allegro.util.DiagLog.log("jankstats", "unavailable: ${it.javaClass.simpleName}")
+        }
+
         // 0.85.2 修 P0：深链启动也必须恢复存档——restoreTabs 内部是合并逻辑，
         // 不会顶掉深链新开的标签；否则退出时整表覆盖会永久清掉未恢复的旧标签
         controller.restoreTabs()

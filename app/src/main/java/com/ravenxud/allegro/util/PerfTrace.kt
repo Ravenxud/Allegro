@@ -170,6 +170,45 @@ object PerfTrace {
         DiagLog.log("perf-first-page", "${firstPageMs}ms ${url.ifBlank { firstPageUrl }}")
     }
 
+    // ---------------------------------------------------------------- 场景标签（1.9.0）
+
+    /** 当前场景标签。 */
+    @Volatile
+    private var sceneTag: String = "idle"
+
+    /** 场景标签的失效时刻（0 = 已失效）。 */
+    @Volatile
+    private var sceneUntil: Long = 0L
+
+    /**
+     * 标记当前场景，[ttlMs] 后自动回到 idle。
+     *
+     * 为什么需要它：以前只统计"掉了多少帧"，日志里 `janky=23 severe=10 worst=246ms`
+     * 这种数字**无法指导优化**——不知道卡在哪个场景。
+     * 现在关键交互打一次标签，[onJankyFrame] 就会把"哪一帧、在干什么、多久"一起记下来。
+     *
+     * 用 TTL 而不是手动清除：调用点只需在动作开始时打一次，不必成对维护。
+     */
+    fun scene(tag: String, ttlMs: Long = 1500L) {
+        sceneTag = tag
+        sceneUntil = SystemClock.uptimeMillis() + ttlMs
+    }
+
+    /** 读取当前场景；过期返回 idle。 */
+    fun currentScene(): String {
+        if (sceneUntil != 0L && SystemClock.uptimeMillis() > sceneUntil) {
+            sceneTag = "idle"
+            sceneUntil = 0L
+        }
+        return sceneTag
+    }
+
+    /** 记录一帧卡顿（由 JankStats 调用），带场景标签。 */
+    fun onJankyFrame(durationMs: Long) {
+        if (durationMs < JANK_FRAME_MS) return
+        DiagLog.log("jank", "scene=${currentScene()} dur=${durationMs}ms")
+    }
+
     /** 窗口结束时打一条汇总，用户导出的日志里一眼能看到全部数字。 */
     private fun logSummary() {
         val cold = if (firstFrameAt != 0L) "${firstFrameAt - processStartAt}ms" else "n/a"
