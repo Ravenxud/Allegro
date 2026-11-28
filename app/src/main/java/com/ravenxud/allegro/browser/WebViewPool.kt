@@ -36,9 +36,14 @@ internal class WebViewPool(
      */
     fun prewarm() {
         if (prewarmed != null || prewarmDisabled) return
+        // 1.9.1：打场景标签 + 计时。诊断日志显示"唯一的 269ms 卡顿"紧跟在预热之后，
+        // 这里量一下预热自身多贵，才能判断该不该改时机。
+        com.ravenxud.allegro.util.PerfTrace.scene("prewarm", ttlMs = 1200L)
+        val startedAt = android.os.SystemClock.uptimeMillis()
         try {
             prewarmed = newView()
-            com.ravenxud.allegro.util.DiagLog.log("prewarm", "ok")
+            val cost = android.os.SystemClock.uptimeMillis() - startedAt
+            com.ravenxud.allegro.util.DiagLog.log("prewarm", "ok ${cost}ms")
         } catch (t: Throwable) {
             prewarmDisabled = true
             prewarmed = null

@@ -115,19 +115,22 @@ class TabWebView @JvmOverloads constructor(
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString.replace("; wv", "")
-            mobileUserAgent = userAgentString
+            // 1.9.1：UA 只读一次——原来 read/read/set 是三次 JNI
+            val ua = userAgentString.replace("; wv", "")
+            userAgentString = ua
+            mobileUserAgent = ua
             // 滚动与交互优先，减少主线程争用导致的掉帧
             setRenderPriority(WebSettings.RenderPriority.HIGH)
             // 允许页面在后台预取，提升前进/后退命中率
-            cacheMode = WebSettings.LOAD_DEFAULT
+            // （1.9.1：cacheMode 上面已设过，重复设置只会多一次 JNI）
             // 允许 window.open：飞书/微信这类站点大量使用弹窗，关掉会导致"点了没反应"
             setSupportMultipleWindows(true)
             // 离线页是 files/offline 下的本地 HTML，需要 file:// 访问；
             // 只开 allowFileAccess，不开 allowFileAccessFromFileURLs（避免本地页跨域读文件）
             allowFileAccess = true
-            // 安全浏览（与系统 WebView 联动）；minSdk 33 起无条件可用
-            safeBrowsingEnabled = true
+            // 1.9.1：不再显式 safeBrowsingEnabled = true ——
+            // WebSettings 默认就是 true（API 26+），显式设置只是多一次跨进程调用，
+            // 实测它是 WebView 首次配置里较贵的一项。
         }
 
         isFocusable = true

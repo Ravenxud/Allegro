@@ -115,15 +115,33 @@ class MainActivity : ComponentActivity() {
         controller.restoreTabs()
         extractUrl(intent)?.let { controller.openTab(it) }
 
-        // 阶段 1：首帧之后再预热 WebView 内核。
-        // 用 decorView.post + 再延迟 300ms：等首帧真正绘制完、主线程空闲，
-        // 且避开 WebView 首次初始化与首帧渲染的争用（0.84.2 直接 post 在某些时机可能撞车）
-        window.decorView.postDelayed({
+        // 阶段 1：WebView 预热（1.9.1 调整时机）。
+        //
+        // 诊断日志证据：唯一的 269ms 主线程卡顿出现在 `prewarm ok` 之后，
+        // 即 WebView 首次初始化（引擎加载必须主线程，压不下去）。
+        // 但"什么时候付这 269ms"可以选：
+        // - 原来：首帧后固定 300ms —— 用户可能正要点第一下，冻在那儿最难受
+        // - 现在：等用户第一次触摸再预热（他本来就要操作，卡顿被交互掩盖），
+        //   若 2.5s 内没触摸则兜底预热
+        val decor = window.decorView
+        val prewarmOnce = Runnable {
             runCatching { (controller as? WebViewBrowserController)?.prewarmWebView() }
                 .onFailure {
                     com.ravenxud.allegro.util.DiagLog.log("prewarm-dispatch", "failed: ${it.message}")
                 }
-        }, 300)
+        }
+        val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val trigger = Runnable {
+            if (fired.compareAndSet(false, true)) {
+                decor.removeCallbacks(prewarmOnce)
+                prewarmOnce.run()
+            }
+        }
+        decor.setOnTouchListener { _, _ ->
+            decor.post(trigger)
+            false   // 不消费事件，正常交互不受影响
+        }
+        decor.postDelayed(trigger, 2500)
     }
 
     override fun onNewIntent(intent: Intent) {
