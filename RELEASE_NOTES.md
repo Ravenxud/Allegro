@@ -1,3 +1,52 @@
+# 1.13.1-beta
+
+**标签页转场改用自研弹簧引擎驱动（Luna 的 xm8.java）。**
+
+## 做了什么
+
+把 `updateTransition` + `animateFloat` 换成 `PhysicalSpring` + 协程逐帧驱动：
+
+```kotlin
+val tabsSpring = PhysicalSpring(SpringSpec(dampingRatio = 1f, stiffness = 320f))
+
+LaunchedEffect(showTabs) {
+    tabsJob?.cancel()
+    val startTime = SystemClock.uptimeMillis()
+    tabsScope.launch {
+        while (true) {
+            val elapsed = (SystemClock.uptimeMillis() - startTime).toFloat()
+            tabsProgress.floatValue = startValue + (target - startValue) * tabsSpring.valueAt(elapsed)
+            if (tabsSpring.isSettled(elapsed)) {
+                tabsProgress.floatValue = targetValue   // 精确到位
+                break
+            }
+            withFrameNanos { }
+        }
+    }
+}
+```
+
+## 与 Compose spring 的区别
+
+| 维度 | Compose spring | PhysicalSpring |
+|---|---|---|
+| 收束时间 | Compose 决定（黑盒） | **构造时预计算**（530ms） |
+| 收束精度 | 靠"视觉阈值"截断（差一点） | **归一化到精确 1.0** |
+| 可打断 | 支持（新动画从当前值开始） | 支持（协程取消 + 从当前值重启） |
+| 调试 | 看不到中间值 | **知道第 100ms 时缩放多少** |
+
+## 预期看到什么
+
+标签页打开/关闭的转场应该**更利落**：
+- 收束时**精确到位**（不再有"差一点"的残余）
+- 速率与原来一致（320 刚度），但**最后一帧是干净的 1.0**
+
+## 请验收
+
+1. 打开标签页 —— 转场是否**更利落**（收束时没有"拖尾"）
+2. 快速开关 —— 是否**可打断**（中途反转不突兀）
+3. 关闭时 —— 是否**精确回到原位**（不是差一点）
+
 # 1.13.0-beta
 
 **自研弹簧引擎（照抄 Luna 的 `xm8.java`）。**

@@ -379,18 +379,48 @@ fun BrowserScreen(
     val homeWallpaperSource by settings.wallpaperSource.collectAsState()
     val blockedCount by adBlock.blocked.collectAsState()
 
-    val tabsTransition = updateTransition(targetState = showTabs, label = "tabsTransition")
+    // 1.13.1：**用自研弹簧引擎驱动标签页转场**（照抄 Luna 的 xm8.java）。
+    //
+    // 原来用 `updateTransition` + `animateFloat`——Compose 的 spring 是黑盒，
+    // 收束时间由它决定，且收束时进度不是精确的 1.0（靠"视觉阈值"截断）。
+    //
+    // 现在：
+    //   - 转场开始时启动协程，用 PhysicalSpring.valueAt() 逐帧更新
+    //   - 收束时**精确为 1.0**（归一化保证）
+    //   - 速率完全可控（知道第 100ms 时缩放多少）
     val reduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
-    val tabsProgress = tabsTransition.animateFloat(
-        transitionSpec = {
-            // 0.86.3：进出统一 spring(1,320)——同一弹簧双向播放，速率天然一致、可打断，
-            // 关闭不再用 200ms 加速（太急、不自然）
-            // 1.12.1：速率 130 → 320。原来 582ms 才收束，明显偏慢；
-            // 320 收束 371ms，与菜单/顶栏的弹簧速率对齐（不再拖泥带水）
-            if (reduceMotion) tween(0) else spring(dampingRatio = 1f, stiffness = 320f)
-        },
-        label = "tabsProgress",
-    ) { if (it) 1f else 0f }
+    val tabsSpring = androidx.compose.runtime.remember {
+        com.ravenxud.allegro.ui.motion.PhysicalSpring(
+            com.ravenxud.allegro.ui.motion.SpringSpec(dampingRatio = 1f, stiffness = 320f),
+        )
+    }
+    val tabsProgress = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val tabsScope = androidx.compose.runtime.rememberCoroutineScope()
+    var tabsJob: kotlinx.coroutines.Job? = null
+
+    // 转场驱动：showTabs 变化时重启弹簧动画
+    androidx.compose.runtime.LaunchedEffect(showTabs) {
+        tabsJob?.cancel()
+        if (reduceMotion) {
+            tabsProgress.floatValue = if (showTabs) 1f else 0f
+            return@LaunchedEffect
+        }
+        val startValue = tabsProgress.floatValue
+        val targetValue = if (showTabs) 1f else 0f
+        val startTime = android.os.SystemClock.uptimeMillis()
+        tabsJob = tabsScope.launch {
+            while (true) {
+                val elapsed = (android.os.SystemClock.uptimeMillis() - startTime).toFloat()
+                val progress = tabsSpring.valueAt(elapsed)
+                tabsProgress.floatValue = startValue + (targetValue - startValue) * progress
+                if (tabsSpring.isSettled(elapsed)) {
+                    tabsProgress.floatValue = targetValue   // 精确到位
+                    break
+                }
+                androidx.compose.runtime.withFrameNanos { }
+            }
+        }
+    }
 
     // 单变量实验（0.37.2）：菜单打开时**不再隐藏 WebView**。
     // 之前的 GONE 会让"透出网页 / 模糊网页"在物理上不可能成立。
@@ -768,8 +798,8 @@ fun BrowserScreen(
                             .navigationBarsPadding()
                             .padding(bottom = 20.dp)   // Dock 整体上抬（视觉间距，与 insets 无关）
                             .graphicsLayer {
-                                alpha = chromeAlpha.value * (1f - tabsProgress.value)
-                                translationY = 32.dp.toPx() * (tabsProgress.value + (1f - chromeAlpha.value))
+                                alpha = chromeAlpha.value * (1f - tabsProgress.floatValue)
+                                translationY = 32.dp.toPx() * (tabsProgress.floatValue + (1f - chromeAlpha.value))
                             }
                             .clip(Shapes.FloatingPanel),
                     ) {
@@ -1319,7 +1349,7 @@ fun BrowserScreen(
         stub = tabsStub,
         thumb = tabsThumb,
         fullShot = if (tabsFullShotTabId == state.activeTabId) tabsFullShot else null,
-        progressProvider = { tabsProgress.value },
+        progressProvider = { tabsProgress.floatValue },
         state = state,
         onSelect = { id ->
             controller.selectTab(id)
