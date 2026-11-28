@@ -911,7 +911,9 @@ private fun TabCard(
                                 ((screenW - pad * 2 - gap) / 2f / 0.72f).toDp() + 34.dp
                             },
                         )
-                        .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
+                        // 1.16.1: **去掉预览 Box 的 clip** —— 它会连标题行一起裁掉。
+                        // 日志证明布局正确（card h=871 / title h=105），只有裁剪能解释内容缺失。
+                        // 圆角改由内部 Canvas 自己做（见下方），标题行就不会被波及。
                         // 1.15.7：**强制裁剪** —— 真正的 bug 在这里。
                         //
                         // active 卡片用的是 `activeShot`（整窗大图，density/尺寸与其他不同），
@@ -950,7 +952,10 @@ private fun TabCard(
                         // `drawImage(dstSize=...)` 直接按目标尺寸绘制，**完全不参与布局**，
                         // 无论 Bitmap 多大都不会改变卡片高度。
                         androidx.compose.foundation.Canvas(
-                            modifier = Modifier.matchParentSize(),
+                            // 1.16.1: 圆角裁剪下放到 Canvas，图片仍有圆角，但标题行不受影响
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
                         ) {
                             val img = preview.asImageBitmap()
                             drawImage(
