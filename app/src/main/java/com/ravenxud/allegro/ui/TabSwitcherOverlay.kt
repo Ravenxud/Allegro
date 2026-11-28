@@ -997,38 +997,44 @@ private fun TabCard(
                 }
             }
 
-            // 1.15.1：**关闭按钮放在卡片最外层 Box**（与 Column 同级）。
-            // 1.15.0 把它放在预览 Box 内、遮罩之后，活动卡片仍看不到 X；
-            // 放到最外层就不会参与任何内层遮罩的层级计算。
-                                // 1.15.0：关闭按钮移到**所有遮罩之后**（最后绘制 = 最上层）。
-            // 原来它在"选中态遮罩"（matchParentSize 铺满整卡）之前绘制，
-            // 非活动卡片的 X 被遮罩盖住看不见。
-            // （仍在 Box 内，保住 BoxScope 的 align）
+        }
 
-            // 0.87.0：48dp 透明命中区（更好点）+ 28dp 视觉圆底（仍轻巧）
+        // 1.15.4：**按钮移出手势区 Box**（与它同级，父级是 TabCard 根 Box）。
+        // 之前一直在手势区内（它被 .squircle() 裁剪，且父级手势抢事件），
+        // 所以 active 卡片的 X 被裁掉/点不到。
+        // 现在：无裁剪、无手势拦截，align(TopEnd) 直接落在卡片右上角。
+        // 1.15.1：**关闭按钮放在卡片最外层 Box**（与 Column 同级）。
+        // 1.15.0 把它放在预览 Box 内、遮罩之后，活动卡片仍看不到 X；
+        // 放到最外层就不会参与任何内层遮罩的层级计算。
+                            // 1.15.0：关闭按钮移到**所有遮罩之后**（最后绘制 = 最上层）。
+        // 原来它在"选中态遮罩"（matchParentSize 铺满整卡）之前绘制，
+        // 非活动卡片的 X 被遮罩盖住看不见。
+        // （仍在 Box 内，保住 BoxScope 的 align）
+
+        // 0.87.0：48dp 透明命中区（更好点）+ 28dp 视觉圆底（仍轻巧）
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .zIndex(2f)
+                .size(48.dp)
+                // 1.15.4：现在按钮在**根 Box** 内（手势区之外），
+                // 父级手势不再覆盖它 → 可以正常挂自己的 clickable。
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .zIndex(2f)
-                    .size(48.dp),
-                    // 1.15.3：**不再挂 clickable**——点击由父级 tap 的坐标判断处理。
-                    // 这里只负责"画出那个 X"。
+                Modifier
+                    .size(28.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AllegroIcons.Close,
-                        stringResource(R.string.cd_close),
-                        modifier = Modifier.size(14.dp),
-                        tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
-                    )
-                }
+                Icon(
+                    AllegroIcons.Close,
+                    stringResource(R.string.cd_close),
+                    modifier = Modifier.size(14.dp),
+                    tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
+                )
             }
         }
 
