@@ -430,7 +430,15 @@ fun BrowserScreen(
     // 1.12.2 把范围扩大到标签页/菜单/二级页，导致 `view.isEnabled = false` 立即生效，
     // 而 `LAYER_TYPE_HARDWARE` 在某些机型上不保留内容 → 转场时网页直接消失。
     // 现在只保留"暂停定时器/音频"（无害），不改层类型、不禁用输入。
-    val overlayActive = isHome
+    // 1.13.2：**转场期间隐藏 WebView**（INVISIBLE，保留在视图树）。
+    //
+    // 原来：overlayActive = isHome，标签页不隐藏 → 转场时**网页和截图同时存在**，
+    // 两层交叉淡化 → "两层"的感觉，不是一镜到底。
+    //
+    // 现在：转场期间 WebView 设为 INVISIBLE（保留在视图树但不可见），
+    // 转场完全由截图承担；转场结束后再 VISIBLE。
+    // 这样转场期间**只有一份内容在动**（截图），一镜到底。
+    val overlayActive = isHome || showTabs || showAppMenu || secondaryVisible || menu != null
 
     // 面板可见时，网页滚动会节流重抓玻璃底图（否则模糊不跟随滚动）
     LaunchedEffect(showTabs) {
@@ -1118,7 +1126,10 @@ fun BrowserScreen(
                             //
                             // 现在：网页**继续显示**（真实内容在视图树里），只是定时器/音频暂停。
                             // 这样转场期间网页**真实存在**，不会消失；同时 JS 定时器/视频不会继续走。
-                            view.visibility = if (overlayActive) View.GONE else View.VISIBLE
+                            // 1.13.2：GONE → INVISIBLE。
+                            // GONE 会把 View 从布局移除（尺寸变 0），恢复时要重新布局；
+                            // INVISIBLE 保留在视图树（尺寸不变），只是不可见——转场更平滑。
+                            view.visibility = if (overlayActive) View.INVISIBLE else View.VISIBLE
                             // 宿主是 PullRefreshLayout（FrameLayout 子类），WebView 在它内部。
                             fun eachWebView(v: android.view.View, action: (android.webkit.WebView) -> Unit) {
                                 if (v is android.webkit.WebView) action(v)

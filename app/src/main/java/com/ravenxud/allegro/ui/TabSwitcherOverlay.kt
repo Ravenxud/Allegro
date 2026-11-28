@@ -344,7 +344,10 @@ fun TabSwitcherOverlay(
                     scaleX = rect.width / start.width.coerceAtLeast(1f)
                     scaleY = rect.height / start.height.coerceAtLeast(1f)
                     // 1.12.0：进出场共用同一条淡出曲线，避免"进快出慢/进慢出快"的方向割裂
-                    alpha = (1f - e) * (1f - e) * (1f - e)   // cubic ease-out，双向一致
+                    // 1.13.2：**始终不透明**（一镜到底）。
+                    // 原来在转场末端淡出（cubic ease-out），与真实页面交叉淡化 → 两层。
+                    // 现在：转场期间只有截图在动，真实页面在转场结束后才出现。
+                    alpha = 1f
                     clip = true
                     // 1.12.0：圆角也用同一进度平滑变化，不再在 e=0.3 处跳变
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
