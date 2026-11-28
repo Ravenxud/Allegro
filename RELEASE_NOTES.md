@@ -1,3 +1,44 @@
+# 1.11.2-beta
+
+**Dock 间距问题：先加诊断打点，不再盲改。**
+
+## 现状
+
+上一版（1.11.1）把 insets 移到 Dock 外层后，Dock 确实抬到了手势条之上，
+但你反馈**搜索胶囊在 Dock 里仍然偏上**（截图：上方约 13px、下方约 45px）。
+
+## 我已经排除了什么
+
+| 怀疑点 | 核查结果 |
+|---|---|
+| Row 的内边距不对称 | ❌ 排除：`top = 4.dp, bottom = 4.dp` 是对称的 |
+| Row 垂直对齐 | ❌ 排除：已设 `verticalAlignment = CenterVertically` |
+| insets 双重叠加 | ❌ 排除：insets 已只在 Dock 外层 |
+| Row 之后有额外元素 | ❌ 排除：Column 里只有这一个 Row |
+
+所以问题在**搜索胶囊内部**——白底是 miuix `TextField` 自己画的（`TextFieldDefaults`
+里有 `CornerRadius` 与 `InsideMargin` 两个参数，说明它的背景是"内缩绘制"的），
+但**这个内缩量我们无法从代码里读到具体数值**，也不能靠猜调。
+
+## 这一版只做一件事：加尺寸打点
+
+在 Dock 内容层挂了 `onGloballyPositioned`，首次布局时写一条日志：
+
+```
+[dock-size] column=204px
+```
+
+配合你截图里的测量（Dock 205px、胶囊 147px），我就能算出**多出来的 16px 到底在哪一层**：
+- 若 `column` ≈ 205px → 多余在 Row 与 Column 之间
+- 若 `column` ≈ 147px → 说明 Dock 被外层拉伸，问题在 Scaffold 的 bottomBar 槽
+
+## 请你做两件事
+
+1. 装上 1.11.2，打开 App 等两秒
+2. 导出诊断日志发我，我要看 **`[dock-size]` 那一行**
+
+拿到这个数字我就能一次改对，不用再来回试。
+
 # 1.11.1-beta
 
 **修 Dock 上下间距不一致（截图可见的搜索框偏上）。**

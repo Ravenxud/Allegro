@@ -363,6 +363,8 @@ fun BrowserScreen(
     // 于是 chromeAlpha 每帧变化都会**重组整个 BrowserScreen 根**
     // （1200 行、含 WebView/底栏/全部覆盖层）——这是"动画生硬又卡"的主因。
     // 改成 State 后，只在 graphicsLayer / 协程里读 `.value`，状态变化只触发**重绘**，不重组。
+    // 1.11.2：Dock 尺寸只记一次，用于诊断"搜索框上下间距不一致"
+    var dockLogged = false
     val chromeAlpha = animateFloatAsState(
         targetValue = if (secondaryVisible) 0f else 1f,
         animationSpec = Motion.color(),
@@ -779,7 +781,17 @@ fun BrowserScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .onGloballyPositioned { barBounds = it.boundsInWindow() }
+                                    .onGloballyPositioned {
+                                        barBounds = it.boundsInWindow()
+                                        // 1.11.2 诊断：Dock 内容层高度（只记一次）
+                                        if (!dockLogged) {
+                                            dockLogged = true
+                                            com.ravenxud.allegro.util.DiagLog.log(
+                                                "dock-size",
+                                                "column=${it.size.height}px",
+                                            )
+                                        }
+                                    }
                                     // 磨砂：半透明渐变压在网页快照上，底部几乎不透明保证可读
                                     .background(
                                         androidx.compose.ui.graphics.Brush.verticalGradient(
