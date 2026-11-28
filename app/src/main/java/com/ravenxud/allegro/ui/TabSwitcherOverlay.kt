@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -857,10 +858,27 @@ private fun TabCard(
                 .pressScale()
                 .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                 .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f))
-                .combinedClickable(
-                    onClick = onSelect,
-                    onLongClick = onLongPress,
-                )
+                // 1.15.3：**自己实现 tap 并判断区域**，不再依赖子项按钮的事件。
+                //
+                // 根因（折腾了 5 版才确认）：卡片上有 combinedClickable +
+                // detectHorizontalDragGestures，关闭按钮作为子项，事件会被父级抢走；
+                // 无论怎么调 zIndex / pointerInput，都不稳定。
+                //
+                // 现在：父级 tap 时看坐标——落在右上角 44dp 内就关标签，否则选中。
+                // 子项按钮只做视觉，不再挂 clickable。
+                .pointerInput(tab.id) {
+                    detectTapGestures(
+                        onTap = { offset: androidx.compose.ui.geometry.Offset ->
+                            val hit = 44.dp.toPx()
+                            if (offset.x >= size.width - hit && offset.y <= hit) {
+                                onClose()
+                            } else {
+                                onSelect()
+                            }
+                        },
+                        onLongPress = { onLongPress() },
+                    )
+                }
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
@@ -992,26 +1010,9 @@ private fun TabCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(2f)
-                    .size(48.dp)
-                    // 1.15.2：**消费按下事件，不让父级手势拿到**。
-                    //
-                    // 根因（前面三版都在挪位置，没找对）：
-                    // 卡片外层 Box 上有 `combinedClickable(onSelect)` +
-                    // `detectHorizontalDragGestures`，按钮作为其子项，
-                    // 父级手势在 Initial 阶段就把事件吃掉 → X **看得见但点不到**。
-                    //
-                    // 现在：在子项用 `awaitPointerEventScope` 把 down/up 全部消费，
-                    // 父级收不到 down，就不会启动 onSelect / 拖动。
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            // 等 down：消费掉，父级手势收不到
-                            awaitFirstDown(requireUnconsumed = false).consume()
-                            // 等 up：也消费，并触发关闭
-                            waitForUpOrCancellation()?.consume()
-                            onClose()
-                        }
-                    }
-                    .clickable(onClick = onClose),
+                    .size(48.dp),
+                    // 1.15.3：**不再挂 clickable**——点击由父级 tap 的坐标判断处理。
+                    // 这里只负责"画出那个 X"。
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
