@@ -1,5 +1,8 @@
 package com.ravenxud.allegro.ui
 
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.squircle
@@ -990,6 +993,24 @@ private fun TabCard(
                     .align(Alignment.TopEnd)
                     .zIndex(2f)
                     .size(48.dp)
+                    // 1.15.2：**消费按下事件，不让父级手势拿到**。
+                    //
+                    // 根因（前面三版都在挪位置，没找对）：
+                    // 卡片外层 Box 上有 `combinedClickable(onSelect)` +
+                    // `detectHorizontalDragGestures`，按钮作为其子项，
+                    // 父级手势在 Initial 阶段就把事件吃掉 → X **看得见但点不到**。
+                    //
+                    // 现在：在子项用 `awaitPointerEventScope` 把 down/up 全部消费，
+                    // 父级收不到 down，就不会启动 onSelect / 拖动。
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            // 等 down：消费掉，父级手势收不到
+                            awaitFirstDown(requireUnconsumed = false).consume()
+                            // 等 up：也消费，并触发关闭
+                            waitForUpOrCancellation()?.consume()
+                            onClose()
+                        }
+                    }
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {

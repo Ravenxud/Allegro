@@ -1,3 +1,46 @@
+# 1.15.2-beta
+
+**修"关闭按钮无反应"：消费指针事件，不让父级手势拦截。**
+
+## 根因（前面三版都在挪位置，没找对）
+
+卡片外层 Box 上有：
+
+```kotlin
+.combinedClickable(onClick = onSelect, onLongClick = onLongPress)
+.pointerInput { detectHorizontalDragGestures { ... } }   // 滑动删除
+```
+
+关闭按钮是它的**子项**。父级手势在 Initial 阶段就把 down 事件吃掉 →
+X **看得见但点不到**。所以挪位置、加 zIndex 都没用——问题不在层级，在**事件消费**。
+
+## 修法
+
+给按钮加 `pointerInput`，主动消费 down/up：
+
+```kotlin
+.pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false).consume()   // 消费按下
+        waitForUpOrCancellation()?.consume()                  // 消费抬起
+        onClose()
+    }
+}
+```
+
+父级收不到 down，就不会启动 onSelect / 拖动。位置与 zIndex 保持不变。
+
+## 验证
+
+- 构建 ✅
+- 单测 ✅ 108 用例 / 0 失败
+
+## 请验收
+
+1. **点 X 能关闭标签**（不再被父级手势吃掉）
+2. 点卡片其他区域仍能**选中**（onSelect 正常）
+3. 长按拖动、滑动删除仍可用
+
 # 1.15.1-beta
 
 **关闭按钮移到卡片最外层 Box（1.15.0 的位置仍被遮罩影响）。**
