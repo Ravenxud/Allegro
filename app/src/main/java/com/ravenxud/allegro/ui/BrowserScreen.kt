@@ -1060,14 +1060,9 @@ fun BrowserScreen(
                                                 val ownerTab = state.activeTabId
                                                 controller.captureForTabSwitcher { stub, full ->
                                                     if (seq != shotSeq.intValue) return@captureForTabSwitcher  // 过期回调丢弃
-                                                    // 1.13.4：**没有标签时不显示快照**——
-                                                    // 否则"标签(0)"却残留一张网页截图（截图残留 bug）
-                                                    if (state.tabs.isEmpty()) {
-                                                        tabsStub = null
-                                                        tabsFullShot = null
-                                                        tabsFullShotTabId = null
-                                                        return@captureForTabSwitcher
-                                                    }
+                                                    // 1.13.6：**无标签时也要打开面板**（显示空态 + 新建按钮）。
+                                                    // 原来这里 `if (isEmpty) return` 导致首次打开面板直接不响应。
+                                                    // 快照是否显示由渲染侧判断（state.tabs.isEmpty() → null）。
                                                     tabsStub = stub
                                                     tabsFullShot = full
                                                     tabsFullShotTabId = ownerTab
