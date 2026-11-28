@@ -365,6 +365,8 @@ fun BrowserScreen(
     // 改成 State 后，只在 graphicsLayer / 协程里读 `.value`，状态变化只触发**重绘**，不重组。
     // 1.11.2：Dock 尺寸只记一次，用于诊断"搜索框上下间距不一致"
     var dockLogged = false
+    var rowLogged = false
+    var pillLogged = false
     val chromeAlpha = animateFloatAsState(
         targetValue = if (secondaryVisible) 0f else 1f,
         animationSpec = Motion.color(),
@@ -819,13 +821,31 @@ fun BrowserScreen(
                                                 },
                                             )
                                         }
-                                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),  // 0.92.0：紧凑+上下一致
+                                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)  // 0.92.0：紧凑+上下一致
+                                        .onGloballyPositioned {
+                                            if (!rowLogged) {
+                                                rowLogged = true
+                                                com.ravenxud.allegro.util.DiagLog.log(
+                                                    "dock-size",
+                                                    "row=${it.size.height}px",
+                                                )
+                                            }
+                                        },
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(
                                         Modifier
                                             .weight(1f)
+                                            .onGloballyPositioned {
+                                                if (!pillLogged) {
+                                                    pillLogged = true
+                                                    com.ravenxud.allegro.util.DiagLog.log(
+                                                        "dock-size",
+                                                        "pill=${it.size.height}px",
+                                                    )
+                                                }
+                                            }
                                             .clip(Shapes.Card)
                                             .drawWithContent {
                                                 drawContent()
@@ -904,6 +924,7 @@ fun BrowserScreen(
                                             label = stringResource(R.string.address_hint),
                                             useLabelAsPlaceholder = true,
                                             cornerRadius = 22.dp,
+                                            insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = { submit() }),
                                             trailingIcon = {

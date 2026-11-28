@@ -1,3 +1,66 @@
+# 1.11.4-beta
+
+**修搜索胶囊上下不一致：根因是 miuix TextField 的背景内缩。**
+
+## 打点数据（1.11.3 实测）
+
+```
+[dock-size] column=204px
+[dock-size] row=178px
+[dock-size] pill=178px
+```
+
+密度 3.25 换算：
+
+| 层 | px | dp |
+|---|---|---|
+| Dock 内容层（column） | 204 | 62.8 |
+| Row 内容（row，已扣 padding） | 178 | 54.8 |
+| 胶囊 Box（pill） | 178 | 54.8 |
+
+`column(204) − row(178) = 26px = 8dp`，正好是 Row 的 `top 4dp + bottom 4dp`。
+**所以布局本身是完全对称的**，之前所有关于 padding / 对齐 / insets 的怀疑全部排除。
+
+## 真正的根因
+
+对照你的截图量：
+
+- 白底顶部起点 = Dock 顶 + 13px（= 4dp padding）→ 说明白底的**顶部内缩为 0**
+- 白底底部结束于 345px，Dock 底 390px → 底部空白 45px = 4dp padding + **32px（约 10dp）**
+
+这 10dp 就是 **miuix `TextField` 自己的背景内缩**：
+
+```
+TextFieldDefaults.InsideMargin   // 背景(chrome)与组件外框之间的内缩
+```
+
+它把白底往里缩了一圈，而上下内缩量不等 → 白底看起来贴顶、底部空一块。
+
+## 修法
+
+`TextField` 接受 `insideMargin` 参数，直接传 0：
+
+```kotlin
+TextField(
+    ...
+    cornerRadius = 22.dp,
+    insideMargin = DpSize(0.dp, 0.dp),   // 1.11.4：让白底铺满胶囊，上下对称
+)
+```
+
+现在白底会填满 54.8dp 的胶囊盒，与 Dock 的上下各 4dp 间距完全一致。
+
+## 预期看到什么
+
+1. 搜索胶囊的**白底上下间距一致**（各 4dp）
+2. 白底高度从约 49dp 变成约 55dp（更饱满），与右侧图标行的视觉高度一致
+3. 文字仍然垂直居中
+
+## 如果文字因此偏上/偏下
+
+说明 `insideMargin` 同时控制内容内边距。那就改成不传 0，而传一个上下相等的小值，
+例如 `DpSize(0.dp, 2.dp)`——告诉我偏移方向，我给你精确值。
+
 # 1.11.2-beta
 
 **Dock 间距问题：先加诊断打点，不再盲改。**
