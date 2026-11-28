@@ -396,7 +396,9 @@ fun BrowserScreen(
     // 之前的 GONE 会让"透出网页 / 模糊网页"在物理上不可能成立。
     // 标签面板 / 菜单都不再隐藏 WebView：面板有自己的背景与飞行缩略，隐藏只会白闪
     // 二级页也不隐藏 WebView：二级页自身不透明，隐藏只会让背景动画"硬切"
-    val overlayActive = isHome
+    // 1.12.2：覆盖层 = 标签页 / 菜单 / 二级页（不再只有首页）。
+    // 这些场景下网页应该"暂停并缩成卡片"，而不是继续全屏渲染。
+    val overlayActive = showTabs || showAppMenu || secondaryVisible || menu != null
 
     // 面板可见时，网页滚动会节流重抓玻璃底图（否则模糊不跟随滚动）
     LaunchedEffect(showTabs) {
@@ -1063,7 +1065,40 @@ fun BrowserScreen(
                             }
                         },
                         update = { view ->
-                            view.visibility = if (overlayActive) View.GONE else View.VISIBLE
+                            // 1.12.2：覆盖层打开时**暂停**而不是隐藏。
+                            //
+                            // 原来：overlayActive = isHome，只有首页才 GONE；
+                            // 标签页/菜单不隐藏 WebView —— 网页继续渲染（内容可能变、
+                            // 视频继续播、滚动还在），而转场用的是旧截图 → 两层不同步。
+                            //
+                            // 现在：覆盖层打开时
+                            //   - 暂停定时器（JS 定时器停走，视频音频暂停）
+                            //   - 切到 HARDWARE 层（冻结当前内容，不再重绘）
+                            //   - 禁用触摸（输入不进入网页）
+                            //   - 保留在视图树（真实内容仍在，只是冻结）
+                            //
+                            // 关闭时全部恢复。
+                            // 1.12.2：不再 GONE——网页真实冻结在原地，
+                            // 作为"暂停网页"的视觉主体；GONE 会让它从视图树消失，转场时白闪。
+                            view.visibility = View.VISIBLE
+                            view.setLayerType(
+                                if (overlayActive) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
+                                null,
+                            )
+                            view.isEnabled = !overlayActive
+                            // 宿主是 PullRefreshLayout（FrameLayout 子类），WebView 在它内部。
+                            // 对容器内的每个 WebView 暂停/恢复（pauseTimers 是全局的，调一次即可）。
+                            fun eachWebView(v: android.view.View, action: (android.webkit.WebView) -> Unit) {
+                                if (v is android.webkit.WebView) action(v)
+                                if (v is android.view.ViewGroup) {
+                                    for (i in 0 until v.childCount) eachWebView(v.getChildAt(i), action)
+                                }
+                            }
+                            if (overlayActive) {
+                                eachWebView(view) { it.pauseTimers(); it.onPause() }
+                            } else {
+                                eachWebView(view) { it.onResume(); it.resumeTimers() }
+                            }
                         },
                         modifier = Modifier
                             .fillMaxSize()
@@ -1074,6 +1109,14 @@ fun BrowserScreen(
                                 val s2 = 1f - 0.06f * p
                                 scaleX = s2
                                 scaleY = s2
+                                // 1.12.2：标签页打开时网页**缩成卡片**（真实冻结内容，不是截图）。
+                                // 缩小 + 上移 + 圆角，让"网页 → 卡片"的转场连贯。
+                                val tp = tabsProgress.value
+                                val s3 = 1f - 0.28f * tp          // 缩到 72%
+                                scaleX = s3
+                                scaleY = s3
+                                translationY = -48.dp.toPx() * tp  // 轻微上移，给底部卡片留空间
+                                alpha = 1f - 0.15f * tp             // 轻微淡出，避免与卡片重叠
                             },
                     )
 

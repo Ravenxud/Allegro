@@ -321,58 +321,15 @@ fun TabSwitcherOverlay(
             )
         }
 
-        // 4) 飞行快照（0.88.1 恢复可靠结构）：整屏 → 当前卡片，全分辨率清晰。
-        //    统一 spring 进度（e=p，与全局同曲线）；窗口层仅卡片大小裁剪 + 内容等比补偿；
-        //    进出末端交叉淡出到真实页面。
-        val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
-        val flightBmp = fullShot ?: activePreview ?: thumb ?: stub
-        if (flightBmp != null && screenWidth > 0f) {
-            val flightDir = remember { floatArrayOf(0f, 1f) }
-            val activeIdx2 = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
-            Box(
-                Modifier.graphicsLayer {
-                    val p = pp().coerceIn(0f, 1f)
-                    val lastP = flightDir[0]
-                    if (p != lastP) { flightDir[1] = if (p > lastP) 1f else -1f; flightDir[0] = p }
-                    val e = p
-                    val start = Rect(0f, 0f, screenWidth, screenHeight)
-                    val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
-                    val rect = lerpRect(start, target, e)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left
-                    translationY = rect.top
-                    scaleX = rect.width / start.width.coerceAtLeast(1f)
-                    scaleY = rect.height / start.height.coerceAtLeast(1f)
-                    // 1.12.0：进出场共用同一条淡出曲线，避免"进快出慢/进慢出快"的方向割裂
-                    alpha = (1f - e) * (1f - e) * (1f - e)   // cubic ease-out，双向一致
-                    clip = true
-                    // 1.12.0：圆角也用同一进度平滑变化，不再在 e=0.3 处跳变
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
-                },
-            ) {
-                Box(
-                    Modifier
-                        .size(with(density) { screenWidth.toDp() }, with(density) { screenHeight.toDp() })
-                        .graphicsLayer {
-                            val p = pp().coerceIn(0f, 1f)
-                            val e = p
-                            val start = Rect(0f, 0f, screenWidth, screenHeight)
-                            val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
-                            val rect = lerpRect(start, target, e)
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            scaleX = 1f
-                            scaleY = start.height * rect.width / (start.width * rect.height.coerceAtLeast(1f))
-                        },
-                ) {
-                    Image(
-                        bitmap = flightBmp.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
+        // 4) 飞行快照（1.12.2 移除）：**不再需要**。
+        //
+        // 原来靠"整屏截图 → 当前卡片"做飞行，但截图是**过去某一帧的内容**，
+        // 与真实网页可能已不同（视频继续播、内容变了）→ 转场时两层不同步。
+        //
+        // 现在 WebView 在覆盖层打开时被**真实冻结**（pauseTimers + HARDWARE 层 + 禁用触摸），
+        // 网页本身就是"飞行元素"——它就在视图树里，只是不再重绘。
+        // 转场期间用户看到的是**真实冻结的网页**，不是截图。
+
 
 
 
