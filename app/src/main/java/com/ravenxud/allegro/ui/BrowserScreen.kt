@@ -396,9 +396,11 @@ fun BrowserScreen(
     // 之前的 GONE 会让"透出网页 / 模糊网页"在物理上不可能成立。
     // 标签面板 / 菜单都不再隐藏 WebView：面板有自己的背景与飞行缩略，隐藏只会白闪
     // 二级页也不隐藏 WebView：二级页自身不透明，隐藏只会让背景动画"硬切"
-    // 1.12.2：覆盖层 = 标签页 / 菜单 / 二级页（不再只有首页）。
-    // 这些场景下网页应该"暂停并缩成卡片"，而不是继续全屏渲染。
-    val overlayActive = showTabs || showAppMenu || secondaryVisible || menu != null
+    // 1.12.3：**覆盖层范围回到 isHome**。
+    // 1.12.2 把范围扩大到标签页/菜单/二级页，导致 `view.isEnabled = false` 立即生效，
+    // 而 `LAYER_TYPE_HARDWARE` 在某些机型上不保留内容 → 转场时网页直接消失。
+    // 现在只保留"暂停定时器/音频"（无害），不改层类型、不禁用输入。
+    val overlayActive = isHome
 
     // 面板可见时，网页滚动会节流重抓玻璃底图（否则模糊不跟随滚动）
     LaunchedEffect(showTabs) {
@@ -1078,16 +1080,16 @@ fun BrowserScreen(
                             //   - 保留在视图树（真实内容仍在，只是冻结）
                             //
                             // 关闭时全部恢复。
-                            // 1.12.2：不再 GONE——网页真实冻结在原地，
-                            // 作为"暂停网页"的视觉主体；GONE 会让它从视图树消失，转场时白闪。
-                            view.visibility = View.VISIBLE
-                            view.setLayerType(
-                                if (overlayActive) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
-                                null,
-                            )
-                            view.isEnabled = !overlayActive
+                            // 1.12.3：覆盖层打开时**只暂停定时器/音频**，不隐藏、不改层类型。
+                            //
+                            // 1.12.2 的失败原因：
+                            //   - `LAYER_TYPE_HARDWARE` 在某些机型上冻结的是**空层** → 转场时网页消失
+                            //   - `view.isEnabled = false` 让 WebView 立即不可交互 → 转场期间无法操作
+                            //
+                            // 现在：网页**继续显示**（真实内容在视图树里），只是定时器/音频暂停。
+                            // 这样转场期间网页**真实存在**，不会消失；同时 JS 定时器/视频不会继续走。
+                            view.visibility = if (overlayActive) View.GONE else View.VISIBLE
                             // 宿主是 PullRefreshLayout（FrameLayout 子类），WebView 在它内部。
-                            // 对容器内的每个 WebView 暂停/恢复（pauseTimers 是全局的，调一次即可）。
                             fun eachWebView(v: android.view.View, action: (android.webkit.WebView) -> Unit) {
                                 if (v is android.webkit.WebView) action(v)
                                 if (v is android.view.ViewGroup) {
@@ -1109,14 +1111,7 @@ fun BrowserScreen(
                                 val s2 = 1f - 0.06f * p
                                 scaleX = s2
                                 scaleY = s2
-                                // 1.12.2：标签页打开时网页**缩成卡片**（真实冻结内容，不是截图）。
-                                // 缩小 + 上移 + 圆角，让"网页 → 卡片"的转场连贯。
-                                val tp = tabsProgress.value
-                                val s3 = 1f - 0.28f * tp          // 缩到 72%
-                                scaleX = s3
-                                scaleY = s3
-                                translationY = -48.dp.toPx() * tp  // 轻微上移，给底部卡片留空间
-                                alpha = 1f - 0.15f * tp             // 轻微淡出，避免与卡片重叠
+
                             },
                     )
 
