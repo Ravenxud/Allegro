@@ -1174,14 +1174,6 @@ fun BrowserScreen(
                                 val s2 = 1f - 0.06f * p
                                 scaleX = s2
                                 scaleY = s2
-                                // 1.14.0：标签页打开时**活动网页缩成卡片**（真实内容，不是截图）。
-                                // 缩小到约 45% 宽（两列网格的单卡宽度），并下移给卡片标题留位。
-                                val tp = tabsProgress.floatValue
-                                val s3 = 1f - 0.55f * tp          // 缩到 45%（≈卡片宽）
-                                scaleX = s3
-                                scaleY = s3
-                                translationY = 24.dp.toPx() * tp  // 下移一点，避开顶部标题
-                                alpha = 1f - 0.05f * tp            // 几乎不透明（真实内容）
                             },
                     )
 

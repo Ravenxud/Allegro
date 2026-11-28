@@ -1228,8 +1228,22 @@ class WebViewBrowserController(
             if (bitmap == null) return@requestCopy onReady(null, null)
             CoroutineScope(Dispatchers.Default).launch {
                 // blurForSheet 会 recycle 入参原图 → full 必须先复制副本（后台线程，主线程零成本）
-                val full = runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
-                val stub = runCatching { blurForSheet(bitmap) }.getOrNull()
+                // 1.14.1：按卡片比例裁剪（0.72 宽高比），不再用整窗比例。
+                // 原来 full 是整窗截图（屏幕比例），卡片是 0.72 → 预览被压扁/拉长。
+                // 现在从整窗中心裁出 0.72 比例的区域，与卡片一致。
+                val cardRatio = 0.72f
+                val targetW = bitmap.width
+                val targetH = (targetW / cardRatio).toInt()
+                val cropped = if (targetH <= bitmap.height) {
+                    // 从顶部开始裁（网页通常顶部是标题/导航，内容从上往下）
+                    android.graphics.Bitmap.createBitmap(
+                        bitmap, 0, 0, targetW, targetH.coerceAtMost(bitmap.height),
+                    )
+                } else {
+                    bitmap   // 屏幕不够高（横屏/平板）就用整窗
+                }
+                val full = runCatching { cropped.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                val stub = runCatching { blurForSheet(cropped) }.getOrNull()
                 withContext(Dispatchers.Main) { onReady(stub, full) }
             }
         }
