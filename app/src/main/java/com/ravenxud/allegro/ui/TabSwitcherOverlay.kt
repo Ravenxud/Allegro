@@ -326,7 +326,11 @@ fun TabSwitcherOverlay(
         //    进出末端交叉淡出到真实页面。
         val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
         val flightBmp = fullShot ?: activePreview ?: thumb ?: stub
-        if (flightBmp != null && screenWidth > 0f) {
+        // 1.14.2：**转场结束即移除飞行快照**。
+        // 原来只在 `!visible && dismissed` 时移除——但转场结束时 visible=true、dismissed=false，
+        // 快照**永远留在视图树里**（就是截图里那张悬浮在网格上方的"隐私报告"卡片）。
+        // 现在：进度到 1 时立即移除，让真实内容接管。
+        if (flightBmp != null && screenWidth > 0f && progressProvider() < 0.999f) {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             val activeIdx2 = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
             Box(
@@ -363,14 +367,19 @@ fun TabSwitcherOverlay(
                             val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
                             val rect = lerpRect(start, target, e)
                             transformOrigin = TransformOrigin(0f, 0f)
+                            // 1.14.2：去掉 scaleY 补偿——那是为了配合 FillBounds 的，
+                            // Crop 不需要（它自己保持比例）。
                             scaleX = 1f
-                            scaleY = start.height * rect.width / (start.width * rect.height.coerceAtLeast(1f))
+                            scaleY = 1f
                         },
                 ) {
                     Image(
                         bitmap = flightBmp.asImageBitmap(),
                         contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
+                        // 1.14.2：FillBounds → Crop。FillBounds 会拉伸图片填满窗口，
+                        // 而窗口在转场中变形（lerpRect 插值）→ 图片被拉长。
+                        // Crop 保持比例、裁切多余部分，不会变形。
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
