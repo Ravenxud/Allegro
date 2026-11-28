@@ -1,3 +1,46 @@
+# 1.15.8-beta
+
+**预览区改用显式固定高度（不再依赖 aspectRatio 计算）。**
+
+## 1.15.7 修好了什么（你 00:39 的截图确认）
+
+- ✅ **图片不再溢出**预览区
+- ✅ 标题行的**白色背景可见**
+- ❌ 标题行的**文字和 X 仍未渲染**
+
+## 本版
+
+把预览区的 `aspectRatio(0.72f)` 换成**死值高度**：
+
+```kotlin
+.height(
+    with(LocalDensity.current) {
+        val screenW = LocalConfiguration.current.screenWidthDp.dp.toPx()
+        ((screenW - 12.dp.toPx()*2 - 8.dp.toPx()) / 2f / 0.72f).toDp()
+    },
+)
+```
+
+`aspectRatio` 的高度是"算出来"的，子项固有尺寸更大时可能被撑破；
+固定高度是**确定值**，不会被撑破。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请测
+
+1. 标题行（含 ⊗）**是否出现**
+2. 预览图比例是否正常
+
+## 若仍不显示
+
+下一步会用**完全不同的布局**：把标题行放进预览 Box 内部、
+用 `align(Alignment.BottomCenter)` 绝对定位 —— 那样它在物理上就在 Box 高度内，不可能被裁。
+
 # 1.15.7-beta
 
 **真正的根因找到了：预览图溢出，盖住了标题和 X。**

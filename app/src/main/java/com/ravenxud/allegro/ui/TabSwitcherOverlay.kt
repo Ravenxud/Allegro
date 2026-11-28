@@ -886,9 +886,21 @@ private fun TabCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 1.14.8：回到 0.72（原来的正常高度）。
-                        // 1.14.7 改成 0.62 导致卡片上下变长。
-                        .aspectRatio(0.72f)
+                        // 1.15.8：`aspectRatio` → **显式固定高度**。
+                        //
+                        // aspectRatio 的高度是"算出来"的，一旦子项固有尺寸更大就可能被撑破
+                        // （旧版 active 卡片预览区被撑到 860，正常应是 764）。
+                        // 改用 BoxWithConstraints 里的实际宽度算死高度，再也不会变。
+                        .height(
+                            with(LocalDensity.current) {
+                                // 屏幕宽 → 两列卡片宽 → 0.72 比例高度（自包含，不依赖外部参数）
+                                val screenW = androidx.compose.ui.platform.LocalConfiguration
+                                    .current.screenWidthDp.dp.toPx()
+                                val pad = 12.dp.toPx()
+                                val gap = 8.dp.toPx()
+                                ((screenW - pad * 2 - gap) / 2f / 0.72f).toDp()
+                            },
+                        )
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                         // 1.15.7：**强制裁剪** —— 真正的 bug 在这里。
                         //

@@ -25,8 +25,8 @@ android {
         // 回落一版：Android 16 的行为变更有公开资料可回归；升 37 作为后续独立任务
         targetSdk = 36
         // 编译测试阶段：版本号统一带 beta 后缀（见 README「版本约定」）
-        versionCode = 329
-        versionName = "1.15.7-beta"
+        versionCode = 330
+        versionName = "1.15.8-beta"
     }
 
     signingConfigs {
