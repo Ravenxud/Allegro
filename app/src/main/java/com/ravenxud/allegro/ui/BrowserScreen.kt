@@ -451,6 +451,17 @@ fun BrowserScreen(
     val overlayActive = isHome || showTabs || showAppMenu || secondaryVisible || menu != null
 
     // 面板可见时，网页滚动会节流重抓玻璃底图（否则模糊不跟随滚动）
+    // 1.13.4：状态为空时**立即清快照**——不等 onDismissed（关闭最后标签后面板可能还开着）
+    LaunchedEffect(state.tabs.isEmpty()) {
+        if (state.tabs.isEmpty()) {
+            tabsStub = null
+            tabsThumb = null
+            tabsFullShot = null
+            tabsFullShotTabId = null
+            shotSeq.intValue++
+        }
+    }
+
     LaunchedEffect(showTabs) {
         if (showTabs) {
             recentClosed = runCatching { controller.recentClosed(10) }
@@ -1066,6 +1077,14 @@ fun BrowserScreen(
                                                 val ownerTab = state.activeTabId
                                                 controller.captureForTabSwitcher { stub, full ->
                                                     if (seq != shotSeq.intValue) return@captureForTabSwitcher  // 过期回调丢弃
+                                                    // 1.13.4：**没有标签时不显示快照**——
+                                                    // 否则"标签(0)"却残留一张网页截图（截图残留 bug）
+                                                    if (state.tabs.isEmpty()) {
+                                                        tabsStub = null
+                                                        tabsFullShot = null
+                                                        tabsFullShotTabId = null
+                                                        return@captureForTabSwitcher
+                                                    }
                                                     tabsStub = stub
                                                     tabsFullShot = full
                                                     tabsFullShotTabId = ownerTab
@@ -1367,9 +1386,10 @@ fun BrowserScreen(
     // 网页在下层缩放；管理页背景"挖洞"让缩小的网页卡片透出。
     TabSwitcherOverlay(
         visible = showTabs,
-        stub = tabsStub,
-        thumb = tabsThumb,
-        fullShot = if (tabsFullShotTabId == state.activeTabId) tabsFullShot else null,
+        // 1.13.4：没有标签时不传快照——避免"标签(0)"残留旧网页
+        stub = if (state.tabs.isEmpty()) null else tabsStub,
+        thumb = if (state.tabs.isEmpty()) null else tabsThumb,
+        fullShot = if (state.tabs.isEmpty()) null else if (tabsFullShotTabId == state.activeTabId) tabsFullShot else null,
         progressProvider = { tabsProgress.floatValue },
         state = state,
         onSelect = { id ->
