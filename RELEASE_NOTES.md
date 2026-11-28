@@ -1,3 +1,64 @@
+# 1.11.6-beta
+
+**架构性重做：胶囊由我们自己画，不再依赖 TextField 的背景。**
+
+## 为什么前面几版都不对
+
+我之前一直在调参数（`insideMargin`、`cornerRadius`、`fontSize`），但**架构就是错的**：
+
+```
+Box(无背景, clip 24dp, 画进度环)   ←  进度环画在这个 Box 上
+    └── TextField(自己画白底)      ←  白底位置/圆角由 miuix 内部决定
+```
+
+白底和进度环是**两个不同组件画的**，参数再对齐也不可能严丝合缝：
+
+- TextField 的白底有 `insideMargin` 内缩，上下不一定相等 → **上下间距不一致**
+- 白底圆角 22dp / Box clip 24dp / 进度环 22dp → **三个值打架，进度环看起来方角**
+- 白底字号是 miuix 默认 17sp → **字太大**
+
+## 这版的改法：职责分离
+
+```kotlin
+Box(
+    Modifier
+        .weight(1f)
+        .clip(RoundedCornerShape(percent = 50))     // ① 真正的胶囊形
+        .background(barColor.copy(alpha = 0.96f))   // ② 底由我们画
+        .drawWithContent {                          // ③ 进度环也由我们画
+            drawContent()
+            // 半径 = 高度/2，天然贴合胶囊
+            ring(radius = size.height / 2f - inset)
+        },
+) {
+    TextField(
+        colors = textFieldColors(
+            backgroundColor = Color.Transparent,   // ④ 关掉它自己的白底
+            borderColor = Color.Transparent,       // ⑤ 关掉它自己的边框
+        ),
+        insideMargin = DpSize(0.dp, 0.dp),
+        textStyle = TextStyle(fontSize = 15.sp),
+    )
+}
+```
+
+现在**只有一个组件画底色**（我们的 Box），所以：
+
+- 上下间距 = Row 的 4dp，**必然对称**
+- 进度环半径 = 胶囊高度一半，**必然贴合**
+- 字号 = 15sp，由我们控制
+- 圆角 = 胶囊形（两端半圆），不再有 22/24 的冲突
+
+## 我需要你确认一件事
+
+前面几版我都是在没有画面的情况下盲调，导致来回反复。**这次请装 1.11.6 后截一张图发我**，我要亲眼确认：
+
+1. 胶囊是否变成真正的**两端半圆**（不是圆角矩形）
+2. 「搜索或输入网址」字号是否合适（15sp）
+3. 加载时进度环是否**贴着胶囊边缘**
+
+如果这三项还有不对，我会基于截图定位，而不是继续猜。
+
 # 1.11.5-beta
 
 **修地址栏字号过大 + 进度环不贴合胶囊。**

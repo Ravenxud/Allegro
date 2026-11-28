@@ -846,7 +846,14 @@ fun BrowserScreen(
                                                     )
                                                 }
                                             }
-                                            .clip(Shapes.Card)
+                                            // 1.11.6：**胶囊由我们自己画**。
+                                            // 原来 Box 无背景，白底完全靠 TextField 的 chrome 绘制，
+                                            // 而 chrome 有内缩(insideMargin)且圆角与 Box 不一致，
+                                            // 所以白底和进度环都不可能贴合。现在分离：
+                                            //   Box  = 胶囊底 + 进度环（完全我们控制）
+                                            //   TextField = 只负责文字/光标（背景透明）
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(percent = 50))
+                                            .background(barColor.copy(alpha = 0.96f))
                                             .drawWithContent {
                                                 drawContent()
                                                 val p = progressAnim.value
@@ -864,9 +871,9 @@ fun BrowserScreen(
                                                                     top = inset,
                                                                     right = size.width - inset,
                                                                     bottom = size.height - inset,
-                                                                    // 1.11.5：与胶囊圆角一致（原来写 22dp，比胶囊的 24dp 小）
-                                                                    radiusX = 24.dp.toPx() - inset,
-                                                                    radiusY = 24.dp.toPx() - inset,
+                                                                    // 1.11.6：胶囊形——半径取高度的一半，天然贴合
+                                                                    radiusX = (size.height / 2f - inset).coerceAtLeast(0f),
+                                                                    radiusY = (size.height / 2f - inset).coerceAtLeast(0f),
                                                                 ),
                                                             )
                                                         }
@@ -926,7 +933,11 @@ fun BrowserScreen(
                                             useLabelAsPlaceholder = true,
                                             // 1.11.5：圆角统一 24dp —— 原来 TextField=22、胶囊 clip=24、
                                             // 进度环=22，三种值导致进度环看起来"方角、不贴合"。
-                                            cornerRadius = 24.dp,
+                                            // 1.11.6：背景与边框交给外层 Box，TextField 只画文字
+                                            colors = top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+                                                backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                                                borderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                            ),
                                             insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
                                             // 1.11.5：地址栏字号 17sp 偏大（几乎顶满胶囊），收到 15sp
                                             textStyle = androidx.compose.ui.text.TextStyle(
