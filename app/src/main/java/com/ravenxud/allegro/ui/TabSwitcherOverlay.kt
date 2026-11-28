@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
@@ -343,54 +344,68 @@ fun TabSwitcherOverlay(
             // 原来用 `graphicsLayer` 缩放（scaleX/scaleY）——窗口在变形，图片被拉伸。
             // 现在：窗口大小随进度变化（lerpRect），内容用 Crop 裁切填充，
             // "缩小"是窗口变小、内容被裁剪，**不是内容被拉伸**。
+            // 1.14.6：**等比缩放 + 裁剪窗口**，绝不放大内容。
+            //
+            // 之前的问题：
+            //   - 图片裁成 0.72 比例(1080×1500)，转场起点框是全屏 0.45(1080×2400)
+            //   - `ContentScale.Crop` 要填满高度 → 放大 1.6 倍 + 裁左右
+            //   - 所以看到"字变大、左边被裁"（像拉伸）
+            //
+            // 现在：图片按**原始全屏尺寸**绘制，只用 graphicsLayer **等比缩放**（scaleX=scaleY），
+            // 外面的 Box 做裁剪窗口。内容尺寸恒定，只有窗口在变 → 真正的"只裁剪不拉伸"。
             Box(
                 Modifier.layout { measurable, _ ->
-                    val p = pp().coerceIn(0f, 1f)
+                    val e = pp().coerceIn(0f, 1f)
                     val lastP = flightDir[0]
-                    if (p != lastP) { flightDir[1] = if (p > lastP) 1f else -1f; flightDir[0] = p }
-                    val e = p
+                    if (e != lastP) { flightDir[1] = if (e > lastP) 1f else -1f; flightDir[0] = e }
                     val start = Rect(0f, 0f, screenWidth, screenHeight)
-                    val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
+                    val target = gridCardRect(
+                        screenWidth.toInt(), screenHeight.toInt(), activeIdx2,
+                        density.density, statusTop,
+                    )
                     val rect = lerpRect(start, target, e)
-                    // 窗口大小 = 插值后的矩形（不是缩放，是真实尺寸变化）
                     val w = rect.width.toInt().coerceAtLeast(1)
                     val h = rect.height.toInt().coerceAtLeast(1)
                     layout(w, h) {
-                        // 位置也随进度插值
                         measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                             .place(rect.left.toInt(), rect.top.toInt())
                     }
-                }.graphicsLayer {
-                    // 圆角与透明度仍在 graphicsLayer（轻量）
-                    val p = pp().coerceIn(0f, 1f)
-                    alpha = 1f
-                    clip = true
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(p))
-                },
+                }
+                    .clipToBounds()
+                    .graphicsLayer {
+                        val e = pp().coerceIn(0f, 1f)
+                        alpha = 1f
+                        clip = true
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
+                    },
             ) {
+                // 内层：始终是**全屏尺寸的原图**，只用等比缩放适配当前窗口宽度
                 Box(
                     Modifier
-                        .size(with(density) { screenWidth.toDp() }, with(density) { screenHeight.toDp() })
-                        .graphicsLayer {
-                            val p = pp().coerceIn(0f, 1f)
-                            val e = p
+                        .layout { measurable, constraints ->
+                            val e = pp().coerceIn(0f, 1f)
                             val start = Rect(0f, 0f, screenWidth, screenHeight)
-                            val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
+                            val target = gridCardRect(
+                                screenWidth.toInt(), screenHeight.toInt(), activeIdx2,
+                                density.density, statusTop,
+                            )
                             val rect = lerpRect(start, target, e)
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            // 1.14.2：去掉 scaleY 补偿——那是为了配合 FillBounds 的，
-                            // Crop 不需要（它自己保持比例）。
-                            scaleX = 1f
-                            scaleY = 1f
+                            // 等比缩放：图片现在就是屏幕比例（整窗），按宽度等比缩 → 永不变形
+                            val scale = rect.width / screenWidth.coerceAtLeast(1f)
+                            val scaledW = (screenWidth * scale).toInt()
+                            val scaledH = (screenHeight * scale).toInt()
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                measurable.measure(
+                                    androidx.compose.ui.unit.Constraints.fixed(scaledW, scaledH),
+                                ).place(0, 0)
+                            }
                         },
                 ) {
                     Image(
                         bitmap = flightBmp.asImageBitmap(),
                         contentDescription = null,
-                        // 1.14.2：FillBounds → Crop。FillBounds 会拉伸图片填满窗口，
-                        // 而窗口在转场中变形（lerpRect 插值）→ 图片被拉长。
-                        // Crop 保持比例、裁切多余部分，不会变形。
-                        contentScale = ContentScale.Crop,
+                        // 原始全屏图按缩放后的尺寸绘制 → 内容比例恒定，不变形
+                        contentScale = ContentScale.FillBounds,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

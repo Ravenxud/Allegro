@@ -1228,22 +1228,13 @@ class WebViewBrowserController(
             if (bitmap == null) return@requestCopy onReady(null, null)
             CoroutineScope(Dispatchers.Default).launch {
                 // blurForSheet 会 recycle 入参原图 → full 必须先复制副本（后台线程，主线程零成本）
-                // 1.14.1：按卡片比例裁剪（0.72 宽高比），不再用整窗比例。
-                // 原来 full 是整窗截图（屏幕比例），卡片是 0.72 → 预览被压扁/拉长。
-                // 现在从整窗中心裁出 0.72 比例的区域，与卡片一致。
-                val cardRatio = 0.72f
-                val targetW = bitmap.width
-                val targetH = (targetW / cardRatio).toInt()
-                val cropped = if (targetH <= bitmap.height) {
-                    // 从顶部开始裁（网页通常顶部是标题/导航，内容从上往下）
-                    android.graphics.Bitmap.createBitmap(
-                        bitmap, 0, 0, targetW, targetH.coerceAtMost(bitmap.height),
-                    )
-                } else {
-                    bitmap   // 屏幕不够高（横屏/平板）就用整窗
-                }
-                val full = runCatching { cropped.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
-                val stub = runCatching { blurForSheet(cropped) }.getOrNull()
+                // 1.14.6：**不再裁剪**——保持整窗截图（屏幕比例）。
+                // 裁剪会让图片比例(0.72)与屏幕(0.45)不同，转场时 Crop 必须放大 1.6 倍填满
+                // → 内容看起来变大、左右被裁（就是"拉伸感"的来源）。
+                // 现在图片 = 屏幕比例，转场时等比缩放，内容永不变形；
+                // 卡片窗口自己裁出中间部分（只裁剪、不拉伸）。
+                val full = runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                val stub = runCatching { blurForSheet(bitmap) }.getOrNull()
                 withContext(Dispatchers.Main) { onReady(stub, full) }
             }
         }
