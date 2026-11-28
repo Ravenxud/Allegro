@@ -201,7 +201,7 @@ fun TabSwitcherOverlay(
         // 1.14.5：**卡片尺寸回到 0.72**。
         // 1.14.4 把卡片比例改成屏幕比例（0.46）导致卡片过高、一行占大半屏——方向错了。
         // 正确做法：卡片保持 0.72（大小合适），让**截图按 0.72 裁剪**去匹配卡片。
-        val cardRatio = 0.72f
+        val cardRatio = 0.62f
         val cardHeightPx = cardWidthPx / cardRatio + 26f * density.density
 
         // 1) 背景：主题底色 + 淡模糊截图（0.88.1 恢复可靠结构，不挖洞）
@@ -456,8 +456,8 @@ internal fun gridCardRect(
     val header = (56f + 12f) * density
     val cardWidth = (width - pad * 2 - spacing) / 2f
     // 目标矩形只取「预览框」：标题在卡外，若把标题算进来，飞行图会盖住下面的标题
-    // 1.14.5：固定 0.72（与卡片 aspectRatio 一致，否则转场目标错位）
-    val cardHeight = cardWidth / 0.72f
+    // 1.14.7：与卡片 aspectRatio 保持一致（否则转场目标错位）
+    val cardHeight = cardWidth / 0.62f
     val row = index / 2
     val col = index % 2
     val left = pad + col * (cardWidth + spacing)
@@ -871,19 +871,24 @@ private fun TabCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 1.14.5：固定 0.72（与截图裁剪比例一致）
-                        .aspectRatio(0.72f)
+                        // 1.14.7：0.72 → 0.62。
+                        // 屏幕比例约 0.45，卡片太窄会让 Fit 留出大片空白；
+                        // 0.62 是"能看到完整网页"与"卡片不占满屏"的折中。
+                        .aspectRatio(0.62f)
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
                     // 0.88.1：恢复可靠结构——当前卡片显示全屏快照/缩略图
                     val preview = if (active) activeShot ?: tab.preview else tab.preview
                     if (preview != null) {
+                        // 1.14.7：**Fit（完整显示）**——卡片里要看到"整个网页"，
+                        // 而不是被裁掉只剩顶部一截。等比缩放 + 上下留底色，
+                        // 这是 Chrome / Safari 的标签预览做法。
                         Image(
                             bitmap = preview.asImageBitmap(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().padding(vertical = 2.dp),
+                            contentScale = ContentScale.Fit,
                         )
                     } else {
                         // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）

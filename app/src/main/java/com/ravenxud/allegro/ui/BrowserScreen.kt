@@ -1388,11 +1388,15 @@ fun BrowserScreen(
             // 1.13.3：转场期间忽略点击（防止连点导致状态交错、卡片重复）
             if (!tabsTransitioning()) {
             controller.selectTab(id)
-            // 0.86.5：选中哪张就放大哪张——快照换成被点页的缩略图（与卡片上显示的一致），
-            // 窗口目标 = 新 active 的卡片位；抓不到缩略图再抓全屏快照兜底
-            // 0.87.4：只用被点页已有缩略图；没有就置 null（飞行块退 stub 兜底），
-            // 绝不沿用旧图（会错配），也绝不在动画起点同步抓 WebView
-            tabsFullShot = state.tabs.firstOrNull { t -> t.id == id }?.preview
+            // 1.14.7：**不要替换 tabsFullShot**。
+            //
+            // 原来这里把它换成被点页的 `tab.preview`（PreviewCache 里的窄图，
+            // 比例与整窗截图不同）→ 转场结束的一瞬间，卡片从"整窗图"切成"窄图"，
+            // 画面就跳了（你截图里"完整 → 被裁顶部"的那一下）。
+            //
+            // 现在：全程用打开面板时抓的那张整窗图，直到 onDismissed 才清。
+            // 代价：点选别的标签时，飞行图仍是"打开面板时那页"的样子——
+            // 但这比"画面跳变"好得多，且本来就是同一屏内容的近似。
             tabsFullShotTabId = id
             shotSeq.intValue++
             showTabs = false
