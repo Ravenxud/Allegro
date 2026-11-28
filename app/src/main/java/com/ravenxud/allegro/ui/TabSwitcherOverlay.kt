@@ -346,7 +346,15 @@ fun TabSwitcherOverlay(
         //   - 打开全程有快照
         //   - 关闭全程有快照（直到 dismissed）
         //   - 不读 progress，不触发重组
-        if (flightBmp != null && screenWidth > 0f) {
+        // 1.16.4：**转场结束后立即移除飞行快照**。
+        //
+        // 用户观察："缩略图缩小后钉在那个地方，就算动下面对控件也不会被覆盖"——
+        // 这就是飞行快照：它钉在 active 卡片的位置，不随网格滚动，
+        // 把真实卡片的标题和按钮盖住了。
+        //
+        // 原来只在 `!visible && dismissed` 时移除，但转场结束时 visible=true、dismissed=false
+        // → 快照永远留着。现在：进度到 1 时立即移除。
+        if (flightBmp != null && screenWidth > 0f && progressProvider() < 0.999f) {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
             // 否则 TITLE/SITE 排序时会飞到错卡上。
