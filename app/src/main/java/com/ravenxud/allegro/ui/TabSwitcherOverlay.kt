@@ -197,10 +197,11 @@ fun TabSwitcherOverlay(
         val padPx = 12f * density.density
         val gapPx = 8f * density.density
         val cardWidthPx = (screenWidth - padPx * 2 - gapPx) / 2f
-        // 1.14.4：卡片比例**匹配屏幕比例**（与截图一致），不再用固定的 0.72。
-        // 屏幕比例 = 宽/高；截图也是这个比例 → 不需要裁剪，比例天然一致。
-        val screenRatio = screenWidth / screenHeight.coerceAtLeast(1f)
-        val cardHeightPx = cardWidthPx / screenRatio + 26f * density.density
+        // 1.14.5：**卡片尺寸回到 0.72**。
+        // 1.14.4 把卡片比例改成屏幕比例（0.46）导致卡片过高、一行占大半屏——方向错了。
+        // 正确做法：卡片保持 0.72（大小合适），让**截图按 0.72 裁剪**去匹配卡片。
+        val cardRatio = 0.72f
+        val cardHeightPx = cardWidthPx / cardRatio + 26f * density.density
 
         // 1) 背景：主题底色 + 淡模糊截图（0.88.1 恢复可靠结构，不挖洞）
         Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
@@ -440,8 +441,8 @@ internal fun gridCardRect(
     val header = (56f + 12f) * density
     val cardWidth = (width - pad * 2 - spacing) / 2f
     // 目标矩形只取「预览框」：标题在卡外，若把标题算进来，飞行图会盖住下面的标题
-    // 1.14.4：与屏幕比例一致
-    val cardHeight = cardWidth / screenRatio
+    // 1.14.5：固定 0.72（与卡片 aspectRatio 一致，否则转场目标错位）
+    val cardHeight = cardWidth / 0.72f
     val row = index / 2
     val col = index % 2
     val left = pad + col * (cardWidth + spacing)
@@ -855,12 +856,8 @@ private fun TabCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 1.14.4：与屏幕比例一致（截图比例 = 屏幕比例）
-                        .aspectRatio(
-                            androidx.compose.ui.platform.LocalConfiguration.current.let {
-                                it.screenWidthDp.toFloat() / it.screenHeightDp.coerceAtLeast(1)
-                            },
-                        )
+                        // 1.14.5：固定 0.72（与截图裁剪比例一致）
+                        .aspectRatio(0.72f)
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
