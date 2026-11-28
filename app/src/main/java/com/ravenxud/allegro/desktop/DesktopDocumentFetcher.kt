@@ -93,11 +93,11 @@ class DesktopDocumentFetcher(
     }
 
     companion object {
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
+        fun defaultClient(): OkHttpClient = com.ravenxud.allegro.util.Http.derive(
+            connectSeconds = 8,
+            readSeconds = 12,
+            followRedirects = false,
+            followSslRedirects = false,
+        )
     }
 }

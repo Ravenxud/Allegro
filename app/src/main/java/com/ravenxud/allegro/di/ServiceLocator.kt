@@ -110,9 +110,10 @@ object ServiceLocator {
             historyRepository
             siteSettingsRepository
             tabGroupRepository
-            downloadCenter
             adBlockRepository
             updateRepository  // 惰性建（此刻 appContext 已就绪）
+            // 1.8.0：**不再强制建 downloadCenter**——它会新建 OkHttp 派生客户端并注册接收器，
+            // 而下载只在用户主动下载时才需要。改成首次使用时再建（by lazy 已保证）。
             initialized = true
         }
     }

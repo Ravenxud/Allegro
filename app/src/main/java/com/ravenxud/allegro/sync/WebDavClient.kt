@@ -92,11 +92,7 @@ class WebDavClient(
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
+        fun defaultClient(): OkHttpClient =
+            com.ravenxud.allegro.util.Http.derive(10, 30, 30, followRedirects = true)
     }
 }

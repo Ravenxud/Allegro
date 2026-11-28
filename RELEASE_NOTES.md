@@ -1,3 +1,63 @@
+# 1.8.0-beta
+
+**性能：4 个 OkHttpClient 合并成 1 个 + 下载中心延后初始化。**
+
+## ① 四个 HTTP 客户端 → 一个
+
+原来项目里有 **4 个独立的 `OkHttpClient.Builder()`**：
+
+| 位置 | 超时 | 用途 |
+|---|---|---|
+| `BingWallpaper` | 8s / 15s | 拉必应壁纸 |
+| `DownloadCenter` | 15s / 30s | 文件下载 |
+| `WebDavClient` | 10s / 30s | 同步 |
+| `DesktopDocumentFetcher` | 8s / 12s | 桌面版代理 |
+
+每个 `OkHttpClient` 都自带一套 **Dispatcher 线程池 + ConnectionPool**。
+四个就是四套线程与连接池，空闲时也占内存；而且它们连的是**不同域名却各占一套连接**，无法复用。
+
+现在收敛到 `util/Http.kt`：
+
+```kotlin
+Http.shared                                   // 基础客户端
+Http.derive(8, 15)                            // 派生：只改超时，共用池与线程
+Http.derive(8, 12, followRedirects = false)   // 派生：改重定向策略
+```
+
+派生用 `newBuilder()`——这是 OkHttp 官方推荐做法，**派生实例共享连接池与调度器**，
+所以不同场景仍能有各自超时/重定向策略，但底层只有一套线程。
+
+## ② `DownloadCenter` 移出启动路径
+
+`ServiceLocator.init()` 原来在主线程**强制创建 9 个单例**，其中就包括 `DownloadCenter`——
+而它的构造函数会新建 OkHttp 客户端并注册下载相关组件，**下载却只在用户主动下载时才需要**。
+
+现在移除强制创建，改回首次使用时经 `by lazy` 构造。
+
+## 效果（结构性，无法在此环境实测数字）
+
+- 启动路径少建一个 HTTP 客户端（少一套线程池）
+- 运行期只有一套 OkHttp 线程/连接池，而不是四套
+- 内存与空闲线程数下降
+
+## 一个失败后回退的尝试（记录在案）
+
+我试过把 `pressScale` 从 `Modifier.composed` 改成 `Modifier.Node`（Compose 官方建议，
+能消除 23+ 处微型组合）。但**当前 Compose 版本没有公开 `SuspendingPointerInputModifierNode`**，
+只有内部实现，改 Node 就得自己处理原始指针事件——无法在无真机环境验证手感，
+风险大于收益，已回退。
+
+如果以后要再做，做法是让 Node 实现 `PointerInputModifierNode` 并直接在
+`onPointerEvent(Initial)` 里跟踪按下状态。
+
+## 请验收
+
+1. 必应壁纸是否正常加载（设置 → 壁纸 → 必应）
+2. 下载是否正常（含暂停/继续）
+3. WebDAV 同步是否正常
+4. 桌面版模式是否正常
+5. 冷启动是否有可感知的变快（这个只能体感）
+
 # 1.7.0-beta
 
 **JS 模块资源化：8 个模块从 Kotlin 字符串搬进 assets。**

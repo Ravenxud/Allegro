@@ -24,10 +24,8 @@ object BingWallpaper {
     private const val IMAGE = "bing_wallpaper.jpg"
     private const val ARCHIVE = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN"
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    // 1.8.0：改用共享客户端（派生实例共用连接池与线程池）
+    private val client = com.ravenxud.allegro.util.Http.derive(8, 15)
 
     /** 阻塞调用，必须在 IO 线程执行。 */
     fun load(context: Context): Bitmap? {

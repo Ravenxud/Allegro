@@ -41,11 +41,8 @@ class DownloadCenter(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    // 1.8.0：改用共享客户端（原来这里每次构造 DownloadCenter 都新建一套线程池）
+    private val client = com.ravenxud.allegro.util.Http.derive(15, 30)
 
     private val _progress = MutableStateFlow<Map<Long, DownloadProgress>>(emptyMap())
     val progress: StateFlow<Map<Long, DownloadProgress>> = _progress.asStateFlow()
