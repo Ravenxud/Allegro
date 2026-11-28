@@ -944,7 +944,15 @@ private fun TabCard(
                     }
 
                     // 0.88.1：恢复可靠结构——当前卡片显示全屏快照/缩略图
-                    val preview = if (active) activeShot ?: tab.preview else tab.preview
+                    // 1.16.3：**active 卡片也用缩略图**（不用整窗 activeShot）。
+                    //
+                    // 日志证明两张卡片布局一致（h=871），但 active 图片仍撑高预览区。
+                    // 唯一剩下的差异：active 用的是整窗大图（1080×2400），其他是小缩略图（480）。
+                    // 现在统一用 tab.preview（480 宽缩略图），彻底消除 intrinsic 尺寸差异。
+                    //
+                    // 代价：active 预览清晰度略低（480px），但缩略图本来就够用。
+                    // 转场飞行图仍用整窗大图（那是另一层，不受影响）。
+                    val preview = tab.preview
                     if (preview != null) {
                         // 1.14.8：**回到 Crop**（填满卡片，不留白边）。
                         // 1.14.7 误改成 Fit，导致左右出现白边。
