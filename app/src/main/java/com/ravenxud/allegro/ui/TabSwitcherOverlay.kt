@@ -197,7 +197,10 @@ fun TabSwitcherOverlay(
         val padPx = 12f * density.density
         val gapPx = 8f * density.density
         val cardWidthPx = (screenWidth - padPx * 2 - gapPx) / 2f
-        val cardHeightPx = cardWidthPx / 0.72f + 26f * density.density
+        // 1.14.4：卡片比例**匹配屏幕比例**（与截图一致），不再用固定的 0.72。
+        // 屏幕比例 = 宽/高；截图也是这个比例 → 不需要裁剪，比例天然一致。
+        val screenRatio = screenWidth / screenHeight.coerceAtLeast(1f)
+        val cardHeightPx = cardWidthPx / screenRatio + 26f * density.density
 
         // 1) 背景：主题底色 + 淡模糊截图（0.88.1 恢复可靠结构，不挖洞）
         Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
@@ -429,6 +432,7 @@ internal fun gridCardRect(
     index: Int,
     density: Float,
     topInset: Float = 0f,
+    screenRatio: Float = width.toFloat() / height.coerceAtLeast(1),
 ): Rect {
     if (width <= 0) return Rect.Zero
     val pad = 12f * density
@@ -436,7 +440,8 @@ internal fun gridCardRect(
     val header = (56f + 12f) * density
     val cardWidth = (width - pad * 2 - spacing) / 2f
     // 目标矩形只取「预览框」：标题在卡外，若把标题算进来，飞行图会盖住下面的标题
-    val cardHeight = cardWidth / 0.72f
+    // 1.14.4：与屏幕比例一致
+    val cardHeight = cardWidth / screenRatio
     val row = index / 2
     val col = index % 2
     val left = pad + col * (cardWidth + spacing)
@@ -850,7 +855,12 @@ private fun TabCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(0.72f)
+                        // 1.14.4：与屏幕比例一致（截图比例 = 屏幕比例）
+                        .aspectRatio(
+                            androidx.compose.ui.platform.LocalConfiguration.current.let {
+                                it.screenWidthDp.toFloat() / it.screenHeightDp.coerceAtLeast(1)
+                            },
+                        )
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
