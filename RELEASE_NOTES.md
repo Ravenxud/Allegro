@@ -1,3 +1,41 @@
+# 1.13.3-beta
+
+**标签页转场锁：动画播放期间禁止再次操作（修"有概率出现重复卡片"）。**
+
+## 症状
+
+截图里标注 5 个标签，却渲染出 6 张卡片——快速连点两张卡片时，
+抓帧与状态更新交错，导致卡片重复/错配。
+
+## 根因
+
+`onSelect` 里直接 `controller.selectTab(id)` + `showTabs = false`，
+**没有任何防重入**。快速连点会连切多个标签，抓帧回调与新状态交错。
+
+## 修法：转场锁
+
+```kotlin
+val tabsBusy = remember { mutableStateOf(false) }
+fun tabsTransitioning(): Boolean = tabsBusy.value
+
+LaunchedEffect(showTabs) {
+    tabsBusy.value = true          // 转场开始上锁
+    // ... 逐帧驱动 ...
+    if (tabsSpring.isSettled(elapsed)) {
+        tabsBusy.value = false     // 转场结束解锁
+    }
+}
+```
+
+所有标签页操作（选择/关闭/新建/隐身/恢复）都先检查 `!tabsTransitioning()`，
+转场期间点击直接忽略。
+
+## 请验收
+
+1. **快速连点两张卡片** —— 是否不再出现重复卡片
+2. 转场期间点背景/新建/隐身 —— 是否**不响应**（动画播放完才生效）
+3. 正常操作（等动画结束再点）—— 是否**照常工作**
+
 # 1.13.2-beta
 
 **一镜到底：转场期间只有一份内容在动，去掉交叉淡化。**

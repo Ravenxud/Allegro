@@ -395,6 +395,13 @@ fun BrowserScreen(
         )
     }
     val tabsProgress = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // 1.13.3：**转场锁** —— 动画播放期间禁止再次操作标签页。
+    //
+    // 症状：快速连点两张卡片 → 连续切两个标签，抓帧与状态更新交错 → 卡片重复/错配。
+    // 原因：onSelect 直接调 selectTab + 关面板，没有任何防重入。
+    // 修法：转场期间（progress 不在 0/1 端点）锁住所有标签页操作。
+    val tabsBusy = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    fun tabsTransitioning(): Boolean = tabsBusy.value
     val tabsScope = androidx.compose.runtime.rememberCoroutineScope()
     var tabsJob: kotlinx.coroutines.Job? = null
 
@@ -403,10 +410,12 @@ fun BrowserScreen(
         tabsJob?.cancel()
         if (reduceMotion) {
             tabsProgress.floatValue = if (showTabs) 1f else 0f
+            tabsBusy.value = false
             return@LaunchedEffect
         }
         val startValue = tabsProgress.floatValue
         val targetValue = if (showTabs) 1f else 0f
+        tabsBusy.value = true          // 开锁
         val startTime = android.os.SystemClock.uptimeMillis()
         tabsJob = tabsScope.launch {
             while (true) {
@@ -415,6 +424,7 @@ fun BrowserScreen(
                 tabsProgress.floatValue = startValue + (targetValue - startValue) * progress
                 if (tabsSpring.isSettled(elapsed)) {
                     tabsProgress.floatValue = targetValue   // 精确到位
+                    tabsBusy.value = false                 // 解锁
                     break
                 }
                 androidx.compose.runtime.withFrameNanos { }
@@ -1363,6 +1373,8 @@ fun BrowserScreen(
         progressProvider = { tabsProgress.floatValue },
         state = state,
         onSelect = { id ->
+            // 1.13.3：转场期间忽略点击（防止连点导致状态交错、卡片重复）
+            if (!tabsTransitioning()) {
             controller.selectTab(id)
             // 0.86.5：选中哪张就放大哪张——快照换成被点页的缩略图（与卡片上显示的一致），
             // 窗口目标 = 新 active 的卡片位；抓不到缩略图再抓全屏快照兜底
@@ -1372,11 +1384,12 @@ fun BrowserScreen(
             tabsFullShotTabId = id
             shotSeq.intValue++
             showTabs = false
+            }
         },
-        onClose = { controller.closeTab(it) },
-        onNew = { controller.openTab("about:blank"); showTabs = false },
-        onNewIncognito = { controller.openTab("about:blank", incognito = true); showTabs = false },
-        onReopen = { controller.restoreLastClosed(); showTabs = false },
+        onClose = { if (!tabsTransitioning()) controller.closeTab(it) },
+        onNew = { if (!tabsTransitioning()) { controller.openTab("about:blank"); showTabs = false } },
+        onNewIncognito = { if (!tabsTransitioning()) { controller.openTab("about:blank", incognito = true); showTabs = false } },
+        onReopen = { if (!tabsTransitioning()) { controller.restoreLastClosed(); showTabs = false } },
         recentClosed = recentClosed,
         onRestoreClosed = { entity ->
             com.ravenxud.allegro.util.DiagLog.log("restore-closed", entity.url)
