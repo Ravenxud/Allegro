@@ -1136,7 +1136,22 @@ fun BrowserScreen(
                             // 1.13.2：GONE → INVISIBLE。
                             // GONE 会把 View 从布局移除（尺寸变 0），恢复时要重新布局；
                             // INVISIBLE 保留在视图树（尺寸不变），只是不可见——转场更平滑。
-                            view.visibility = if (overlayActive) View.INVISIBLE else View.VISIBLE
+                            // 1.14.0：**暂停网页方案**。
+                            //
+                            // 标签页打开时把活动 WebView 缩小成卡片大小（真实内容），
+                            // 而不是用截图——截图是"整窗"比例，与卡片 0.72 宽高比不匹配 → 压扁。
+                            //
+                            // 实现：
+                            //   - 标签页打开时，WebView 缩小到卡片大小（真实网页，比例正确）
+                            //   - 其他标签仍用截图（它们不在视图树里）
+                            //   - 关闭时恢复全屏
+                            if (showTabs) {
+                                // 标签页打开：缩成卡片（真实内容）
+                                view.visibility = View.VISIBLE
+                                // 缩放由 graphicsLayer 控制（见下方 modifier）
+                            } else {
+                                view.visibility = View.VISIBLE
+                            }
                             // 宿主是 PullRefreshLayout（FrameLayout 子类），WebView 在它内部。
                             fun eachWebView(v: android.view.View, action: (android.webkit.WebView) -> Unit) {
                                 if (v is android.webkit.WebView) action(v)
@@ -1159,7 +1174,14 @@ fun BrowserScreen(
                                 val s2 = 1f - 0.06f * p
                                 scaleX = s2
                                 scaleY = s2
-
+                                // 1.14.0：标签页打开时**活动网页缩成卡片**（真实内容，不是截图）。
+                                // 缩小到约 45% 宽（两列网格的单卡宽度），并下移给卡片标题留位。
+                                val tp = tabsProgress.floatValue
+                                val s3 = 1f - 0.55f * tp          // 缩到 45%（≈卡片宽）
+                                scaleX = s3
+                                scaleY = s3
+                                translationY = 24.dp.toPx() * tp  // 下移一点，避开顶部标题
+                                alpha = 1f - 0.05f * tp            // 几乎不透明（真实内容）
                             },
                     )
 
