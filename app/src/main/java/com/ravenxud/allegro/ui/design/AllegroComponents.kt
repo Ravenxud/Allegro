@@ -286,7 +286,14 @@ fun AllegroRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.SpacingS),
     ) {
         leadingIcon?.let {
-            Icon(it, contentDescription = null, modifier = Modifier.size(Dimens.Icon))
+            Icon(
+                imageVector = it,
+                contentDescription = null,
+                modifier = Modifier.size(Dimens.Icon),
+                // 1.11.0 主色点缀：行首图标用主题色（85%），
+                // 让列表有稳定的色彩锚点，而不是一排同样的黑图标
+                tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.85f),
+            )
             Spacer(Modifier.width(Dimens.SpacingXS))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
