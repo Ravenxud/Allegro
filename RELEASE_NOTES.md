@@ -1,3 +1,57 @@
+# 1.11.7-beta
+
+**按截图反馈修三处：字号、贴边、进度环形状。**
+
+## ① 字号 15sp → 14sp
+
+截图里「搜索或输入网址」字高约 50px，胶囊内高约 155px，占 32%，仍然偏大。
+降到 **14sp**（约 45px，占 29%）。
+
+## ② 文字不再贴边
+
+TextField 之前没有任何水平内边距，文字从胶囊左边缘 6dp 处就开始了。
+现在加：
+
+```kotlin
+.padding(start = 20.dp, end = 6.dp)
+```
+
+左侧 20dp 让文字离开胶囊圆头，右侧 6dp 留给 trailing 图标。
+
+## ③ 进度环形状：改为与胶囊**共用同一个 Shape**
+
+之前是手算半径（`height/2 - inset`），圆形接近但不等于胶囊的 50% 圆角——
+尤其宽度变化时两端不是完美半圆。
+
+现在：
+
+```kotlin
+val pillShape = RoundedCornerShape(percent = 50)
+
+Box(
+    Modifier
+        .clip(pillShape)                    // 底
+        .drawWithContent {
+            drawContent()
+            // 环也用 pillShape 生成轮廓，再向内缩 inset
+            val outline = pillShape.createOutline(size - inset*2, layoutDirection, this)
+            Path().apply { addOutline(outline); translate(inset, inset) }
+        }
+)
+```
+
+**同一个 Shape 对象**同时决定 clip 与环路径，所以二者在任何尺寸下都严格一致。
+
+## 预期看到什么
+
+1. 「搜索或输入网址」明显变小，左侧离胶囊边缘约 20dp
+2. 加载时蓝环**贴着胶囊内缘**，两端也是半圆
+3. 环的粗细仍是 2.5dp
+
+## 如果字号还想调
+
+14sp 可视需要下探到 13sp。告诉我方向即可——这次不再盲改，按你的截图逐项对。
+
 # 1.11.6-beta
 
 **架构性重做：胶囊由我们自己画，不再依赖 TextField 的背景。**

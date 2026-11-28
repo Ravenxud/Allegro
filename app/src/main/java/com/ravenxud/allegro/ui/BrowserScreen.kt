@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.clip
@@ -834,6 +835,10 @@ fun BrowserScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    // 1.11.7：胶囊形状只定义一次——clip 与进度环共用同一个 Shape，
+                                    // 从机制上保证环与底完全一致（手算半径永远差一点）
+                                    val pillShape =
+                                        androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)
                                     Box(
                                         Modifier
                                             .weight(1f)
@@ -852,7 +857,7 @@ fun BrowserScreen(
                                             // 所以白底和进度环都不可能贴合。现在分离：
                                             //   Box  = 胶囊底 + 进度环（完全我们控制）
                                             //   TextField = 只负责文字/光标（背景透明）
-                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(percent = 50))
+                                            .clip(pillShape)
                                             .background(barColor.copy(alpha = 0.96f))
                                             .drawWithContent {
                                                 drawContent()
@@ -864,18 +869,19 @@ fun BrowserScreen(
                                                     val inset = 1.dp.toPx() + stroke / 2f
                                                     val cacheKey = size.width to size.height
                                                     val measure = if (ringCacheKey != cacheKey) {
+                                                        // 1.11.7：用**与 clip 完全相同的 Shape** 生成轮廓，
+                                                        // 再按 stroke 向内缩，环的形状必然等于胶囊。
+                                                        val outline = pillShape.createOutline(
+                                                            androidx.compose.ui.geometry.Size(
+                                                                size.width - inset * 2f,
+                                                                size.height - inset * 2f,
+                                                            ),
+                                                            layoutDirection,
+                                                            this,
+                                                        )
                                                         val path = androidx.compose.ui.graphics.Path().apply {
-                                                            addRoundRect(
-                                                                androidx.compose.ui.geometry.RoundRect(
-                                                                    left = inset,
-                                                                    top = inset,
-                                                                    right = size.width - inset,
-                                                                    bottom = size.height - inset,
-                                                                    // 1.11.6：胶囊形——半径取高度的一半，天然贴合
-                                                                    radiusX = (size.height / 2f - inset).coerceAtLeast(0f),
-                                                                    radiusY = (size.height / 2f - inset).coerceAtLeast(0f),
-                                                                ),
-                                                            )
+                                                            addOutline(outline)
+                                                            translate(androidx.compose.ui.geometry.Offset(inset, inset))
                                                         }
                                                         androidx.compose.ui.graphics.PathMeasure().also {
                                                             it.setPath(path, false)
@@ -927,6 +933,8 @@ fun BrowserScreen(
                                             onValueChange = { field = it },
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                // 1.11.7：文字不再贴着胶囊边缘（截图反馈"靠近边缘"）
+                                                .padding(start = 20.dp, end = 6.dp)
                                                 .onFocusChanged { focused = it.isFocused },
                                             singleLine = true,
                                             label = stringResource(R.string.address_hint),
@@ -941,9 +949,8 @@ fun BrowserScreen(
                                             insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
                                             // 1.11.5：地址栏字号 17sp 偏大（几乎顶满胶囊），收到 15sp
                                             textStyle = androidx.compose.ui.text.TextStyle(
-                                                // 15sp：字高约占胶囊内高 28%，留出呼吸；
-                                                // 16sp 会显得顶满（截图反馈"内部字太大"）
-                                                fontSize = 15.sp,
+                                                // 1.11.7：15sp 仍偏大（截图反馈），降到 14sp
+                                                fontSize = 14.sp,
                                             ),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = { submit() }),
