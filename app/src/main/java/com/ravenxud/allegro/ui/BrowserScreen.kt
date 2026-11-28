@@ -864,8 +864,9 @@ fun BrowserScreen(
                                                                     top = inset,
                                                                     right = size.width - inset,
                                                                     bottom = size.height - inset,
-                                                                    radiusX = 22.dp.toPx() - inset,
-                                                                    radiusY = 22.dp.toPx() - inset,
+                                                                    // 1.11.5：与胶囊圆角一致（原来写 22dp，比胶囊的 24dp 小）
+                                                                    radiusX = 24.dp.toPx() - inset,
+                                                                    radiusY = 24.dp.toPx() - inset,
                                                                 ),
                                                             )
                                                         }
@@ -923,8 +924,16 @@ fun BrowserScreen(
                                             singleLine = true,
                                             label = stringResource(R.string.address_hint),
                                             useLabelAsPlaceholder = true,
-                                            cornerRadius = 22.dp,
+                                            // 1.11.5：圆角统一 24dp —— 原来 TextField=22、胶囊 clip=24、
+                                            // 进度环=22，三种值导致进度环看起来"方角、不贴合"。
+                                            cornerRadius = 24.dp,
                                             insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
+                                            // 1.11.5：地址栏字号 17sp 偏大（几乎顶满胶囊），收到 15sp
+                                            textStyle = androidx.compose.ui.text.TextStyle(
+                                                // 15sp：字高约占胶囊内高 28%，留出呼吸；
+                                                // 16sp 会显得顶满（截图反馈"内部字太大"）
+                                                fontSize = 15.sp,
+                                            ),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = { submit() }),
                                             trailingIcon = {
