@@ -1,6 +1,7 @@
 package com.ravenxud.allegro.ui.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -199,7 +200,17 @@ fun AllegroCard(
             )
         }
         when (variant) {
-            AllegroCardVariant.Solid -> Surface(shape = Shapes.Card, color = MiuixTheme.colorScheme.surface) {
+            AllegroCardVariant.Solid -> Surface(
+                shape = Shapes.Card,
+                color = MiuixTheme.colorScheme.surface,
+                // 1.10.0：纯色卡片"像贴纸"——加一道 1dp 极淡描边，
+                // 让卡片从背景上"浮"起来一点，而不是只有色差。
+                modifier = Modifier.border(
+                    width = 1.dp,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                    shape = Shapes.Card,
+                ),
+            ) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)
             }
             AllegroCardVariant.Glass -> {
@@ -280,6 +291,7 @@ fun AllegroRow(
             Text(
                 text = title,
                 fontSize = TypeScale.Body,
+                fontWeight = TypeScale.RowWeight,   // 1.10.0：行标题加重，与副文案拉开层次
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MiuixTheme.colorScheme.onSurface,

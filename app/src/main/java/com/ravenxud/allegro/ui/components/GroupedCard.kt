@@ -2,6 +2,7 @@ package com.ravenxud.allegro.ui.components
 
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,8 @@ fun GroupedCard(
             .fillMaxWidth()
             .clip(Shapes.Card)
             .background(MiuixTheme.colorScheme.surface)
+            // 1.10.0：与设置页一致的 1dp 淡描边
+            .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f), Shapes.Card)
             .padding(vertical = 2.dp),
         content = content,
     )

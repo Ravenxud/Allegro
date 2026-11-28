@@ -64,4 +64,18 @@ object TypeScale {
 
     /** 网格标签、极小说明。 */
     val Caption = 12.sp
+
+    // ---- 字重（1.10.0）----
+    //
+    // 原来全项目几乎不用 FontWeight（只有 3 处），所以四档字号看着"层级平"。
+    // 现在把字重也纳入令牌：标题/行标题各加一档，正文保持 Normal。
+
+    /** 页面标题：比正文重一档，锚定页面。 */
+    val TitleWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+
+    /** 行标题：Medium，与副文案拉开层级但不抢视线。 */
+    val RowWeight = androidx.compose.ui.text.font.FontWeight.Medium
+
+    /** 正文/副文案。 */
+    val BodyWeight = androidx.compose.ui.text.font.FontWeight.Normal
 }

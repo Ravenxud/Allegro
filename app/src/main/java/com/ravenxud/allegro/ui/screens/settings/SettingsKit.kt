@@ -2,6 +2,7 @@ package com.ravenxud.allegro.ui.screens.settings
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +83,12 @@ fun SettingGroup(
             .then(if (animateHeight) Modifier.animateContentSize() else Modifier)
             .clip(Shapes.Card)
             .background(MiuixTheme.colorScheme.surface)
+            // 1.10.0：加一道极淡描边，让分组卡从背景里"浮"出来（原来只有色差，像贴纸）
+            .border(
+                width = 1.dp,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                shape = Shapes.Card,
+            )
             .padding(vertical = 2.dp),
     ) {
         rows.forEachIndexed { index, row ->
@@ -108,7 +115,9 @@ fun SettingsSectionHeader(section: SettingsSection) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+            // 1.10.0：留白节奏——分组标题上方留大一点（16dp），下方收紧（6dp），
+            // 让"标题 → 卡片"形成一组，组与组之间有呼吸感。
+            .padding(start = 6.dp, top = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -129,6 +138,7 @@ fun SettingsSectionHeader(section: SettingsSection) {
         Text(
             text = section.title,
             fontSize = TypeScale.Secondary,
+            fontWeight = TypeScale.RowWeight,   // 1.10.0：分组标题加重，形成层级
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
