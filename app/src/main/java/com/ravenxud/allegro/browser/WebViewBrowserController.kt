@@ -77,6 +77,15 @@ class WebViewBrowserController(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * 1.14.9：抓帧用的后台作用域。
+     *
+     * 原来每次抓帧都 `CoroutineScope(Dispatchers.Default).launch` ——
+     * 那个 scope 无人取消，页面反复开关会累积协程（审查发现）。
+     * 现在共用一个跟随控制器生命周期的 scope。
+     */
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(BrowserState())
     override val state: StateFlow<BrowserState> = _state.asStateFlow()
 
@@ -164,9 +173,20 @@ class WebViewBrowserController(
      * 抓一张首页整窗图，赋给所有 about:blank 标签（共用同一 Bitmap，省内存）。
      */
     override fun setBlankPreviews(bitmap: Bitmap) {
+        // 1.14.9：**先缩小再共用**。
+        // 原来直接把整窗 full（~10MB）塞进所有 about:blank 标签，
+        // 内存常驻且绕过了"卡片只需要小图"的事实。
+        // 现在缩到 480 宽（与预览缓存同规格），几百 KB 级。
+        val maxW = 480
+        val shared = if (bitmap.width > maxW) {
+            val h = (bitmap.height * (maxW.toFloat() / bitmap.width)).toInt().coerceAtLeast(1)
+            runCatching { Bitmap.createScaledBitmap(bitmap, maxW, h, true) }.getOrDefault(bitmap)
+        } else {
+            bitmap
+        }
         _state.value.tabs.filter { it.url == "about:blank" }.forEach { tab ->
-            previewCache.put(tab.id, bitmap, persist = false)
-            updateTab(tab.id) { it.copy(preview = bitmap) }
+            previewCache.put(tab.id, shared, persist = false)
+            updateTab(tab.id) { it.copy(preview = shared) }
         }
     }
 
@@ -1226,7 +1246,7 @@ class WebViewBrowserController(
         // 模糊与缩放在后台线程执行，主线程只发布最终图
         requestCopy(window, android.graphics.Rect(0, 0, decor.width, decor.height)) { bitmap ->
             if (bitmap == null) return@requestCopy onReady(null, null)
-            CoroutineScope(Dispatchers.Default).launch {
+            ioScope.launch {
                 // blurForSheet 会 recycle 入参原图 → full 必须先复制副本（后台线程，主线程零成本）
                 // 1.14.6：**不再裁剪**——保持整窗截图（屏幕比例）。
                 // 裁剪会让图片比例(0.72)与屏幕(0.45)不同，转场时 Crop 必须放大 1.6 倍填满

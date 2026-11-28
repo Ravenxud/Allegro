@@ -402,12 +402,16 @@ fun BrowserScreen(
     // 修法：转场期间（progress 不在 0/1 端点）锁住所有标签页操作。
     val tabsBusy = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     fun tabsTransitioning(): Boolean = tabsBusy.value
-    val tabsScope = androidx.compose.runtime.rememberCoroutineScope()
-    var tabsJob: kotlinx.coroutines.Job? = null
 
-    // 转场驱动：showTabs 变化时重启弹簧动画
+    // 转场驱动：showTabs 变化时重启弹簧动画。
+    //
+    // 1.14.9（审查修复）：
+    //   1) 不再用 `tabsScope.launch` + 普通 `var tabsJob` —— 那个 var 每次重组都会重置成 null，
+    //      `cancel()` 实际无效；而且绕过 LaunchedEffect 的自动取消。
+    //      现在直接用 LaunchedEffect 自己的协程作用域（key 变化/离开组合时自动取消）。
+    //   2) `tabsBusy` 用 try/finally 归零 —— 原来只在"正常收束"分支解锁，
+    //      协程被取消时锁永远是 true → **卡片点击永久失效**。
     androidx.compose.runtime.LaunchedEffect(showTabs) {
-        tabsJob?.cancel()
         if (reduceMotion) {
             tabsProgress.floatValue = if (showTabs) 1f else 0f
             tabsBusy.value = false
@@ -415,20 +419,22 @@ fun BrowserScreen(
         }
         val startValue = tabsProgress.floatValue
         val targetValue = if (showTabs) 1f else 0f
-        tabsBusy.value = true          // 开锁
-        val startTime = android.os.SystemClock.uptimeMillis()
-        tabsJob = tabsScope.launch {
+        tabsBusy.value = true
+        try {
+            val startTime = android.os.SystemClock.uptimeMillis()
             while (true) {
                 val elapsed = (android.os.SystemClock.uptimeMillis() - startTime).toFloat()
                 val progress = tabsSpring.valueAt(elapsed)
                 tabsProgress.floatValue = startValue + (targetValue - startValue) * progress
                 if (tabsSpring.isSettled(elapsed)) {
                     tabsProgress.floatValue = targetValue   // 精确到位
-                    tabsBusy.value = false                 // 解锁
                     break
                 }
                 androidx.compose.runtime.withFrameNanos { }
             }
+        } finally {
+            // 无论正常结束还是被取消，都要解锁，否则点击永久失效
+            tabsBusy.value = false
         }
     }
 
@@ -1145,13 +1151,10 @@ fun BrowserScreen(
                             //   - 标签页打开时，WebView 缩小到卡片大小（真实网页，比例正确）
                             //   - 其他标签仍用截图（它们不在视图树里）
                             //   - 关闭时恢复全屏
-                            if (showTabs) {
-                                // 标签页打开：缩成卡片（真实内容）
-                                view.visibility = View.VISIBLE
-                                // 缩放由 graphicsLayer 控制（见下方 modifier）
-                            } else {
-                                view.visibility = View.VISIBLE
-                            }
+                            // 1.14.9：去掉 if/else 两支都是 VISIBLE 的死代码（审查发现）。
+                            // 标签面板期间网页保持可见（下面没有"缩成卡片"的 graphicsLayer，
+                            // 那个方案 1.14.0 已回退），靠 0.26 淡图 + scrim 覆盖。
+                            view.visibility = View.VISIBLE
                             // 宿主是 PullRefreshLayout（FrameLayout 子类），WebView 在它内部。
                             fun eachWebView(v: android.view.View, action: (android.webkit.WebView) -> Unit) {
                                 if (v is android.webkit.WebView) action(v)
