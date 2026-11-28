@@ -907,6 +907,20 @@ private fun TabCard(
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
+                    // 1.15.5：**选中态淡罩移到最底层**（在 Image 之前）。
+                    //
+                    // 你反馈"只有蓝框那张（active）完全没 X" → 锁定是 active 分支造成的。
+                    // 原来那个 Box 同时画 background(6%) + border(2dp)，作为子项绘在 Image 之后；
+                    // 虽然很淡，但它确实是 active 独有的额外一层。
+                    // 现在拆开：淡罩放在最底层（绝不遮挡），描边仍留在最上层。
+                    if (active) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.06f)),
+                        )
+                    }
+
                     // 0.88.1：恢复可靠结构——当前卡片显示全屏快照/缩略图
                     val preview = if (active) activeShot ?: tab.preview else tab.preview
                     if (preview != null) {
@@ -943,10 +957,10 @@ private fun TabCard(
                     // 选中态：0.85.4 精致化——描边更醒目（2dp / 85%），加 6% 主题色淡罩，
                     // 当前标签一眼可辨；仍不用粗蓝框、不加外部阴影（沿用既有决策）
                     if (active) {
+                        // 1.15.5：只画描边（淡罩已移到最底层）
                         Box(
                             Modifier
                                 .matchParentSize()
-                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.06f))
                                 .border(
                                     2.dp,
                                     MiuixTheme.colorScheme.primary.copy(alpha = 0.85f),
