@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -333,8 +334,13 @@ fun TabSwitcherOverlay(
         if (flightBmp != null && screenWidth > 0f && progressProvider() < 0.999f) {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             val activeIdx2 = state.tabs.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
+            // 1.14.3：**布局缩放**——用 `layout` 改变窗口大小，内容用 Crop 保持比例。
+            //
+            // 原来用 `graphicsLayer` 缩放（scaleX/scaleY）——窗口在变形，图片被拉伸。
+            // 现在：窗口大小随进度变化（lerpRect），内容用 Crop 裁切填充，
+            // "缩小"是窗口变小、内容被裁剪，**不是内容被拉伸**。
             Box(
-                Modifier.graphicsLayer {
+                Modifier.layout { measurable, _ ->
                     val p = pp().coerceIn(0f, 1f)
                     val lastP = flightDir[0]
                     if (p != lastP) { flightDir[1] = if (p > lastP) 1f else -1f; flightDir[0] = p }
@@ -342,19 +348,20 @@ fun TabSwitcherOverlay(
                     val start = Rect(0f, 0f, screenWidth, screenHeight)
                     val target = gridCardRect(screenWidth.toInt(), screenHeight.toInt(), activeIdx2, density.density, statusTop)
                     val rect = lerpRect(start, target, e)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left
-                    translationY = rect.top
-                    scaleX = rect.width / start.width.coerceAtLeast(1f)
-                    scaleY = rect.height / start.height.coerceAtLeast(1f)
-                    // 1.12.0：进出场共用同一条淡出曲线，避免"进快出慢/进慢出快"的方向割裂
-                    // 1.13.2：**始终不透明**（一镜到底）。
-                    // 原来在转场末端淡出（cubic ease-out），与真实页面交叉淡化 → 两层。
-                    // 现在：转场期间只有截图在动，真实页面在转场结束后才出现。
+                    // 窗口大小 = 插值后的矩形（不是缩放，是真实尺寸变化）
+                    val w = rect.width.toInt().coerceAtLeast(1)
+                    val h = rect.height.toInt().coerceAtLeast(1)
+                    layout(w, h) {
+                        // 位置也随进度插值
+                        measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                            .place(rect.left.toInt(), rect.top.toInt())
+                    }
+                }.graphicsLayer {
+                    // 圆角与透明度仍在 graphicsLayer（轻量）
+                    val p = pp().coerceIn(0f, 1f)
                     alpha = 1f
                     clip = true
-                    // 1.12.0：圆角也用同一进度平滑变化，不再在 e=0.3 处跳变
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(p))
                 },
             ) {
                 Box(

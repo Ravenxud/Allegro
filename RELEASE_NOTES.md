@@ -1,3 +1,41 @@
+# 1.14.3-beta
+
+**修拉伸与硬切：改为「布局缩放」——窗口变小，内容被裁剪，不是被拉伸。**
+
+## 根因
+
+原来用 `graphicsLayer` 的 `scaleX/scaleY` 缩放——**窗口在变形**，图片被拉伸。
+转场结束时从拉伸态直接跳到正常卡片 → 硬切。
+
+## 改法：布局缩放
+
+```kotlin
+Modifier.layout { measurable, _ ->
+    val rect = lerpRect(start, target, progress)
+    val w = rect.width.toInt()
+    val h = rect.height.toInt()
+    layout(w, h) {                    // 窗口真实尺寸变化（不是缩放）
+        measurable.measure(Constraints.fixed(w, h)).place(rect.left, rect.top)
+    }
+}
+```
+
+- **窗口大小随进度变化**（lerpRect 插值）
+- 内容用 `Crop`（裁切填充，**保持比例**）
+- "缩小"是**窗口变小、内容被裁剪**，不是内容被拉伸
+
+## 预期看到什么
+
+1. 转场时网页**保持原比例**（不再拉伸）
+2. "缩小"是**窗口变小、内容被裁剪**（像相机取景框缩小）
+3. 转场结束**无硬切**（窗口平滑过渡到卡片大小）
+
+## 请验收
+
+1. 转场时网页**是否保持比例**（不再拉伸）
+2. "缩小"是否**像裁剪**（窗口变小，内容被裁）
+3. 转场结束是否**无硬切**
+
 # 1.14.2-beta
 
 **修比例不对 + 滞留：两个根因都找到了。**
