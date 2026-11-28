@@ -858,27 +858,12 @@ private fun TabCard(
                 .pressScale()
                 .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                 .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f))
-                // 1.15.3：**自己实现 tap 并判断区域**，不再依赖子项按钮的事件。
-                //
-                // 根因（折腾了 5 版才确认）：卡片上有 combinedClickable +
-                // detectHorizontalDragGestures，关闭按钮作为子项，事件会被父级抢走；
-                // 无论怎么调 zIndex / pointerInput，都不稳定。
-                //
-                // 现在：父级 tap 时看坐标——落在右上角 44dp 内就关标签，否则选中。
-                // 子项按钮只做视觉，不再挂 clickable。
-                .pointerInput(tab.id) {
-                    detectTapGestures(
-                        onTap = { offset: androidx.compose.ui.geometry.Offset ->
-                            val hit = 44.dp.toPx()
-                            if (offset.x >= size.width - hit && offset.y <= hit) {
-                                onClose()
-                            } else {
-                                onSelect()
-                            }
-                        },
-                        onLongPress = { onLongPress() },
-                    )
-                }
+                // 1.15.6：恢复成普通点击（关闭按钮已移到标题行，
+                // 不再需要"右上角区域判断"那套 workaround）。
+                .combinedClickable(
+                    onClick = onSelect,
+                    onLongClick = onLongPress,
+                )
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
@@ -1008,48 +993,30 @@ private fun TabCard(
                         color = if (active) MiuixTheme.colorScheme.primary
                         else MiuixTheme.colorScheme.onSurface,
                     )
+
+                    // 1.15.6：**关闭按钮放进标题行**。
+                    //
+                    // 在卡片内层试了 7 版（zIndex / 遮罩顺序 / 手势消费 / 父级坐标判断）
+                    // 都解决不了"active 卡片不显示 X"。
+                    // 现在彻底换位置：与 favicon、标题同排 → 不受图片、遮罩、裁剪、手势影响。
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                            .clickable(onClick = onClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            AllegroIcons.Close,
+                            stringResource(R.string.cd_close),
+                            modifier = Modifier.size(15.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
             }
 
-        }
-
-        // 1.15.4：**按钮移出手势区 Box**（与它同级，父级是 TabCard 根 Box）。
-        // 之前一直在手势区内（它被 .squircle() 裁剪，且父级手势抢事件），
-        // 所以 active 卡片的 X 被裁掉/点不到。
-        // 现在：无裁剪、无手势拦截，align(TopEnd) 直接落在卡片右上角。
-        // 1.15.1：**关闭按钮放在卡片最外层 Box**（与 Column 同级）。
-        // 1.15.0 把它放在预览 Box 内、遮罩之后，活动卡片仍看不到 X；
-        // 放到最外层就不会参与任何内层遮罩的层级计算。
-                            // 1.15.0：关闭按钮移到**所有遮罩之后**（最后绘制 = 最上层）。
-        // 原来它在"选中态遮罩"（matchParentSize 铺满整卡）之前绘制，
-        // 非活动卡片的 X 被遮罩盖住看不见。
-        // （仍在 Box 内，保住 BoxScope 的 align）
-
-        // 0.87.0：48dp 透明命中区（更好点）+ 28dp 视觉圆底（仍轻巧）
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .zIndex(2f)
-                .size(48.dp)
-                // 1.15.4：现在按钮在**根 Box** 内（手势区之外），
-                // 父级手势不再覆盖它 → 可以正常挂自己的 clickable。
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AllegroIcons.Close,
-                    stringResource(R.string.cd_close),
-                    modifier = Modifier.size(14.dp),
-                    tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
-                )
-            }
         }
 
         // 长按菜单：锚定在本卡片旁边（不再是贴底 sheet）
