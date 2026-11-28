@@ -265,7 +265,9 @@ fun AllegroRow(
     val base = modifier
         .fillMaxWidth()
         .heightIn(min = Dimens.RowHeight)
-        .pressScale()
+        // 1.10.1：按下时给一层极淡底色（6%）。
+        // 原来只有缩放、没有颜色反馈，用户感觉"按下没反应"。
+        .pressScale(highlight = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
         .then(
             when {
                 onClick != null && onLongClick != null -> Modifier.combinedClickable(
