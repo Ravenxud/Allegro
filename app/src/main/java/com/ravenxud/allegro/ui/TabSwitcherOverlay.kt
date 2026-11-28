@@ -264,15 +264,15 @@ fun TabSwitcherOverlay(
                     )
                 }
                 .graphicsLayer {
+                    // 1.12.0：网格缩放统一为**与飞行进度同源**的 0.94→1。
+                    // 原来按"有没有截图"切换 0.86 / 0.92 两套基准——
+                    // 切换瞬间两套不同步，就是"缩放割裂"的来源之一。
                     val p = pp()
                     alpha = p
-                    // 没有整窗截图（首次启动 / 标签恢复）时，飞行元素不存在，
-                    // 只靠 0.92→1 会像"纯淡入"；这时把网格的入场幅度加大。
-                    val base = if (stub == null) 0.86f else 0.92f
-                    val scale = if (simplify) 1f else (base + (1f - base) * p)
+                    val scale = if (simplify) 1f else (0.94f + 0.06f * p)
                     scaleX = scale
                     scaleY = scale
-                    translationY = dragOffset + if (stub == null) (1f - p) * 28f else 0f
+                    translationY = dragOffset
                 },
         ) {
             TabGrid(
@@ -343,10 +343,11 @@ fun TabSwitcherOverlay(
                     translationY = rect.top
                     scaleX = rect.width / start.width.coerceAtLeast(1f)
                     scaleY = rect.height / start.height.coerceAtLeast(1f)
-                    alpha = if (flightDir[1] < 0f) (e / 0.15f).coerceIn(0f, 1f) else 1f - ((e - 0.82f) / 0.18f).coerceIn(0f, 1f)
+                    // 1.12.0：进出场共用同一条淡出曲线，避免"进快出慢/进慢出快"的方向割裂
+                    alpha = (1f - e) * (1f - e) * (1f - e)   // cubic ease-out，双向一致
                     clip = true
-                    val rf = smoothstep((e / 0.3f).coerceIn(0f, 1f))
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * rf)
+                    // 1.12.0：圆角也用同一进度平滑变化，不再在 e=0.3 处跳变
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
                 },
             ) {
                 Box(
@@ -753,15 +754,17 @@ private fun TabCard(
             .fillMaxWidth()
             .zIndex(if (dragging) 1f else 0f)
             .graphicsLayer {
-                // 入场：按索引错峰（前 6 张，步长 0.05），alpha 走 smoothstep、scale 带回弹
+                // 1.12.0：**错峰只给透明度，不给缩放**。
+                // 原来卡片的缩放还带 easeOutBack（回弹），与网格整体缩放不同步，
+                // 视觉上"两层缩放打架"。现在卡片只淡出+轻微上移，缩放交给网格整体。
                 val stagger = (cardIndex.coerceAtMost(6)) * 0.05f
                 val raw = ((progressProvider() - stagger) / 0.62f).coerceIn(0f, 1f)
                 val fade = smoothstep(raw)
                 val closeFade = 1f - closingProgress
                 alpha = fade * closeFade
                 translationX = dragOffset.x
-                translationY = dragOffset.y + (1f - fade) * 28f
-                val s0 = if (dragging) 1.04f else (0.92f + 0.08f * easeOutBack(raw))
+                translationY = dragOffset.y + (1f - fade) * 12f
+                val s0 = if (dragging) 1.04f else 1f
                 val s = s0 * (1f - 0.12f * closingProgress)
                 scaleX = s
                 scaleY = s
