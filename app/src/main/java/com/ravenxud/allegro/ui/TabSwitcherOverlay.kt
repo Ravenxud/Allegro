@@ -898,7 +898,9 @@ private fun TabCard(
                                     .current.screenWidthDp.dp.toPx()
                                 val pad = 12.dp.toPx()
                                 val gap = 8.dp.toPx()
-                                ((screenW - pad * 2 - gap) / 2f / 0.72f).toDp()
+                                // 1.15.9：**高度包含标题区**（+34dp）——
+                                // 标题行现在绝对定位在 Box 内部底部，需要给它留出空间。
+                                ((screenW - pad * 2 - gap) / 2f / 0.72f).toDp() + 34.dp
                             },
                         )
                         .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
@@ -991,65 +993,58 @@ private fun TabCard(
                         )
                     }
 
-                }
 
-                Spacer(Modifier.height(4.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    // 0.87.0：留白再分配（上 4 + 下 2 = 原 6dp，行高不变）；
-                    // 水平 8dp 避开圆角裁切（沿用 0.85.5 的安全距离）
+                    // 1.15.9：**标题行放进预览 Box 内部**（align BottomCenter 绝对定位）。
                     //
-                    // 1.15.7：**加不透明背景兜底**。
-                    // active 卡片的预览图（activeShot 整窗大图）会溢出到这一行，
-                    // 把标题和 X 盖住。即使 clipToBounds 失效，这层底色也能保证它们可见。
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MiuixTheme.colorScheme.surface)
-                        .padding(start = 8.dp, end = 8.dp, bottom = 2.dp),
-                ) {
-                    tab.favicon?.let {
-                        Image(
-                            bitmap = it.asImageBitmap(),
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
-                        else tab.title.ifBlank { tab.url },
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = TypeScale.Secondary,
-                        // 0.85.4：当前标签标题加 Medium 字重，层次更清楚
-                        fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
-                        color = if (active) MiuixTheme.colorScheme.primary
-                        else MiuixTheme.colorScheme.onSurface,
-                    )
-
-                    // 1.15.6：**关闭按钮放进标题行**。
-                    //
-                    // 在卡片内层试了 7 版（zIndex / 遮罩顺序 / 手势消费 / 父级坐标判断）
-                    // 都解决不了"active 卡片不显示 X"。
-                    // 现在彻底换位置：与 favicon、标题同排 → 不受图片、遮罩、裁剪、手势影响。
-                    Box(
+                    // 为什么换布局：标题行原本是 Column 的第二个子项，但那条路径被
+                    // LazyGrid 的 item 测量限制住 —— 标题行只分到约 20px，被压扁到
+                    // 文字和 X 都看不见（右侧非 active 卡片正常，因为图片没撑高它）。
+                    // 现在它物理上就在 Box 内，高度由 Box 固定值保证，不可能被裁。
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .size(28.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                            .clickable(onClick = onClose),
-                        contentAlignment = Alignment.Center,
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(MiuixTheme.colorScheme.surface)
+                            .padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
                     ) {
-                        Icon(
-                            AllegroIcons.Close,
-                            stringResource(R.string.cd_close),
-                            modifier = Modifier.size(15.dp),
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tab.favicon?.let {
+                            Image(
+                                bitmap = it.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
+                            else tab.title.ifBlank { tab.url },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = TypeScale.Secondary,
+                            fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
+                            color = if (active) MiuixTheme.colorScheme.primary
+                            else MiuixTheme.colorScheme.onSurface,
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                .clickable(onClick = onClose),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                AllegroIcons.Close,
+                                stringResource(R.string.cd_close),
+                                modifier = Modifier.size(14.dp),
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
+
             }
 
         }
