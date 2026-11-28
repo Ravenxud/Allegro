@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui
 
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -855,6 +856,13 @@ private fun TabCard(
         Box(
             Modifier
                 .fillMaxWidth()
+                // 1.16.0 诊断：记录每张卡片的实际尺寸（一次性，定位完就删）
+                .onGloballyPositioned { c ->
+                    com.ravenxud.allegro.util.DiagLog.log(
+                        "tabcard",
+                        "active=$active h=${c.size.height} w=${c.size.width}",
+                    )
+                }
                 .pressScale()
                 .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
                 .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f))
@@ -932,21 +940,31 @@ private fun TabCard(
                     if (preview != null) {
                         // 1.14.8：**回到 Crop**（填满卡片，不留白边）。
                         // 1.14.7 误改成 Fit，导致左右出现白边。
-                        Image(
-                            bitmap = preview.asImageBitmap(),
-                            contentDescription = null,
-                            // 1.15.7：**fillMaxSize → matchParentSize**（根治）。
-                            //
-                            // `fillMaxSize` 会让 Image 的固有尺寸**参与父级测量**：
-                            // active 卡片用的是整窗大图（1080×2400），固有高度远大于
-                            // aspectRatio(0.72f) 算出的高度 → 把 Box 撑高 → 图片溢出到
-                            // 下方标题行，把标题和 X 全盖住。
-                            //
-                            // `matchParentSize` 不参与父级尺寸计算，只填满父级 →
-                            // 预览区高度严格由 aspectRatio 决定，图片绝不可能溢出。
+                        // 1.16.0：**Image → Canvas.drawImage**（彻底根治）。
+                        //
+                        // 试过 fillMaxSize / matchParentSize / 固定高度 / 移进 Box，
+                        // active 卡片的图片始终比非 active 高约 75px —— 说明
+                        // `Image` 组件仍在参考 Bitmap 的 intrinsic 尺寸/density
+                        // （activeShot 是整窗大图 1080×2400，tab.preview 是小缩略图）。
+                        //
+                        // `drawImage(dstSize=...)` 直接按目标尺寸绘制，**完全不参与布局**，
+                        // 无论 Bitmap 多大都不会改变卡片高度。
+                        androidx.compose.foundation.Canvas(
                             modifier = Modifier.matchParentSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+                        ) {
+                            val img = preview.asImageBitmap()
+                            drawImage(
+                                image = img,
+                                srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                                srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
+                                dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                                dstSize = androidx.compose.ui.unit.IntSize(
+                                    size.width.toInt().coerceAtLeast(1),
+                                    size.height.toInt().coerceAtLeast(1),
+                                ),
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                            )
+                        }
                     } else {
                         // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）
                         Box(
@@ -1004,6 +1022,12 @@ private fun TabCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onGloballyPositioned { c ->
+                                com.ravenxud.allegro.util.DiagLog.log(
+                                    "tabtitle",
+                                    "active=$active h=${c.size.height} w=${c.size.width}",
+                                )
+                            }
                             .fillMaxWidth()
                             .background(MiuixTheme.colorScheme.surface)
                             .padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),

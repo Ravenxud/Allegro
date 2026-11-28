@@ -1,3 +1,65 @@
+# 1.16.0-beta
+
+**图片改用 Canvas.drawImage（强制目标尺寸）+ 加尺寸诊断日志。**
+
+## 你 1.15.9 的截图暴露了最后一块拼图
+
+仔细量了你这张图：
+
+| 卡片 | 预览区高度 | 标题行高度 |
+|---|---|---|
+| 左侧（active） | ~840px | **~40px** ← 被压扁 |
+| 右侧（普通） | ~780px | **~110px** ✓ |
+
+**左侧图片仍然比右侧高 60px**——即使我已经把标题行放进 Box 内部、
+高度改成固定值 + 34dp、图片用 matchParentSize。
+
+说明 `Image` 组件**仍在参考 Bitmap 的 intrinsic 尺寸**：
+`activeShot` 是整窗大图（1080×2400），`tab.preview` 是小缩略图（480 宽），
+两者的 intrinsic 差把布局拉开了。
+
+## 本版：图片完全不参与布局
+
+```kotlin
+Canvas(modifier = Modifier.matchParentSize()) {
+    drawImage(
+        image = preview.asImageBitmap(),
+        srcSize = IntSize(img.width, img.height),
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()),  // ← 强制目标尺寸
+        filterQuality = FilterQuality.Low,
+    )
+}
+```
+
+`drawImage(dstSize=...)` 按**画布尺寸**绘制，不产生 intrinsic size，
+**无论 Bitmap 多大都不会影响卡片高度**。
+
+## 附带：诊断日志
+
+给卡片根 Box 和标题行都加了 `onGloballyPositioned`，记录**实际测量尺寸**：
+
+```
+[tabcard]  active=true  h=... w=...
+[tabtitle] active=true  h=... w=...
+```
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请测
+
+1. **两张卡片标题行高度是否一致**、⊗ 是否都显示
+
+## 如果还不行
+
+请把日志发我（设置里的诊断，或 `allegro-diag-*.log`），
+里面的 `tabcard` / `tabtitle` 会告诉我**真实测量值**，
+我就能精确定位是哪个环节吃掉了高度，不用再猜。
+
 # 1.15.9-beta
 
 **标题行改为预览 Box 内部绝对定位（彻底摆脱 Column 排列）。**
