@@ -864,7 +864,13 @@ private fun TabCard(
                     )
                 }
                 .pressScale()
-                .squircle(com.ravenxud.allegro.ui.theme.SquircleRadii.Tile)
+                // 1.16.2：**squircle → 标准 clip**（排除 miuix squircleClip 的嫌疑）。
+                //
+                // 日志证明两张卡片布局完全一致（tabcard h=871 / tabtitle h=105×548），
+                // 但 active 的标题行画不出来 —— 只剩裁剪源没排除，
+                // 这就是根 Box 上最后一个 clip。
+                // 注意它在 pressScale（graphicsLayer 缩放）之后，clip 坐标系可能被污染。
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                 .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f))
                 // 1.15.6：恢复成普通点击（关闭按钮已移到标题行，
                 // 不再需要"右上角区域判断"那套 workaround）。
@@ -992,29 +998,6 @@ private fun TabCard(
                         )
                     }
 
-                    // 选中态：0.85.4 精致化——描边更醒目（2dp / 85%），加 6% 主题色淡罩，
-                    // 当前标签一眼可辨；仍不用粗蓝框、不加外部阴影（沿用既有决策）
-                    if (active) {
-                        // 1.15.5：只画描边（淡罩已移到最底层）
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .border(
-                                    2.dp,
-                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                    shape,
-                                ),
-                        )
-                    } else {
-                        // 0.87.0：普通卡 1dp 细腻内描边，从背景轻轻浮出（无外部阴影）
-                        Box(
-                            Modifier.matchParentSize().border(
-                                1.dp,
-                                MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                shape,
-                            ),
-                        )
-                    }
 
 
                     // 1.15.9：**标题行放进预览 Box 内部**（align BottomCenter 绝对定位）。

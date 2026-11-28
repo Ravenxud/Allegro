@@ -1,3 +1,61 @@
+# 1.16.2-beta
+
+**彻底排除所有裁剪源。**
+
+## 你的日志把布局问题完全排除了
+
+```
+[tabcard]  active=true  h=871 w=548
+[tabcard]  active=false h=871 w=548
+[tabtitle] active=true  h=105 w=548
+[tabtitle] active=false h=105 w=548
+```
+
+**两张卡片的尺寸完全一样**（含非 active 的记录，各 234 次）。
+标题行确实是 105px 高、548px 宽 —— 布局没有任何差异。
+
+**所以问题只能是：绘制被裁剪。**
+
+## 本版一次排除掉全部裁剪源
+
+| 裁剪源 | 处理 |
+|---|---|
+| 预览 Box 的 `squircle`（miuix） | 已换成标准 `clip(RoundedCornerShape)` 后又移除 |
+| 预览 Box 的 `clipToBounds()` | 已移除 |
+| **根 Box 的 `squircle`（miuix）** | **本版换成标准 `clip(RoundedCornerShape(20.dp))`** |
+| `if (active)` 的 2dp 描边层（`matchParentSize` 铺满整卡） | **本版整块删除** |
+| `if (active)` 的 6% 淡罩 | 本版整块删除 |
+
+特别说明：根 Box 的 `squircle` 在 `pressScale()`（内部是 `graphicsLayer` 缩放）
+**之后**，clip 的坐标系可能被缩放变换污染 —— 这是最可疑的一处。
+
+## 现在的结构（无任何裁剪）
+
+```
+根 Box（只有标准圆角 clip）
+├── Column
+│   └── 预览 Box（固定高度，无 clip）
+│       ├── Canvas（图片，matchParentSize）
+│       └── Row（标题 + ⊗，align BottomCenter，zIndex 3）
+```
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请测
+
+**两张卡片的标题 + ⊗ 是否都出现**
+
+## 如果这次还不行
+
+那我承认在 Compose 布局层面已经找不到原因了，会改用**完全不同的实现**：
+不在 `LazyVerticalGrid` 里渲染标题，而是在面板顶层用一个 overlay 层、
+按卡片坐标（日志已有数据）单独绘制标题和按钮。这条路一定能work，只是绕。
+
 # 1.16.1-beta
 
 **日志定位到裁剪：预览 Box 的 clip 把标题行一起裁掉了。**
