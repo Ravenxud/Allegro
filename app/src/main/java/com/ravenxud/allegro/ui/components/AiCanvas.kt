@@ -281,6 +281,21 @@ fun StreamingText(
         )
         return
     }
+    // 1.28.0 性能（M8）：**长文本不做逐字动画**。
+    //
+    // 逐字实现是每帧 `text.take(visible)` + 整段 Text 重新测量/布局：
+    // 1.6 秒 × 60fps ≈ 96 次全文布局，长摘要会明显掉帧，而且读长文时逐字反而累。
+    // 超过 800 字直接整段显示。
+    if (text.length > STREAM_MAX_CHARS) {
+        top.yukonga.miuix.kmp.basic.Text(
+            text = text,
+            modifier = modifier,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            color = color,
+        )
+        return
+    }
     // 逐字显现：时长按字数缩放（每字 ~12ms，夹在 320–1600ms）
     val durationMs = (text.length * 12).coerceIn(320, 1600)
     val progress by androidx.compose.animation.core.animateFloatAsState(
@@ -291,7 +306,16 @@ fun StreamingText(
         ),
         label = "stream",
     )
-    val visible = (text.length * progress).toInt().coerceIn(0, text.length)
+    // 1.28.0：**量化到 ~30 档**，把全文布局次数从 96 次降到 30 次。
+    // 人眼对"每档多出 3 个字"与"每帧多 1 个字"几乎无差别，但布局开销差 3 倍。
+    val steps = STREAM_STEPS
+    val rawVisible = (text.length * progress).toInt()
+    val stepSize = (text.length / steps).coerceAtLeast(1)
+    val visible = if (rawVisible >= text.length) {
+        text.length
+    } else {
+        (rawVisible / stepSize) * stepSize
+    }
     top.yukonga.miuix.kmp.basic.Text(
         text = text.take(visible),
         modifier = modifier,
@@ -383,3 +407,9 @@ fun CompletionSweep(
         )
     }
 }
+
+/** 1.28.0：超过这个字数不做逐字动画（避免每帧全文布局）。 */
+private const val STREAM_MAX_CHARS = 800
+
+/** 1.28.0：逐字动画的量化档数（越少越省，30 档视觉上已足够连贯）。 */
+private const val STREAM_STEPS = 30

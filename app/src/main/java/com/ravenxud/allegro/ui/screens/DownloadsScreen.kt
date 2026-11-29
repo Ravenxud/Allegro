@@ -273,6 +273,10 @@ private fun DownloadCard(
                 com.ravenxud.allegro.ui.motion.CanvasProgressBar(
                     progress = animatedPercent,
                     modifier = Modifier.fillMaxWidth().height(4.dp),
+                    // 1.28.0 性能（M4）：**只有真正在下载时才跑流光**。
+                    // 暂停/排队时进度条静止即可——原来暂停后流光仍在每帧跑，
+                    // 停在这个页面就持续耗电。
+                    flowing = item.status == DownloadStatus.RUNNING,
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

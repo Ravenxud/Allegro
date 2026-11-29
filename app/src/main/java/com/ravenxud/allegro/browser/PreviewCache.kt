@@ -32,6 +32,19 @@ class PreviewCache(context: Context) {
          * `onEvicted` 还会清掉 TabState 里的引用 → **卡片变成空白**（用户反馈的现象）。
          * 48 张足够覆盖正常使用（480 宽 WebP 约 100KB，48 张约 5MB）。
          */
+        /**
+         * 1.28.0 性能：**内存上限改成按字节算**，不再按张数。
+         *
+         * 原来按 48 张计数，但一张 480 宽预览在内存里约
+         * `480 × 1067 × 4B ≈ 2MB`（注释里的"100KB"是**磁盘 WebP** 大小，不是内存），
+         * 48 张峰值接近 **98MB** —— 频繁 GC 会直接拖慢跟手度。
+         *
+         * 现在按字节计量，硬上限 48MB；且预览统一转 RGB_565（单张约 1MB），
+         * 实际仍能缓存 ~48 张，但**内存有硬上限**，不会随分辨率膨胀。
+         */
+        const val MAX_BYTES = 48 * 1024 * 1024
+
+        /** 兼容旧口径（仅日志/统计用）。 */
         const val MAX_PREVIEW = 48
         private const val MAX_DISK = 30
         private const val DISK_QUALITY = 80
@@ -44,8 +57,10 @@ class PreviewCache(context: Context) {
     /** 内存淘汰回调：参数是被淘汰的 tabId。在主线程调用（与 put 同线程）。 */
     var onEvicted: ((String) -> Unit)? = null
 
-    private val cache = object : LruCache<String, Bitmap>(MAX_PREVIEW) {
-        override fun sizeOf(key: String, value: Bitmap): Int = 1
+    private val cache = object : LruCache<String, Bitmap>(MAX_BYTES) {
+        // 1.28.0：按真实字节数计量
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            runCatching { value.allocationByteCount }.getOrDefault(1)
 
         override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
             // 仅"真正被淘汰"才通知；put 替换同 key（evicted=false）时 UI 会拿到新图，不用清
@@ -54,8 +69,12 @@ class PreviewCache(context: Context) {
     }
 
     /** 写入内存；persist=true 时异步落盘（隐身标签传 false）。 */
-    fun put(tabId: String, bitmap: Bitmap, persist: Boolean = true) {
-        cache.put(tabId, bitmap)
+    fun put(tabId: String, bitmap: Bitmap, persist: Boolean = true): Bitmap {
+        // 1.28.0：内存里统一转 RGB_565（卡片缩略图无透明需求，内存减半）。
+        // 返回实际存入的对象——调用方要把它写回 TabState，
+        // 否则原 ARGB 图仍被 state 持有，减半就白做了。
+        val stored = toMemoryBitmap(bitmap)
+        cache.put(tabId, stored)
         if (persist) {
             ioScope.launch {
                 runCatching {
@@ -64,6 +83,13 @@ class PreviewCache(context: Context) {
                 }
             }
         }
+        return stored
+    }
+
+    /** 1.28.0：转成内存友好的 565（已是 565 或转换失败则原样返回）。 */
+    private fun toMemoryBitmap(src: Bitmap): Bitmap {
+        if (src.config == Bitmap.Config.RGB_565) return src
+        return runCatching { src.copy(Bitmap.Config.RGB_565, false) }.getOrNull() ?: src
     }
 
     fun get(tabId: String): Bitmap? = cache.get(tabId)

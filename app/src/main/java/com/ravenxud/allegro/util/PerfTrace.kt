@@ -26,6 +26,11 @@ object PerfTrace {
 
     /** 60Hz 下一帧 16.7ms；超过记一次掉帧。 */
     private const val JANK_FRAME_MS = 16.7
+    /** 1.28.0：jank 日志聚合窗口（毫秒）。 */
+    private const val JANK_FLUSH_MS = 1500L
+
+    /** 1.28.0：聚合条数上限（超过立刻落一条，避免长时间不刷）。 */
+    private const val JANK_FLUSH_MAX = 20
 
     /** 超过 3 帧（≈50ms）算严重卡顿，单独计数。 */
     private const val SEVERE_FRAME_MS = 50.0
@@ -203,10 +208,51 @@ object PerfTrace {
         return sceneTag
     }
 
+    // 1.28.0 性能（M11）：**jank 日志聚合**。
+    //
+    // 原来每个卡顿帧都写一条 DiagLog：持续卡顿时 1 秒可能写几十条，
+    // 每条都要主线程格式化 + 加锁 + 唤醒守护线程 append/open/close → **写放大**，
+    // 反过来加剧卡顿（观察者效应）。
+    //
+    // 现在：累积到 1.5 秒或满 20 条才落一条汇总，保留"最差一帧"和总次数，
+    // 信息量不降反升（原来只能看到零散单帧，现在能看到这一段的最差值）。
+    private var jankPending = 0
+    private var jankWorstMs = 0L
+    private var jankSceneOfWorst = "idle"
+    private var jankFlushAt = 0L
+
     /** 记录一帧卡顿（由 JankStats 调用），带场景标签。 */
     fun onJankyFrame(durationMs: Long) {
         if (durationMs < JANK_FRAME_MS) return
-        DiagLog.log("jank", "scene=${currentScene()} dur=${durationMs}ms")
+        val now = SystemClock.uptimeMillis()
+        val scene = currentScene()
+        jankPending++
+        if (durationMs > jankWorstMs) {
+            jankWorstMs = durationMs
+            jankSceneOfWorst = scene
+        }
+        // 首次触发时开窗
+        if (jankFlushAt == 0L) jankFlushAt = now + JANK_FLUSH_MS
+        // 到时间或积压过多 → 落一条
+        if (now >= jankFlushAt || jankPending >= JANK_FLUSH_MAX) {
+            flushJank()
+        }
+    }
+
+    /** 1.28.0：把积压的 jank 统计落成一条日志。 */
+    private fun flushJank() {
+        if (jankPending == 0) {
+            jankFlushAt = 0L
+            return
+        }
+        DiagLog.log(
+            "jank",
+            "count=$jankPending worst=${jankWorstMs}ms @$jankSceneOfWorst",
+        )
+        jankPending = 0
+        jankWorstMs = 0L
+        jankSceneOfWorst = "idle"
+        jankFlushAt = 0L
     }
 
     /** 窗口结束时打一条汇总，用户导出的日志里一眼能看到全部数字。 */

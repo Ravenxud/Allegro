@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.ui.draw.drawBehind
 
 /**
  * 1.24.0：**Canvas 交互反馈体系**。
@@ -171,7 +172,10 @@ fun CanvasProgressRing(
     )
 
     // 光点旋转：只在未满时转（满了就停下，避免"还在加载"的错觉）
-    val spinning = p < 0.999f
+    val spinning = p < 0.999f &&
+        !com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+            androidx.compose.ui.platform.LocalContext.current,
+        )
     val transition = rememberInfiniteTransition(label = "ringSpin")
     val spin by transition.animateFloat(
         initialValue = 0f,
@@ -429,15 +433,24 @@ fun CanvasProgressBar(
     val p = progress.coerceIn(0f, 1f)
 
     // 流动光带相位
-    val flow by rememberInfiniteTransition(label = "flow").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "flowPhase",
+    // 1.28.0 性能：reduceMotion 时**不启动无限动画**（下载期间这是常驻开销）
+    val reduceFlow = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+        androidx.compose.ui.platform.LocalContext.current,
     )
+    val flow = if (reduceFlow) {
+        0.5f
+    } else {
+        val v by rememberInfiniteTransition(label = "flow").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "flowPhase",
+        )
+        v
+    }
 
     Canvas(modifier) {
         // 1.25.0：dp→px 必须在 DrawScope 内（Density 上下文）
@@ -555,8 +568,9 @@ fun Modifier.headerEnter(delayMs: Int = 0): Modifier {
             animationSpec = tween(320, easing = FastOutSlowInEasing),
         )
     }
-    val v = anim.value
     return this.graphicsLayer {
+        // 1.28.0 性能：绘制阶段读动画值，避免每帧重组
+        val v = anim.value
         alpha = v
         translationY = (1f - v) * 8f * density
     }
@@ -574,12 +588,17 @@ fun Modifier.headerEnter(delayMs: Int = 0): Modifier {
  */
 @Composable
 fun Modifier.removalEffect(removing: Boolean): Modifier {
-    val v by animateFloatAsState(
-        targetValue = if (removing) 1f else 0f,
-        animationSpec = tween(260, easing = FastOutSlowInEasing),
-        label = "removalEffect",
-    )
+    // 1.28.0 性能：改用 Animatable + 绘制阶段读（animateFloatAsState 的 by 委托
+    // 会把值读到组合期，导致离场期间该项每帧重组）
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(removing) {
+        anim.animateTo(
+            targetValue = if (removing) 1f else 0f,
+            animationSpec = tween(260, easing = FastOutSlowInEasing),
+        )
+    }
     return this.graphicsLayer {
+        val v = anim.value
         alpha = 1f - v
         scaleX = 1f - 0.08f * v
         scaleY = 1f - 0.08f * v
@@ -595,6 +614,50 @@ fun Modifier.removalEffect(removing: Boolean): Modifier {
  *
  * 返回 alpha 值（0..1），调用方用于边框/背景。
  */
+/**
+ * 1.28.0 性能：**呼吸淡罩（绘制阶段）**。
+ *
+ * 替代原来的 `rememberBreathingAlpha()`（返回 Float，在组合期读 →
+ * 每帧重组整个卡片）。现在用 `drawBehind`，呼吸只在绘制阶段生效，
+ * **不触发任何重组**。
+ *
+ * 用法：`Box(Modifier.matchParentSize().breathingOverlay(color))`
+ */
+@Composable
+fun Modifier.breathingOverlay(
+    color: Color,
+    active: Boolean = true,
+    min: Float = 0.05f,
+    max: Float = 0.11f,
+    periodMs: Int = 2200,
+): Modifier {
+    if (!active) return this
+    val reduce = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
+    // reduceMotion：直接画固定中间值，**不启动任何动画**
+    if (reduce) {
+        val mid = (min + max) / 2f
+        return this.drawBehind { drawRect(color.copy(alpha = mid)) }
+    }
+    val transition = rememberInfiniteTransition(label = "breathingOverlay")
+    val raw = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(periodMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "breathingRaw",
+    )
+    return this.drawBehind {
+        // 绘制阶段读 → 只重绘，不重组
+        val a = min + (max - min) * raw.value
+        drawRect(color.copy(alpha = a))
+    }
+}
+
+/** 兼容旧 API：返回当前值（组合期读，**新代码请用 [breathingOverlay]**）。 */
 @Composable
 fun rememberBreathingAlpha(
     active: Boolean,
@@ -602,6 +665,13 @@ fun rememberBreathingAlpha(
     max: Float = 0.42f,
     periodMs: Int = 2200,
 ): Float {
+    // 1.28.0 性能：reduceMotion（含低端机）时**完全不跑无限动画**，
+    // 返回固定中间值——静止的淡罩同样能标识"当前卡片"，但没有每帧开销。
+    val reduce = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
+    if (!active) return 0f
+    if (reduce) return (min + max) / 2f
     val transition = rememberInfiniteTransition(label = "breathing")
     val raw by transition.animateFloat(
         initialValue = 0f,

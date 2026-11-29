@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
+import top.yukonga.miuix.kmp.basic.Icon
 
 /**
  * 1.22.0-P2：**AI 配置页**。
@@ -76,11 +77,28 @@ fun AiSettingsScreen(
                 Modifier.fillMaxWidth().padding(vertical = Spacing.m),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                if (enabled && keyInput.isNotBlank()) {
+                // 1.28.0 性能（M4）：**已就绪时不再跑无限光球动画**。
+                // 原来只要"已配置"就一直转（光球内部 3 个 InfiniteTransition +
+                // 每帧 9 次 draw），停在设置页就持续耗电。
+                // 现在只有"正在测试连接"时才转，平时是静态圆点。
+                if (testing) {
                     com.ravenxud.allegro.ui.components.AiThinkingOrb(
                         diameter = 32.dp,
                         color = MiuixTheme.colorScheme.primary,
                     )
+                } else if (enabled && keyInput.isNotBlank()) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.85f)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        Icon(
+                            com.ravenxud.allegro.ui.theme.AllegroIcons.Ok,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onPrimary,
+                        )
+                    }
                 } else {
                     androidx.compose.foundation.layout.Box(
                         Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)

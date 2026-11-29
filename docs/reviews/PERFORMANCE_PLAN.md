@@ -1,6 +1,6 @@
 # Allegro 性能优化方案（跟手度 + 性能消耗）
 
-> 状态：**仅方案，未落地**
+> 状态：**P0-P5 已全部落地**（1.28.0-beta）
 > 方法：静态审计 + 子代理辅助
 > 数据基础：13 处 InfiniteTransition / 14 处 Animatable / 52 处 LaunchedEffect
 > 验收基础：已有 `PerfTrace`（场景化 Jank 检测）
@@ -271,3 +271,66 @@ PerfTrace.scene("home-scroll", ttlMs = 2000)
 
 方案主体已基于自查完成，子代理报告将用于**校准优先级**。
 
+
+
+---
+
+## 九、落地记录（1.28.0-beta）
+
+### 已实施
+
+| 阶段 | 项 | 文件 |
+|---|---|---|
+| **P0** | `breathingOverlay` 替代 `rememberBreathingAlpha`（draw 阶段 + reduceMotion 短路）| CanvasInteractions.kt |
+| **P0** | `CanvasProgressBar.flow` reduceMotion 短路 | CanvasInteractions.kt |
+| **P0** | `CanvasProgressRing.spin` reduceMotion 短路 | CanvasInteractions.kt |
+| **P0** | `CanvasHaloIcon` reduceMotion 短路 | CanvasEntrance.kt |
+| **P0** | AI 设置页光球只在"测试中"转（原来已就绪常驻）| AiSettingsScreen.kt |
+| **P0** | 下载暂停时停流光 | DownloadsScreen.kt |
+| **P1** | `staggerEnter` index ≥ 12 直接返回（不创建任何动画对象）| CanvasEntrance.kt |
+| **P2** | **首页 `homeScroll.value` 组合期读 → draw 期读**（最大收益）| HomeScreen.kt |
+| **P2** | `TabSwitcherOverlay` 的 `progressProvider()` → `derivedStateOf` | TabSwitcherOverlay.kt |
+| **P2** | 呼吸淡罩改 `drawBehind`（不再每帧重组卡片）| CanvasInteractions.kt |
+| **P3** | `StreamingText` 长文（>800 字）降级 + 量化 30 档 | AiCanvas.kt |
+| **P3** | `removalEffect` 改 Animatable + draw 阶段 | CanvasInteractions.kt |
+| **P4** | **PreviewCache 计数 LRU → 字节 LRU（48MB）+ RGB_565** | PreviewCache.kt |
+| **P4** | `homeShot` 整屏 → 720 宽 + RGB_565 | WebViewBrowserController.kt |
+| **P4** | 底栏磨砂 120ms → 220ms | BrowserScreen.kt |
+| **P5** | 用户脚本列表组合期同步 IO → 异步 + LoadingState | UserScriptsScreen.kt |
+| **P5** | jank 日志每条 → 聚合（1.5s 或 20 条）| PerfTrace.kt |
+| **H3** | 预览刷新从转场关键路径移除（延后 420ms）| BrowserScreen.kt |
+
+### 顺带修复的 BUG
+
+| Bug | 说明 |
+|---|---|
+| `SectionHeader` 箭头动画 | 用 `enter.value` 作 `LaunchedEffect` key → 每帧取消重启，动画永远跑不完 |
+| `pressScale` | `ripple=false` 时仍创建 Animatable + CoroutineScope + Offset State |
+
+### 预计收益
+
+| 项 | 优化前 | 优化后 |
+|---|---|---|
+| 首页滚动重组 | 每次滚动整页重组 | **零重组**（只重绘） |
+| 标签面板打开重组 | 每帧重组整个 Overlay | 只在跨 0.999 阈值时 1 次 |
+| 预览内存峰值 | ~98MB | **≤48MB**（硬上限） |
+| homeShot 常驻 | ~9.9MB | **~1.4MB** |
+| 转场期间主线程 WebView.draw | 3 次 | **0 次**（延后） |
+| 底栏 PixelCopy | 8.3 次/秒 | **4.5 次/秒** |
+| 用户脚本页首帧 | 被文件 IO 阻塞 | 异步加载 |
+| jank 日志写放大 | 每帧一条 | 1.5s 一条汇总 |
+
+### 未做（风险 > 收益，需真机验证）
+
+| 项 | 原因 |
+|---|---|
+| **H4 首页常驻 layerBackdrop** | 涉及玻璃采样架构，改错会导致"点下去首页瞬间消失"（历史回归过）。需要真机对照。 |
+| **M9 其余主线程 IO**（书签/规则导入导出）| 用户主动触发的低频操作，单次阻塞可接受；改成异步会引入"导入后列表没刷新"的时序问题。 |
+| **M12 ServiceLocator 进一步延迟** | 需要启动 trace 数据支撑，盲改可能拖慢首屏。 |
+
+### 验收建议
+
+按方案第七节，用 `PerfTrace` 对比优化前后的 `jank`/`perf-summary` 日志。
+重点看：
+- 首页滚动时 `jank` 条数
+- 打开标签面板时 `worst` 帧时长

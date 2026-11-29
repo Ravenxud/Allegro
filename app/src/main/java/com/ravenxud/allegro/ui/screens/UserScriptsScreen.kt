@@ -53,6 +53,7 @@ import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.ravenxud.allegro.ui.motion.staggerEnter
+import androidx.compose.runtime.LaunchedEffect
 
 /** 用户脚本管理：安装（URL / 粘贴）、启用开关、删除。 */
 @Composable
@@ -61,7 +62,14 @@ fun UserScriptsScreen(
     onBack: () -> Unit,
 ) {
     var version by remember { mutableIntStateOf(0) }
-    val scripts = remember(version) { store.all() }
+    // 1.28.0 性能（M9）：**脚本列表改为异步读**。
+    // `store.all()` 会同步读 index.json + 每个脚本文件（几个到几十个 readText），
+    // 原来在 `remember { }` 里直接在组合期跑 → **首帧被文件 IO 阻塞**。
+    // 现在 null = 加载中（显示 LoadingState），读完再出列表。
+    var scripts by remember { mutableStateOf<List<com.ravenxud.allegro.data.UserScript>?>(null) }
+    LaunchedEffect(version) {
+        scripts = withContext(Dispatchers.IO) { store.all() }
+    }
     var showInstall by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // 配置变化时 context 里的 resources 可能是旧的，用 Compose 的 LocalResources 才符合 lint 要求
@@ -78,7 +86,10 @@ fun UserScriptsScreen(
             }
         },
     ) { modifier ->
-        if (scripts.isEmpty()) {
+        val list = scripts
+        if (list == null) {
+            com.ravenxud.allegro.ui.components.LoadingState()
+        } else if (list.isEmpty()) {
             EmptyState(
                 icon = AllegroIcons.Folder,
                 title = stringResource(R.string.userscript_empty),
@@ -91,18 +102,24 @@ fun UserScriptsScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 // 1.26.0：逐项错峰入场
-                itemsIndexed(scripts, key = { _, it -> it.id }) { idx, script ->
+                itemsIndexed(list, key = { _, it -> it.id }) { idx, script ->
                     ScriptRow(
                         script = script,
                         modifier = Modifier
                             .animateItem()
-                            .staggerEnter(idx, scripts.size),
+                            .staggerEnter(idx, list.size),
                         onToggle = { enabled ->
-                            store.setEnabled(script.id, enabled)
-                            version++
+                            // 1.28.0：写文件放 IO，避免主线程
+                            scope.launch {
+                                withContext(Dispatchers.IO) { store.setEnabled(script.id, enabled) }
+                                version++
+                            }
                         },
                         onDelete = {
-                            store.delete(script.id)
+                            scope.launch {
+                                withContext(Dispatchers.IO) { store.delete(script.id) }
+                                version++
+                            }
                             version++
                         },
                     )

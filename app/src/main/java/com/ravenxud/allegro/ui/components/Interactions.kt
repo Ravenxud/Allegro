@@ -51,17 +51,23 @@ fun Modifier.pressScale(
 ): Modifier = composed {
     if (!enabled) return@composed this
     var pressed by remember { mutableStateOf(false) }
-    // 1.24.0：触点位置（ripple 用）
-    val rippleCenter = remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-    val rippleAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-    val rippleScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // 1.28.0 性能（M5）：**ripple 相关状态只在需要时创建**。
+    // 原来无论 ripple 开关都建 Animatable + rememberCoroutineScope +
+    // 一个 nullable Offset State —— 长列表里每个可点项都白占一份。
+    val rippleState = if (ripple) remember { RippleState() } else null
+    val rippleScope = if (ripple) {
+        androidx.compose.runtime.rememberCoroutineScope()
+    } else {
+        null
+    }
     val effectiveRippleColor = if (rippleColor == androidx.compose.ui.graphics.Color.Unspecified) {
         top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
     } else {
         rippleColor
     }
-    // 1.5.0：缩放改用弹簧——按下/抬起有"弹回"的手感，
-    // 原来的 tween 是匀速进匀速出，显得生硬。
+
+    // 1.5.0：缩放改用弹簧——按下/抬起有"弹回"的手感
     val scale by animateFloatAsState(
         targetValue = if (pressed) Motion.Press.SCALE else 1f,
         animationSpec = Motion.Springs.Snappy,
@@ -72,14 +78,12 @@ fun Modifier.pressScale(
         animationSpec = tween(Motion.Press.DURATION),
         label = "pressAlpha",
     )
-    // 按下底色的淡入淡出：用同一组 pressed 状态，不额外加指针监听
     val highlightAlpha by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = tween(Motion.Press.DURATION),
         label = "pressHighlight",
     )
-    // 底色必须在 graphicsLayer 之前：让它跟着内容一起缩放，
-    // 否则缩放时会在边缘露出一圈"不缩"的底色。
+    // 底色必须在 graphicsLayer 之前：让它跟着内容一起缩放
     val highlightMod = if (highlight != null &&
         highlight != androidx.compose.ui.graphics.Color.Transparent
     ) {
@@ -98,26 +102,26 @@ fun Modifier.pressScale(
             this.alpha = alpha
         }
         .then(
-            if (ripple) {
+            if (rippleState != null) {
                 Modifier.drawWithContent {
                     drawContent()
-                    val c = rippleCenter.value ?: return@drawWithContent
-                    val p = rippleAnim.value
+                    val c = rippleState.center.value ?: return@drawWithContent
+                    val p = rippleState.anim.value
                     if (p <= 0.001f || p >= 0.999f) return@drawWithContent
                     val maxR = kotlin.math.hypot(
                         size.width.toDouble(),
                         size.height.toDouble(),
                     ).toFloat()
-                    val radius = maxR * androidx.compose.animation.core.FastOutSlowInEasing
-                        .transform(p.coerceIn(0f, 1f))
-                    val alpha = if (p < 0.15f) {
+                    val radius = androidx.compose.animation.core.FastOutSlowInEasing
+                        .transform(p.coerceIn(0f, 1f)) * maxR
+                    val a = if (p < 0.15f) {
                         0.16f * (p / 0.15f)
                     } else {
                         0.16f * (1f - (p - 0.15f) / 0.85f)
                     }
-                    if (alpha > 0.004f) {
+                    if (a > 0.004f) {
                         drawCircle(
-                            color = effectiveRippleColor.copy(alpha = alpha),
+                            color = effectiveRippleColor.copy(alpha = a),
                             radius = radius,
                             center = c,
                         )
@@ -131,11 +135,11 @@ fun Modifier.pressScale(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 pressed = true
-                if (ripple) {
-                    rippleCenter.value = down.position
+                if (rippleState != null && rippleScope != null) {
+                    rippleState.center.value = down.position
                     rippleScope.launch {
-                        rippleAnim.snapTo(0f)
-                        rippleAnim.animateTo(
+                        rippleState.anim.snapTo(0f)
+                        rippleState.anim.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(
                                 durationMillis = 420,
@@ -148,4 +152,10 @@ fun Modifier.pressScale(
                 pressed = false
             }
         }
+}
+
+/** 1.28.0：涟漪的可变状态（只在 `ripple = true` 时创建，见 [pressScale]）。 */
+private class RippleState {
+    val center = mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
+    val anim = androidx.compose.animation.core.Animatable(0f)
 }

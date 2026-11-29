@@ -1682,8 +1682,23 @@ class WebViewBrowserController(
     private var homeShot: android.graphics.Bitmap? = null
 
     override fun rememberHomePreview(bmp: android.graphics.Bitmap) {
+        // 1.28.0 性能（H2）：**降采样后再存**。
+        //
+        // 原来直接 copy 整屏 Bitmap：1080×2400 ARGB_8888 ≈ **9.9MB 常驻**，
+        // 而它只用于"新建标签页"的扩散动画——目标区域最大也就卡片宽度，
+        // 完全不需要整屏分辨率。
+        //
+        // 现在缩到 720 宽（≈ 720×1600 ≈ 2.7MB），并转 RGB_565（≈ 1.4MB），
+        // 视觉上扩散动画本来就是放大+模糊，无肉眼差异。
         homeShot = runCatching {
-            bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            val maxW = 720
+            val scaled = if (bmp.width > maxW) {
+                val h = (bmp.height * (maxW.toFloat() / bmp.width)).toInt().coerceAtLeast(1)
+                android.graphics.Bitmap.createScaledBitmap(bmp, maxW, h, true)
+            } else {
+                bmp
+            }
+            scaled.copy(android.graphics.Bitmap.Config.RGB_565, false)
         }.getOrNull()
     }
 

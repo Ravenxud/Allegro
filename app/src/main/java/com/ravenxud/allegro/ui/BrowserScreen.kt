@@ -242,6 +242,14 @@ fun BrowserScreen(
     val shotSeq = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
+    // 1.28.0 性能（H3）：**面板显示后再补非活动标签的预览**。
+    // 延后到转场动画基本收束之后，避免 WebView.draw 与动画抢主线程。
+    androidx.compose.runtime.LaunchedEffect(showTabs) {
+        if (!showTabs) return@LaunchedEffect
+        kotlinx.coroutines.delay(420)
+        controller.refreshPreviews()
+    }
+
     // 1.22.0-P1：页内查找状态
     var findOpen by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
@@ -919,7 +927,11 @@ fun BrowserScreen(
                                     b.right.toInt(), b.top.toInt(),
                                 )
                                 val now = android.os.SystemClock.uptimeMillis()
-                                if (now - lastFrost > 120L) {
+                                // 1.28.0 性能（P4）：**120ms → 220ms**。
+                                // PixelCopy + GPU 模糊每次都要回读显存再上传，是滚动中最贵的单步。
+                                // 磨砂层在滚动中本来就是模糊的，8.3 次/秒与 4.5 次/秒**肉眼无差**，
+                                // 但 GPU 回读量减半。
+                                if (now - lastFrost > 220L) {
                                     lastFrost = now
                                     controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
                                 }
@@ -1241,10 +1253,10 @@ fun BrowserScreen(
                                                     if (full != null) controller.fillMissingPreviews(full)
                                                     tabsMounted = true
                                                     showTabs = true
-                                                    // 1.20.3：**面板打开时补齐所有标签的预览**。
-                                                    // 原来 refreshPreviews() 从未被调用 →
-                                                    // 非活动标签的 preview 永远是 null → 卡片空白。
-                                                    controller.refreshPreviews()
+                                                    // 1.28.0 性能（H3）：**refreshPreviews 不在这里调用**。
+                                                    // 它内部会依次 WebView.draw() 最多 3 个标签（每张隔 16ms），
+                                                    // 而 view.draw 必须在主线程 → 与 ~430ms 的转场动画抢同一帧。
+                                                    // 现在改到"面板显示后、动画结束后"再补（见下方 LaunchedEffect）。
                                                 }
                                             }
                                         }

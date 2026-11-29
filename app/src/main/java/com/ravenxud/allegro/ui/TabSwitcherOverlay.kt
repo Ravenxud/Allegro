@@ -113,6 +113,7 @@ import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Folder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.ravenxud.allegro.ui.motion.breathingOverlay
 
 /**
  * 标签切换器：Stub → Grid 缩放 + 背景模糊。
@@ -409,7 +410,21 @@ fun TabSwitcherOverlay(
         //   - 打开完成（visible=true, p=1） → 移除（让卡片接管，避免快照钉在原位）
         //   - 关闭中（visible=false）       → 显示（放大 + 圆角 20dp→0，动画完整）
         //   - 关闭完成（dismissed）         → 整个组件已 return，自然移除
-        if (flightBmp != null && screenWidth > 0f && !(visible && progressProvider() >= 0.999f)) {
+        // 1.28.0 性能（H1）：**把组合期读 progress 改成 derivedStateOf**。
+        //
+        // 原来条件里直接调 `progressProvider()`：
+        // `progressProvider` 内部读 Animatable.value → 动画每帧变化 →
+        // **整个 TabSwitcherOverlay 根每帧重组**，连带重算 bySort 排序、卡片参数、
+        // 两个动态 layout 的 measure。这是打开面板最明确的掉帧热点。
+        //
+        // derivedStateOf 只在**计算结果变化时**才失效：
+        // 打开时 p 从 0→1 只在跨过 0.999 那一刻翻转一次 → 只重组一次。
+        val showFlight by androidx.compose.runtime.remember(flightBmp, visible) {
+            androidx.compose.runtime.derivedStateOf {
+                !(visible && progressProvider() >= 0.999f)
+            }
+        }
+        if (flightBmp != null && screenWidth > 0f && showFlight) {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
             // 否则 TITLE/SITE 排序时会飞到错卡上。
@@ -1180,17 +1195,16 @@ private fun TabCard(
                     // 虽然很淡，但它确实是 active 独有的额外一层。
                     // 现在拆开：淡罩放在最底层（绝不遮挡），描边仍留在最上层。
                     if (active) {
-                        // 1.26.0：**呼吸强调**——当前标签的淡罩透明度缓慢起伏，
-                        // 让"哪张是当前的"一眼可见（原来静态 6% 太弱）
-                        val breatheAlpha = com.ravenxud.allegro.ui.motion.rememberBreathingAlpha(
-                            active = true,
-                            min = 0.05f,
-                            max = 0.11f,
-                        )
+                        // 1.26.0：**呼吸强调**——当前标签的淡罩缓慢起伏
+                        // 1.28.0 性能：改用 drawBehind（绘制阶段），不再每帧重组卡片
                         Box(
                             Modifier
                                 .matchParentSize()
-                                .background(MiuixTheme.colorScheme.primary.copy(alpha = breatheAlpha)),
+                                .breathingOverlay(
+                                    color = MiuixTheme.colorScheme.primary,
+                                    min = 0.05f,
+                                    max = 0.11f,
+                                ),
                         )
                     }
 

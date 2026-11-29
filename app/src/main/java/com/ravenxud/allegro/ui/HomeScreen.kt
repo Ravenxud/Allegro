@@ -168,12 +168,24 @@ fun HomeScreen(
         androidx.compose.ui.platform.LocalContext.current,
     )
     val parallaxPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
-    val wallpaperShift = if (reduceMotion) {
-        0f
-    } else {
-        -(homeScroll.value.toFloat() / 3f).coerceIn(0f, parallaxPx)
+    // 1.28.0 性能：**关键修复**——原来这里在组合期直接读 `homeScroll.value`：
+    //
+    //     val wallpaperShift = -(homeScroll.value.toFloat() / 3f)...
+    //
+    // `ScrollState.value` 是 IntState，手指每滚动一下 → HomeScreen 整页重组
+    // （所有卡片/标题/站点行全部重建），而重组结果只是算一个视差偏移。
+    // 这是首页最大的性能问题。
+    //
+    // 现在改为**只在绘制期算**：把计算函数交给 draw lambda，
+    // Compose 的 snapshot 机制会把 state 读取归属到 draw 阶段，
+    // 状态变化只无效化绘制，不触发重组。
+    val shiftOf: (androidx.compose.ui.unit.Density) -> Float = { d ->
+        if (reduceMotion) {
+            0f
+        } else {
+            -(homeScroll.value.toFloat() / 3f).coerceIn(0f, parallaxPx)
+        }
     }
-    val currentShift = androidx.compose.runtime.rememberUpdatedState(wallpaperShift)
 
     // 用 rememberUpdatedState 保证 canvas 里始终读到最新壁纸（lambda 可能被缓存）
     val currentWallpaper = androidx.compose.runtime.rememberUpdatedState(wallpaperImage)
@@ -192,7 +204,7 @@ fun HomeScreen(
                 image = img,
                 dstOffset = androidx.compose.ui.unit.IntOffset(
                     ((size.width - drawWidth) / 2f).toInt(),
-                    ((size.height - drawHeight) / 2f + currentShift.value).toInt(),
+                    ((size.height - drawHeight) / 2f + shiftOf(this)).toInt(),
                 ),
                 dstSize = androidx.compose.ui.unit.IntSize(drawWidth, drawHeight),
             )
@@ -209,7 +221,8 @@ fun HomeScreen(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = wallpaperShift
+                        // 1.28.0：绘制期读取，不触发重组
+                        translationY = shiftOf(this)
                         // 视差会让壁纸上移，底部可能露底；放大 6% 盖住（中心缩放，上下各多 3%）
                         scaleX = 1.06f
                         scaleY = 1.06f
@@ -400,14 +413,19 @@ private fun SectionHeader(
                 )
                 // 1.27.0：箭头**轻微跳动**——出现后向右轻推 2dp 再回到原位，
                 // 暗示"可以往这边走"（比静止箭头更有指向感）
+                // 1.28.0 修 BUG（我自己引入的）：原来 `LaunchedEffect(enter.value)`
+                // 把**每帧变化的动画值**当 key → enter 动画期间 effect 被反复取消重启，
+                // nudge 协程永远跑不完。改用一次性 key + 在 enter 完成后触发。
                 val nudge = androidx.compose.runtime.remember {
                     androidx.compose.animation.core.Animatable(0f)
                 }
-                androidx.compose.runtime.LaunchedEffect(enter.value) {
-                    if (enter.value > 0.9f) {
-                        nudge.animateTo(1f, androidx.compose.animation.core.tween(180))
-                        nudge.animateTo(0f, androidx.compose.animation.core.tween(240))
-                    }
+                val enterDone by androidx.compose.runtime.remember {
+                    androidx.compose.runtime.derivedStateOf { enter.value >= 0.999f }
+                }
+                androidx.compose.runtime.LaunchedEffect(enterDone) {
+                    if (!enterDone) return@LaunchedEffect
+                    nudge.animateTo(1f, androidx.compose.animation.core.tween(180))
+                    nudge.animateTo(0f, androidx.compose.animation.core.tween(240))
                 }
                 Icon(
                     imageVector = AllegroIcons.ChevronForward,

@@ -57,6 +57,15 @@ fun Modifier.staggerEnter(
     maxDelayMs: Int = 260,
     slideDp: Float = 16f,
 ): Modifier {
+    // 1.28.0 性能：**超出首屏的项不做入场动画**。
+    //
+    // 原因：LazyColumn/LazyGrid 是懒组合的——滚动到第 20 项时它会**重新组合**该 item，
+    // 拿到新的 modifier 实例（remember 失效）→ 动画重播 → 视觉上"滚动时卡片不停闪"。
+    // 首屏外的项用户本来就是"滚动着看到"的，不需要入场。
+    //
+    // 12 这个阈值：竖屏一屏大约能显示 10-14 张列表项，取 12 覆盖首屏。
+    if (index >= STAGGER_MAX_INDEX) return this
+
     // 已经播过的 index 记在这里（跨重组保留）
     val played = remember { mutableSetOf<Int>() }
     val needPlay = index !in played
@@ -79,12 +88,18 @@ fun Modifier.staggerEnter(
         }
     }
 
-    val v = anim.value
+    // 1.28.0 性能（M2）：**在 graphicsLayer 的 lambda 里读 anim.value**。
+    // 原来 `val v = anim.value` 在组合期读 → 该列表项每帧重组；
+    // graphicsLayer lambda 属绘制阶段，读完只重绘、不重组。
     return this.graphicsLayer {
+        val v = anim.value
         alpha = v
         translationY = (1f - v) * slideDp * density
     }
 }
+
+/** 1.28.0：错峰入场的最大索引（超出直接不播，见 [staggerEnter] 说明）。 */
+private const val STAGGER_MAX_INDEX = 12
 
 /**
  * 1.25.0：**空态入场**（图标从下方弹入 + 文案淡入）。
@@ -104,8 +119,9 @@ fun Modifier.emptyStateEnter(): Modifier {
             ),
         )
     }
-    val v = anim.value
     return this.graphicsLayer {
+        // 1.28.0：绘制阶段读，避免每帧重组
+        val v = anim.value
         alpha = v.coerceIn(0f, 1f)
         scaleX = 0.88f + 0.12f * v
         scaleY = 0.88f + 0.12f * v
@@ -126,6 +142,11 @@ fun CanvasHaloIcon(
     color: Color = MiuixTheme.colorScheme.primary,
     diameter: androidx.compose.ui.unit.Dp = 72.dp,
 ) {
+    // 1.28.0 性能：空态光环是**常驻**动画（空态页面一直显示），
+    // reduceMotion 时完全不跑，用固定角度画一次即可。
+    val reduceHalo = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
     val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "halo")
     val spin by transition.animateFloat(
         initialValue = 0f,
@@ -151,13 +172,16 @@ fun CanvasHaloIcon(
         val cy = size.height / 2f
         val maxR = size.minDimension / 2f
         val center = Offset(cx, cy)
+        // 1.28.0：reduceMotion 时用固定值（不闪不动）
+        val spinNow = if (reduceHalo) 0f else spin
+        val breatheNow = if (reduceHalo) 0.75f else breathe
 
         // 外光晕
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    color.copy(alpha = 0.14f * breathe),
-                    color.copy(alpha = 0.04f * breathe),
+                    color.copy(alpha = 0.14f * breatheNow),
+                    color.copy(alpha = 0.04f * breatheNow),
                     Color.Transparent,
                 ),
                 center = center,
@@ -175,10 +199,10 @@ fun CanvasHaloIcon(
         val stroke = 1.4.dp.toPx()
         val rect = androidx.compose.ui.geometry.Size(ringR * 2, ringR * 2)
         val tl = Offset(cx - ringR, cy - ringR)
-        rotate(spin) {
+        rotate(spinNow) {
             repeat(segments) { i ->
                 drawArc(
-                    color = color.copy(alpha = 0.30f * breathe),
+                    color = color.copy(alpha = 0.30f * breatheNow),
                     startAngle = i * segSweep,
                     sweepAngle = arcLen,
                     useCenter = false,
