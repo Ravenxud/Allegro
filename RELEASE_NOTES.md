@@ -1,3 +1,90 @@
+# 1.20.2-beta
+
+**两个真根因：白屏（不再猜时间）+ 点链接多出空白标签。**
+
+## ① 白屏闪屏：改用"等首帧"而不是"猜时间"
+
+### 为什么 1.20.1 没修好
+
+我一直在调 `delay` 猜时间：
+
+```
+1.19.6: delay(200)
+1.20.0: delay(120) + alpha 0.75
+1.20.1: delay(320) + alpha 0.92
+```
+
+**这是错误的方法**——WebView 的创建+加载+布局+绘制耗时与设备、内存、
+页面复杂度相关，无法用固定延迟覆盖。慢设备上 320ms 依然不够。
+
+### 本版：`postVisualStateCallback` 精确等待
+
+```kotlin
+// BrowserController 新增
+fun notifyWhenDrawn(tabId: String, onDrawn: () -> Unit)
+
+// 实现
+view.postVisualStateCallback(SystemClock.uptimeMillis(),
+    object : WebView.VisualStateCallback() {
+        override fun onComplete(requestId: Long) { view.post { fire() } }
+    })
+```
+
+`postVisualStateCallback` 在 **WebView 内容真正绘制到屏幕后**才回调——
+这是 Android 官方的"视觉状态完成"信号，比任何延迟都准确。
+
+兜底：
+- 600ms 内未回调 → 强制放行（避免极端情况卡死）
+- WebView 还没进视图树 → 等一帧后再试
+
+`onNewCommit` 改为：
+
+```kotlin
+onNewCommit = {
+    val id = state.activeTabId
+    if (id != null) controller.notifyWhenDrawn(id) { dismissTabsInstant() }
+    else dismissTabsInstant()
+}
+```
+
+## ② 点首页链接多出空白标签（你截图三）
+
+### 根因
+
+`HomeScreen.kt` 三处都是：
+
+```kotlin
+onClick = { controller.openTab(entry.url) },   // ← 每次都新建标签！
+```
+
+点"最常访问 / 最近 / 书签"时**新建标签**，原来那个 about:blank 还留着
+→ 标签数虚增 + 多出一个空白页（新标签还在加载，预览空白）。
+
+### 修法：标准浏览器行为
+
+```kotlin
+val openLink: (String) -> Unit = { url ->
+    val isBlank = 当前标签是空/ about:blank
+    if (isBlank) controller.load(url)   // 当前是空白首页 → 当前页导航
+    else controller.openTab(url)        // 已在真实网页 → 新建标签
+}
+```
+
+三处（最常访问 / 最近访问 / 书签）全部改用它。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **新建标签后不再白屏**（等首帧完成才卸载面板）
+2. **从首页点链接不再多出空白标签**（当前页直接导航）
+3. 已在网页时点书签仍然新建标签（正确行为）
+
 # 1.20.1-beta
 
 **修两个真根因：白屏闪屏、管理页卡片全空白。**

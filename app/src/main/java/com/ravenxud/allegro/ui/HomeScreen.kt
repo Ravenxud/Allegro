@@ -104,6 +104,19 @@ fun HomeScreen(
     onOpenHistory: () -> Unit = {},
     onOpenBookmarks: () -> Unit = {},
 ) {
+    // 1.20.2：**点首页链接时在当前标签导航**（不再每次开新标签）。
+    //
+    // 原来三处都是 `controller.openTab(url)` —— 从首页点"最常访问/最近/书签"
+    // 每次都新建标签，原来那个 about:blank 还留着 → 标签数虚增、多出空白页。
+    // 标准浏览器行为：当前是空白首页 → 当前页导航；已在真实网页 → 才新建。
+    val openLink: (String) -> Unit = { url ->
+        val active = controller.state.value.activeTabId
+        val isBlank = active == null ||
+            controller.state.value.tabs.firstOrNull { it.id == active }?.url.orEmpty()
+                .let { it.isEmpty() || it == "about:blank" }
+        if (isBlank) controller.load(url) else controller.openTab(url)
+    }
+
     val context = LocalContext.current
     var recent by remember { mutableStateOf<List<ClosedTabEntity>>(emptyList()) }
 
@@ -261,7 +274,7 @@ fun HomeScreen(
                             SiteRow(
                                 title = entry.title.ifBlank { entry.url },
                                 subtitle = hostOf(entry.url),
-                                onClick = { controller.openTab(entry.url) },
+                                onClick = { openLink(entry.url) },
                             )
                         }
 
@@ -276,7 +289,7 @@ fun HomeScreen(
                             SiteRow(
                                 title = item.title.ifBlank { item.url },
                                 subtitle = hostOf(item.url),
-                                onClick = { controller.openTab(item.url) },
+                                onClick = { openLink(item.url) },
                             )
                         }
 
@@ -293,7 +306,7 @@ fun HomeScreen(
                             SiteRow(
                                 title = item.title.ifBlank { item.url },
                                 subtitle = hostOf(item.url),
-                                onClick = { controller.openTab(item.url) },
+                                onClick = { openLink(item.url) },
                             )
                         }
 

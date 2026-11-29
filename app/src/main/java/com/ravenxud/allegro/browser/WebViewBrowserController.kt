@@ -1462,6 +1462,35 @@ class WebViewBrowserController(
         return scaled
     }
 
+    override fun notifyWhenDrawn(tabId: String, onDrawn: () -> Unit) {
+        val view = pool.peek(tabId)
+        if (view == null) { onDrawn(); return }
+        var fired = false
+        val fire = {
+            if (!fired) {
+                fired = true
+                onDrawn()
+            }
+        }
+        // 兜底：600ms 内没回调就放行（避免极端情况卡住）
+        view.postDelayed({ fire() }, 600L)
+        if (!view.isAttachedToWindow) {
+            // 还没进视图树，等一帧再看
+            view.post { view.postDelayed({ fire() }, 120L) }
+            return
+        }
+        runCatching {
+            view.postVisualStateCallback(
+                android.os.SystemClock.uptimeMillis(),
+                object : android.webkit.WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        view.post { fire() }
+                    }
+                },
+            )
+        }.onFailure { fire() }
+    }
+
     override fun refreshPreview() {
         capturePreview(_state.value.activeTabId)
     }

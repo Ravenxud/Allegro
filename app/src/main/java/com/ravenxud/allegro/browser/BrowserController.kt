@@ -37,6 +37,17 @@ interface BrowserController {
     fun captureForTabSwitcher(onReady: (stub: Bitmap?, full: Bitmap?) -> Unit)
 
 
+    /**
+     * 1.20.2：**等待某标签的 WebView 真正绘制完成**。
+     *
+     * 新建标签后 WebView 需要"创建 → 加入视图树 → 加载 → 布局 → 绘制"，
+     * 单纯 `delay` 猜时间不可靠（慢设备会白屏）。
+     * 用 `postVisualStateCallback` 精确等待首帧；600ms 后仍未回调则强制放行。
+     */
+    fun notifyWhenDrawn(tabId: String, onDrawn: () -> Unit) {
+        onDrawn()
+    }
+
     fun refreshPreview()
 
     /** 为**所有**标签补缩略图：缺图的、或 URL 变了的才重抓，避免每次开面板全量重绘。 */

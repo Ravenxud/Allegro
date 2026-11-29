@@ -1458,11 +1458,21 @@ fun BrowserScreen(
         // 这样即使 WebView 首帧慢（100ms+），也是在面板淡出的 220ms 内完成，
         // 全程渐变、无空白帧、无闪屏。
         onNewPrepare = { if (!tabsTransitioning()) controller.openTab("about:blank") },
-        onNewCommit = { dismissTabsInstant() },
+        // 1.20.2：**等 WebView 真正绘制完成再卸载面板**（不再靠 delay 猜时间）。
+        // 慢设备上 320ms 仍可能不够 → 白屏；postVisualStateCallback 精确等首帧。
+        onNewCommit = {
+            val id = state.activeTabId
+            if (id != null) controller.notifyWhenDrawn(id) { dismissTabsInstant() }
+            else dismissTabsInstant()
+        },
         onNewPrepareIncognito = {
             if (!tabsTransitioning()) controller.openTab("about:blank", incognito = true)
         },
-        onNewCommitIncognito = { dismissTabsInstant() },
+        onNewCommitIncognito = {
+            val id = state.activeTabId
+            if (id != null) controller.notifyWhenDrawn(id) { dismissTabsInstant() }
+            else dismissTabsInstant()
+        },
         onReopen = { if (!tabsTransitioning()) { controller.restoreLastClosed(); showTabs = false } },
         recentClosed = recentClosed,
         onRestoreClosed = { entity ->
