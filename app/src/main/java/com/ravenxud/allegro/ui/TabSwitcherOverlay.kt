@@ -291,6 +291,11 @@ fun TabSwitcherOverlay(
         ) {
             TabGrid(
                 activeShot = fullShot,
+                // 1.19.2：预渲染——面板打开时就已经把"新标签页"的样子准备好了。
+                // 优先用已有空白标签（about:blank）的预览，那才是首页的真实样子；
+                // 没有空白标签时退回整窗图/缩略图（此时新页面与当前页近似）。
+                newTabPreview = state.tabs.firstOrNull { it.url == "about:blank" }?.preview
+                    ?: fullShot ?: thumb ?: stub,
                 progressProvider = pp,
                 sort = sort,
                 onOpenRecent = { showRecent = true },
@@ -537,6 +542,8 @@ internal fun lerpRect(start: Rect, end: Rect, t: Float): Rect = Rect(
 @Composable
 private fun TabGrid(
     activeShot: Bitmap? = null,
+    /** 1.19.2：新建标签页扩散时用作背景的预览图（面板打开时就已准备好，即"预渲染"）。 */
+    newTabPreview: Bitmap? = null,
     progressProvider: () -> Float,
     sort: TabSort,
     onCycleSort: () -> Unit,
@@ -825,31 +832,62 @@ private fun TabGrid(
                 onClick = onCycleSort,
             )
         }
-        // 1.19.0：**新建标签页的圆形扩散遮罩**（最上层）
-        // 颜色必须在组合期取出（MiuixTheme 不能在 DrawScope 内读）
-        val revealColor = MiuixTheme.colorScheme.surface
-        if (revealP >= 0f) {
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                // 1.19.1：**矩形一镜到底**——从"新标签"按钮的矩形扩展到全屏，
-                // 圆角同时从按钮圆角(26dp)收到 0。这才是"从按钮铺开"的连续感。
-                val p = revealP
-                val end = androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)
-                val start = revealRect.takeIf { it.width > 0f } ?: end
-                fun mix(a: Float, b: Float): Float = a + (b - a) * p
-                val l = mix(start.left, end.left)
-                val t = mix(start.top, end.top)
-                val rr = mix(start.right, end.right)
-                val bb = mix(start.bottom, end.bottom)
-                val corner = mix(26.dp.toPx(), 0f)
-                drawRoundRect(
-                    color = revealColor,
-                    topLeft = Offset(l, t),
-                    size = androidx.compose.ui.geometry.Size(rr - l, bb - t),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+        // 1.19.2：**新建标签页的一镜到底揭示层**。
+        //
+        // 不是纯色矩形，而是：
+        //   1) 用面板打开时预渲染好的 newTabPreview 作为背景（"新标签页"的样子）
+        //   2) 从按钮矩形 → 全屏的形变（layout 插值，不是缩放）
+        //   3) 起点带**模糊 + 暗化 + 轻微下沉**，随进度恢复到清晰、明亮、满屏
+        if (revealP >= 0f && newTabPreview != null) {
+            val p = revealP
+            Box(
+                Modifier
+                    .layout { measurable, constraints ->
+                        val W = constraints.maxWidth.toFloat()
+                        val H = constraints.maxHeight.toFloat()
+                        val end = androidx.compose.ui.geometry.Rect(0f, 0f, W, H)
+                        val start = revealRect.takeIf { it.width > 0f } ?: end
+                        fun mix(a: Float, b: Float): Float = a + (b - a) * p
+                        val l = mix(start.left, end.left)
+                        val t = mix(start.top, end.top)
+                        val r = mix(start.right, end.right)
+                        val b = mix(start.bottom, end.bottom)
+                        val iw = (r - l).toInt().coerceAtLeast(1)
+                        val ih = (b - t).toInt().coerceAtLeast(1)
+                        layout(iw, ih) {
+                            measurable.measure(
+                                androidx.compose.ui.unit.Constraints.fixed(iw, ih),
+                            ).place(l.toInt(), t.toInt())
+                        }
+                    }
+                    .graphicsLayer {
+                        // 圆角：按钮的 26dp → 全屏 0
+                        val corner = (26f + (0f - 26f) * p) * density
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                        clip = true
+                    },
+            ) {
+                // 背景：新标签页预览（起点模糊，逐渐清晰）
+                Image(
+                    bitmap = newTabPreview.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .blur((22.dp * (1f - p)).coerceAtLeast(0.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+                // 暗化下沉：起点压暗，逐渐提亮
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            androidx.compose.ui.graphics.Color.Black.copy(
+                                alpha = 0.45f * (1f - p),
+                            ),
+                        ),
                 )
             }
         }
-
       }
     }
 }

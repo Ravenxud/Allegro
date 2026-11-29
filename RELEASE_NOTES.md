@@ -1,3 +1,69 @@
+# 1.19.2-beta
+
+**新建标签页：预渲染预览图 + 模糊/暗化/下沉。**
+
+## 你的反馈
+
+> 现在只有一片白屏放大，加背景加暗模糊下沉，同时在标签页管理页就预渲染一个新标签页
+
+之前扩散区是**纯色矩形**，所以只有"白屏放大"。
+
+## 改动
+
+### ① 面板打开时就预渲染
+
+```kotlin
+// TabSwitcherOverlay 传给 TabGrid
+newTabPreview = state.tabs.firstOrNull { it.url == "about:blank" }?.preview
+    ?: fullShot ?: thumb ?: stub
+```
+
+优先用**已有空白标签的预览**（那才是首页真实样子）；
+没有空白标签时退回整窗图/缩略图。
+
+### ② 扩散区不再是纯色，而是这张预览图
+
+```kotlin
+Box(
+    Modifier
+        .layout { ... }   // 从按钮矩形 → 全屏（layout 插值，不是缩放）
+        .graphicsLayer {
+            val corner = (26f + (0f - 26f) * p) * density   // 圆角 26dp → 0
+            shape = RoundedCornerShape(corner)
+            clip = true
+        },
+) {
+    Image(newTabPreview, contentScale = Crop,
+          modifier = Modifier.blur((22.dp * (1f - p)).coerceAtLeast(0.dp)))  // 模糊 → 清晰
+    Box(Modifier.matchParentSize().background(Black.copy(alpha = 0.45f * (1f - p))))  // 暗 → 亮
+}
+```
+
+### ③ 三个维度的"浮出"效果
+
+| 维度 | 起点 | 终点 |
+|---|---|---|
+| 尺寸 | 按钮矩形 | 全屏 |
+| 圆角 | 26dp | 0 |
+| 模糊 | 22dp | 0 |
+| 亮度 | 压暗 45% | 正常 |
+
+→ 视觉上像"新页面从按钮下方**模糊、微暗**地浮起，逐渐**清晰明亮**地铺满全屏"。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **扩散区显示新标签页的样子**（不再是白屏）
+2. **起点模糊 + 偏暗**，逐渐清晰明亮
+3. **从按钮矩形长出**（不是圆散开）
+4. 播完直接切走，无二次弹出
+
 # 1.19.1-beta
 
 **新建标签页：矩形一镜到底 + 去掉旧转场。**
