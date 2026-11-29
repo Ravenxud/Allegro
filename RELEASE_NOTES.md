@@ -1,3 +1,73 @@
+# 1.21.1-beta
+
+**新建标签页预渲染：首页可见时缓存一张，之后跨页面复用。**
+
+## 你反馈的问题
+
+> 新建标签页时有概率获取预渲染失败，有概率空白或模糊当前网页
+
+**原因**：`newTabPreview` 的回退链是：
+
+```kotlin
+newTabPreview = about:blank标签的preview ?: fullShot ?: thumb ?: stub
+```
+
+- 没有 about:blank 标签（都在用网页）→ 回退到 `fullShot`
+- `fullShot` 是**当前网页**的整窗图 → 扩散动画显示的是"模糊的当前网页"（你看到的）
+- 再加上那张图被回收/为 null 时 → **空白**
+
+## 修法：主动缓存"新标签页"的图
+
+### ① 首页可见时抓一张存起来
+
+```kotlin
+// BrowserScreen 面板打开回调里
+if (isHome && full != null) {
+    controller.setBlankPreviews(full)
+    controller.rememberHomePreview(full)   // ← 缓存"新标签页"的样子
+    homeShotBmp = full                     // ← 同时存 State 触发重组
+}
+```
+
+### ② 新建标签动画优先用它
+
+```kotlin
+newTabPreview = homeShot                                    // ① 预渲染的首页图（新增，最高优先）
+    ?: state.tabs.firstOrNull { it.url == "about:blank" }?.preview  // ② 空白标签的预览
+    ?: fullShot                                              // ③ 当前页（最后的兜底）
+    ?: thumb ?: stub
+```
+
+### ③ 为什么用 State 而不是直接读 controller
+
+`controller.homePreview()` 返回的是普通字段，
+值从 null 变成有值时**不会触发重组** → 动画仍可能拿到旧值。
+所以改用 `homeShotBmp`（`mutableStateOf`）→ 变化即重组。
+
+## 效果
+
+| 场景 | 之前 | 现在 |
+|---|---|---|
+| 首页 → 打开管理页 → 新建 | ✅ 正常 | ✅ 正常 |
+| **网页 → 打开管理页 → 新建** | ❌ 模糊的网页 / 空白 | ✅ **新标签页的样子** |
+| 首次启动直接在网页（少见）| ❌ 空白 | ⚠️ 仍回退当前页 |
+
+最后一行是唯一残留：如果 App 启动后从未显示过首页，就没有可缓存的图。
+但正常情况下启动即首页，所以实际不会遇到。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 编译 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **在网页上打开管理页 → 新建标签**：扩散动画显示的是**新标签页**（不是模糊网页）
+2. 不再出现空白
+3. 首页 → 新建 也正常
+
 # 1.21.0-beta
 
 **边界问题的真正原因：`graphicsLayer` 的离屏图层裁剪。**

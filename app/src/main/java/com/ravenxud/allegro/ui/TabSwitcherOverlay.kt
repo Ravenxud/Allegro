@@ -141,6 +141,8 @@ fun TabSwitcherOverlay(
     thumb: Bitmap? = null,
     /** 0.86.6：全分辨率整屏快照，飞行转场用它（缩小/放大都清晰）。 */
     fullShot: Bitmap? = null,
+    /** 1.21.1：预渲染的"新标签页"图（首页可见时抓的，跨页面复用）。 */
+    homeShot: Bitmap? = null,
     progressProvider: () -> Float,
     state: BrowserState,
     onSelect: (String) -> Unit,
@@ -308,7 +310,11 @@ fun TabSwitcherOverlay(
                 // 1.19.2：预渲染——面板打开时就已经把"新标签页"的样子准备好了。
                 // 优先用已有空白标签（about:blank）的预览，那才是首页的真实样子；
                 // 没有空白标签时退回整窗图/缩略图（此时新页面与当前页近似）。
-                newTabPreview = state.tabs.firstOrNull { it.url == "about:blank" }?.preview
+                // 1.21.1：**优先用预渲染的首页图**。
+                // 原来回退到 fullShot（当前网页）→ 扩散时显示的是当前页的模糊图，
+                // 用户看到"模糊的当前网页"而不是"新标签页的样子"。
+                newTabPreview = homeShot
+                    ?: state.tabs.firstOrNull { it.url == "about:blank" }?.preview
                     ?: fullShot ?: thumb ?: stub,
                 progressProvider = pp,
                 onNewPrepare = onNewPrepare,

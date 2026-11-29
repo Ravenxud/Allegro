@@ -192,6 +192,11 @@ fun BrowserScreen(
     var contentAlpha by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     var contentFadeKey by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
+    // 1.21.1：预渲染的"新标签页"图（State，变化时会重组到 TabSwitcherOverlay）
+    var homeShotBmp by remember {
+        androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(null)
+    }
+
     // 1.20.3：**新建标签时跳过 HomeScreen 的入场动效**。
     //
     // 闪屏真根因：新标签是 about:blank → isHome false→true →
@@ -1108,7 +1113,13 @@ fun BrowserScreen(
                                                     tabsFullShot = full
                                                     tabsFullShotTabId = ownerTab
                                                     // 0.88.13：首页时，所有新标签页共用这张首页图作缩略图
-                                                    if (isHome && full != null) controller.setBlankPreviews(full)
+                                                    if (isHome && full != null) {
+                                                        controller.setBlankPreviews(full)
+                                                        // 1.21.1：首页可见时顺手缓存一张"新标签页"图，
+                                                        // 之后从任何网页打开管理页都能用它预渲染。
+                                                        controller.rememberHomePreview(full)
+                                                        homeShotBmp = full
+                                                    }
                                                     // 1.20.5：**面板显示前先补齐预览**（防卡片闪白）。
                                                     // 顺序关键：必须在 showTabs = true 之前。
                                                     controller.primePreviewsSync()
@@ -1459,6 +1470,8 @@ fun BrowserScreen(
         stub = if (state.tabs.isEmpty()) null else tabsStub,
         thumb = if (state.tabs.isEmpty()) null else tabsThumb,
         fullShot = if (state.tabs.isEmpty()) null else if (tabsFullShotTabId == state.activeTabId) tabsFullShot else null,
+        // 1.21.1：预渲染的首页图（新建标签页扩散动画用）
+        homeShot = homeShotBmp ?: controller.homePreview(),
         progressProvider = { tabsProgress.floatValue },
         state = state,
         onSelect = { id ->

@@ -48,6 +48,12 @@ interface BrowserController {
         onDrawn()
     }
 
+    /** 1.21.1：缓存一张"新标签页"的预渲染图（首页可见时抓）。 */
+    fun rememberHomePreview(bmp: android.graphics.Bitmap) {}
+
+    /** 1.21.1：取预渲染的"新标签页"图（可能为 null）。 */
+    fun homePreview(): android.graphics.Bitmap? = null
+
     /** 1.20.5：同步从内存 LRU 补齐预览（面板显示前调用，避免闪白）。 */
     fun primePreviewsSync() {}
 

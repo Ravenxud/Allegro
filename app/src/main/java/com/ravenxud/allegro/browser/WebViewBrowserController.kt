@@ -1499,6 +1499,17 @@ class WebViewBrowserController(
      * 1.20.5：同步从内存 LRU 补齐预览（面板显示前调用）。
      * `refreshPreviews()` 有 delay(250)，面板会先显示空卡片再补图 → 闪白。
      */
+    /** 1.21.1：首页预渲染图（用于"新建标签页"扩散动画，跨页面复用）。 */
+    private var homeShot: android.graphics.Bitmap? = null
+
+    override fun rememberHomePreview(bmp: android.graphics.Bitmap) {
+        homeShot = runCatching {
+            bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        }.getOrNull()
+    }
+
+    override fun homePreview(): android.graphics.Bitmap? = homeShot
+
     override fun primePreviewsSync() {
         _state.value.tabs.filter { it.preview == null }.forEach { tab ->
             previewCache.get(tab.id)?.let { bmp -> updateTab(tab.id) { it.copy(preview = bmp) } }
