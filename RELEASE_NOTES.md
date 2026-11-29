@@ -1,3 +1,62 @@
+# 1.19.4-beta
+
+**修闪退：`withFrameNanos` 缺少 MonotonicFrameClock。**
+
+## 崩溃原因（来自你的日志）
+
+```
+java.lang.IllegalStateException: A MonotonicFrameClock is not available
+in this CoroutineContext. Callers should supply an appropriate
+MonotonicFrameClock using withContext.
+```
+
+1.19.3 我用了：
+
+```kotlin
+MainScope().launch {          // ← Dispatchers.Main，没有帧时钟
+    withFrameNanos { }        // ← 需要 MonotonicFrameClock → 崩溃
+    withFrameNanos { }
+    dismissTabsInstant()
+}
+```
+
+`withFrameNanos` 需要 `MonotonicFrameClock`，它只存在于：
+- Compose 的 `rememberCoroutineScope()`（内部注入帧时钟）
+- `LaunchedEffect` 的协程作用域
+
+普通 `MainScope()` / `Dispatchers.Main` **没有**。
+
+## 修法
+
+改用 `delay`（不依赖帧时钟）：
+
+```kotlin
+controller.openTab("about:blank")
+MainScope().launch {
+    delay(32)                 // 约 2 帧（60fps），让新 WebView 完成渲染
+    dismissTabsInstant()
+}
+```
+
+## 保留的 withFrameNanos
+
+标签页转场的弹簧驱动仍然用 `withFrameNanos`——它在 `LaunchedEffect` 内，
+**有帧时钟**，是合法用法（且那是转场动画的核心，必须逐帧驱动）。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| withFrameNanos 残留检查 | ✅ 仅 LaunchedEffect 内一处（合法）|
+
+## 请验收
+
+1. **点新标签不再闪退**
+2. 扩散 → 铺满 → 新页面（无闪屏）
+3. 隐身标签页同理
+
 # 1.19.3-beta
 
 **修闪屏：两个来源都堵住了。**

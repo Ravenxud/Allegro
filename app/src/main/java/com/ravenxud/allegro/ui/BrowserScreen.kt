@@ -1426,17 +1426,18 @@ fun BrowserScreen(
             }
         },
         onClose = { if (!tabsTransitioning()) controller.closeTab(it) },
-        // 1.19.3：新建走"一镜到底 + 延迟卸载"。
+        // 1.19.4：新建走"一镜到底 + 延迟卸载"，**修闪退**。
         //
-        // 直接同步 dismissTabsInstant() 会**闪屏**：面板和揭示层同一帧消失，
-        // 而新页面（WebView）还没画出来 → 中间露出白/黑一帧。
-        // 现在先 openTab，等 2 帧让新页面渲染完成，再卸载面板。
+        // 1.19.3 用了 `withFrameNanos` —— 它需要 MonotonicFrameClock，
+        // 而 `MainScope()`（Dispatchers.Main）没有帧时钟 → **IllegalStateException 闪退**。
+        // 只有 Compose 的 rememberCoroutineScope 才带帧时钟。
+        //
+        // 现在改用 `delay`（不依赖帧时钟），等 ~32ms（约 2 帧）让新页面渲染完成再卸载。
         onNew = {
             if (!tabsTransitioning()) {
                 controller.openTab("about:blank")
                 kotlinx.coroutines.MainScope().launch {
-                    androidx.compose.runtime.withFrameNanos { }
-                    androidx.compose.runtime.withFrameNanos { }
+                    kotlinx.coroutines.delay(32)   // 约 2 帧，让新 WebView 完成渲染
                     dismissTabsInstant()
                 }
             }
@@ -1445,8 +1446,7 @@ fun BrowserScreen(
             if (!tabsTransitioning()) {
                 controller.openTab("about:blank", incognito = true)
                 kotlinx.coroutines.MainScope().launch {
-                    androidx.compose.runtime.withFrameNanos { }
-                    androidx.compose.runtime.withFrameNanos { }
+                    kotlinx.coroutines.delay(32)
                     dismissTabsInstant()
                 }
             }
