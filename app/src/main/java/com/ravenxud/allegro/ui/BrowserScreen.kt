@@ -191,6 +191,15 @@ fun BrowserScreen(
     // 1.19.7：新建标签时**新页面淡入**——掩盖"直接切换"可能带来的首帧卡顿。
     var contentAlpha by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     var contentFadeKey by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+
+    // 1.20.3：**新建标签时跳过 HomeScreen 的入场动效**。
+    //
+    // 闪屏真根因：新标签是 about:blank → isHome false→true →
+    // AnimatedVisibility 播 fadeIn(约300ms)，而面板在 WebView 白底绘制完成
+    // （很快）后就卸载了，此时首页还在淡入开头（alpha≈0）→ **纯白一屏**。
+    // 置 true 后 enter 用 EnterTransition.None，首页直接完整出现。
+    var skipHomeEnter by remember { androidx.compose.runtime.mutableStateOf(false) }
+
     LaunchedEffect(contentFadeKey) {
         if (contentFadeKey > 0) {
             androidx.compose.animation.core.animate(
@@ -467,6 +476,14 @@ fun BrowserScreen(
     // 1.13.5：恢复为 isHome——1.13.2 把范围扩大到标签页/菜单/二级页，
     // 导致抓帧逻辑里 `if (overlayActive) return` 把转场抓帧也跳过了 → 面板打不开。
     val overlayActive = isHome
+
+    // 1.20.3：首页稳定显示 600ms 后恢复常规入场动画
+    LaunchedEffect(isHome, skipHomeEnter) {
+        if (isHome && skipHomeEnter) {
+            kotlinx.coroutines.delay(600)
+            skipHomeEnter = false
+        }
+    }
 
     // 面板可见时，网页滚动会节流重抓玻璃底图（否则模糊不跟随滚动）
     LaunchedEffect(showTabs) {
@@ -1094,6 +1111,10 @@ fun BrowserScreen(
                                                     if (isHome && full != null) controller.setBlankPreviews(full)
                                                     tabsMounted = true
                                                     showTabs = true
+                                                    // 1.20.3：**面板打开时补齐所有标签的预览**。
+                                                    // 原来 refreshPreviews() 从未被调用 →
+                                                    // 非活动标签的 preview 永远是 null → 卡片空白。
+                                                    controller.refreshPreviews()
                                                 }
                                             }
                                         }
@@ -1221,7 +1242,12 @@ fun BrowserScreen(
                     // 正确做法：保持组合，只跳过绘制。
                     AnimatedVisibility(
                         visible = isHome,
-                        enter = fadeIn(Motion.enter()) + slideInVertically(Motion.slide()) { it / 24 },
+                        // 1.20.3：新建标签时直接显示（不淡入），避免面板卸载后看到空白首页
+                        enter = if (skipHomeEnter) {
+                            androidx.compose.animation.EnterTransition.None
+                        } else {
+                            fadeIn(Motion.enter()) + slideInVertically(Motion.slide()) { it / 24 }
+                        },
                         exit = fadeOut(Motion.exit()),
                     ) {
                         // 注意：这里**不能**在二级页出现时跳过绘制。
@@ -1457,7 +1483,12 @@ fun BrowserScreen(
         //
         // 这样即使 WebView 首帧慢（100ms+），也是在面板淡出的 220ms 内完成，
         // 全程渐变、无空白帧、无闪屏。
-        onNewPrepare = { if (!tabsTransitioning()) controller.openTab("about:blank") },
+        onNewPrepare = {
+            if (!tabsTransitioning()) {
+                skipHomeEnter = true      // 先置位，让首页直接出现（不淡入）
+                controller.openTab("about:blank")
+            }
+        },
         // 1.20.2：**等 WebView 真正绘制完成再卸载面板**（不再靠 delay 猜时间）。
         // 慢设备上 320ms 仍可能不够 → 白屏；postVisualStateCallback 精确等首帧。
         onNewCommit = {
@@ -1466,7 +1497,10 @@ fun BrowserScreen(
             else dismissTabsInstant()
         },
         onNewPrepareIncognito = {
-            if (!tabsTransitioning()) controller.openTab("about:blank", incognito = true)
+            if (!tabsTransitioning()) {
+                skipHomeEnter = true
+                controller.openTab("about:blank", incognito = true)
+            }
         },
         onNewCommitIncognito = {
             val id = state.activeTabId

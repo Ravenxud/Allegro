@@ -1,3 +1,94 @@
+# 1.20.3-beta
+
+**全面排查：找到两个此前一直没找到的真根因。**
+
+## ① 闪屏：不是 WebView 慢，是 HomeScreen 在淡入
+
+### 我之前的错误方向
+
+我一直在等 **WebView 绘制**：
+
+```
+delay(320) → 还不够
+postVisualStateCallback(WebView) → 也没用
+```
+
+因为**用户看到的不是 WebView，而是 Compose 的 HomeScreen**！
+
+### 真根因
+
+```kotlin
+AnimatedVisibility(
+    visible = isHome,
+    enter = fadeIn(Motion.enter()) + slideInVertically(...) { it / 24 },  // ← 约 300ms
+) { HomeScreen(...) }
+```
+
+新标签是 `about:blank` → `isHome` 从 **false → true**
+→ **HomeScreen 开始淡入**（alpha 0 → 1，300ms）
+
+而面板在 WebView 白底绘制完成后（很快）就卸载了，
+此时 **HomeScreen 还在淡入开头（alpha ≈ 0）** → **纯白一屏**。
+
+### 修法：新建标签时跳过首页入场动效
+
+```kotlin
+var skipHomeEnter by remember { mutableStateOf(false) }
+
+// openTab 之前置位
+onNewPrepare = {
+    skipHomeEnter = true
+    controller.openTab("about:blank")
+}
+
+// AnimatedVisibility
+enter = if (skipHomeEnter) EnterTransition.None
+        else fadeIn(...) + slideInVertically(...)
+
+// 首页稳定 600ms 后恢复常规动画（不影响正常返回首页）
+LaunchedEffect(isHome, skipHomeEnter) {
+    if (isHome && skipHomeEnter) { delay(600); skipHomeEnter = false }
+}
+```
+
+首页**直接完整出现**，面板卸载时它已经在位 → 无白屏。
+
+## ② 管理页卡片空白：`refreshPreviews()` 从未被调用
+
+### 真根因
+
+```kotlin
+override fun refreshPreviews() { ... }   // 定义了
+// 但全项目搜索：没有任何调用点！
+```
+
+所以非活动标签的 `preview` 永远是 null（只有「切换标签」时才会 `capturePreview`）
+→ 卡片空白。
+
+这也解释了你说的「**新建一个标签页后又恢复正常**」：
+新建时走了 `setBlankPreviews(full)`，把所有 about:blank 标签的预览补上了。
+
+### 修法：面板打开时调一次
+
+```kotlin
+tabsMounted = true
+showTabs = true
+controller.refreshPreviews()   // ← 补齐：磁盘回填 + 抓屏（最多 3 个）
+```
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **新建标签后不再白屏**（首页直接出现，不淡入）
+2. **打开网站后点管理页，卡片有预览**（不再空白）
+3. 正常返回首页仍有淡入动画（不受影响）
+
 # 1.20.2-beta
 
 **两个真根因：白屏（不再猜时间）+ 点链接多出空白标签。**
