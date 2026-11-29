@@ -30,8 +30,9 @@ import com.ravenxud.allegro.data.dao.TabGroupDao
         BookmarkFolderEntity::class,
         DownloadEntity::class,
         TabGroupEntity::class,
+        com.ravenxud.allegro.data.entity.ReadingListEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,6 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun downloadDao(): DownloadDao
     abstract fun tabGroupDao(): TabGroupDao
+    abstract fun readingListDao(): com.ravenxud.allegro.data.dao.ReadingListDao
 
     companion object {
         @Volatile
@@ -57,6 +59,19 @@ abstract class AppDatabase : RoomDatabase() {
                     "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
                     "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
                     "`deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+        }
+    }
+
+    /** v3 -> v4：阅读列表（1.22.0-P1）。 */
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `reading_list` (" +
+                    "`url` TEXT NOT NULL, `title` TEXT NOT NULL, `siteName` TEXT NOT NULL, " +
+                    "`read` INTEGER NOT NULL, `progress` INTEGER NOT NULL, " +
+                    "`addedAt` INTEGER NOT NULL, `readAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`url`))",
             )
         }
     }
@@ -80,7 +95,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "simple_browser.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

@@ -191,7 +191,7 @@ class WebViewBrowserController(
     }
 
     /** 取 WebView；若是首次创建且有存档，则跨进程还原页面。 */    private fun ensureView(tabId: String): TabWebView {
-        val view = pool.get(tabId)
+        val view = pool.get(tabId, incognito = isIncognito(tabId))
         view.settings.textZoom = textZoomPercent
         pendingStates.remove(tabId)?.let { bytes ->
             unmarshall(bytes)?.let { bundle -> runCatching { view.restoreState(bundle) } }
@@ -280,12 +280,15 @@ class WebViewBrowserController(
         pool.remove(tabId)
         if (_menu.value?.tabId == tabId) _menu.value = null
 
-        lastClosed = ClosedTabEntity(
-            url = closing.url,
-            title = closing.title,
-            closedAt = System.currentTimeMillis(),
-        )
-        persistClosedTab(lastClosed!!)
+        // 1.22.0-P0：**无痕标签不写 closed_tabs**（否则关掉后还能在"最近关闭"里恢复）
+        if (!closing.incognito) {
+            lastClosed = ClosedTabEntity(
+                url = closing.url,
+                title = closing.title,
+                closedAt = System.currentTimeMillis(),
+            )
+            persistClosedTab(lastClosed!!)
+        }
 
         val remaining = current.tabs.toMutableList().apply { removeAt(index) }
         val nextActiveId = when {
@@ -408,9 +411,84 @@ class WebViewBrowserController(
         activeView()?.evaluateJavascript(script) { value -> onResult?.invoke(value) }
     }
 
+    override fun captureVisiblePage(onReady: (android.graphics.Bitmap?) -> Unit) {
+        val view = activeView()
+        if (view == null) {
+            onReady(null)
+            return
+        }
+        runCatching {
+            val bmp = android.graphics.Bitmap.createBitmap(
+                view.width.coerceAtLeast(1),
+                view.height.coerceAtLeast(1),
+                android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            view.draw(android.graphics.Canvas(bmp))
+            onReady(bmp)
+        }.onFailure { onReady(null) }
+    }
+
+
+    override fun printCurrentPage() {
+        val view = activeView() ?: return
+        runCatching {
+            val printManager = context.getSystemService(android.content.Context.PRINT_SERVICE)
+                as android.print.PrintManager
+            val adapter = view.createPrintDocumentAdapter("Allegro")
+            printManager.print("Allegro", adapter, null)
+        }
+    }
+
+    override fun saveCurrentPageToReadingList(onDone: (Boolean) -> Unit) {
+        val tab = state.value.activeTab ?: return onDone(false)
+        if (tab.incognito) return onDone(false)   // 无痕页不保存
+        scope.launch {
+            runCatching {
+                com.ravenxud.allegro.di.ServiceLocator.readingListRepository.add(
+                    url = tab.url,
+                    title = tab.title,
+                    siteName = com.ravenxud.allegro.adblock.FilterEngine.hostOf(tab.url).orEmpty(),
+                )
+            }.onSuccess { onDone(true) }.onFailure { onDone(false) }
+        }
+    }
+
+    override fun addCurrentPageToHome(): Boolean {
+        val tab = state.value.activeTab ?: return false
+        return com.ravenxud.allegro.util.ShortcutHelper.addToHome(
+            context = context,
+            url = tab.url,
+            title = tab.title.ifBlank { tab.url },
+            iconRes = com.ravenxud.allegro.R.mipmap.ic_launcher,
+        )
+    }
+
     override fun findInPage(query: String) {
         activeView()?.findAllAsync(query)
     }
+
+    override fun findNext(forward: Boolean) {
+        activeView()?.findNext(forward)
+    }
+
+    override fun clearFind() {
+        activeView()?.clearMatches()
+    }
+
+    override fun setFindResultListener(listener: ((Int, Int) -> Unit)?) {
+        findResultListener = listener
+        activeView()?.setFindListener(
+            if (listener == null) {
+                null
+            } else {
+                android.webkit.WebView.FindListener { activeIndex, total, _ ->
+                    findResultListener?.invoke(activeIndex, total)
+                }
+            },
+        )
+    }
+
+    private var findResultListener: ((Int, Int) -> Unit)? = null
 
     // --------------------------------------------------------- 长按菜单
 
@@ -440,7 +518,8 @@ class WebViewBrowserController(
     @androidx.annotation.MainThread
     @android.annotation.SuppressLint("ThreadConstraint")
     override fun persistNow() {
-        val tabs = _state.value.tabs
+        // 1.22.0-P0：**无痕标签不落盘**（否则重启后会作为普通标签恢复）
+        val tabs = _state.value.tabs.filter { !it.incognito }
         val snapshot = tabs.mapIndexed { index, tab ->
             TabEntity(
                 id = tab.id,
@@ -511,7 +590,10 @@ class WebViewBrowserController(
     // --------------------------------------------------- WebView 回调
 
     override fun onPageStarted(view: TabWebView, url: String) {
-        com.ravenxud.allegro.util.DiagLog.log("page-start", url)
+        // 1.22.0-P0：**无痕标签的 URL 不写诊断日志**（日志会持久化到 filesDir）
+        if (!isIncognito(view.tabId)) {
+            com.ravenxud.allegro.util.DiagLog.log("page-start", url)
+        }
         // 阶段 0：只统计本次启动的第一个页面
         com.ravenxud.allegro.util.PerfTrace.onFirstPageStarted(url)
         if (isRedirectLoop(view.tabId, url)) {
@@ -639,7 +721,9 @@ class WebViewBrowserController(
     }
 
     override fun onPageFinished(view: TabWebView, url: String) {
-        com.ravenxud.allegro.util.DiagLog.log("page-finish", url)
+        if (!isIncognito(view.tabId)) {
+            com.ravenxud.allegro.util.DiagLog.log("page-finish", url)
+        }
         com.ravenxud.allegro.util.PerfTrace.onFirstPageFinished(url)
         // 页面加载完成时刷新面板底图（此刻 WebView 可见、面板未打开）→ 绝不抓到面板自身
         if (sheetVisible) captureForSheet()  // 0.87.4：隐藏面板不抓整窗
@@ -763,7 +847,10 @@ class WebViewBrowserController(
             url = url,
             includePathFragments = !sameSite,
         )
-        adBlock.onRequestChecked(blocked, url)
+        // 1.22.0-P0：**无痕标签的拦截统计不落盘**（域名统计会持久化）
+        if (state.value.activeTab?.incognito != true) {
+            adBlock.onRequestChecked(blocked, url)
+        }
         return blocked
     }
 
@@ -1639,6 +1726,10 @@ class WebViewBrowserController(
         if (selectors.isEmpty()) return
         view.evaluateJavascript(CosmeticInjector.script(selectors), null)
     }
+
+    /** 1.22.0-P0：判断标签是否隐身（多个泄漏点共用）。 */
+    private fun isIncognito(tabId: String): Boolean =
+        _state.value.tabs.firstOrNull { it.id == tabId }?.incognito == true
 
     private fun recordHistory(tabId: String, url: String) {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return

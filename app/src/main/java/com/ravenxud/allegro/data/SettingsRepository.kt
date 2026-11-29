@@ -123,6 +123,55 @@ class SettingsRepository(context: Context) {
     fun searchEngine(): SearchEngine =
         SearchEngines.builtIn.firstOrNull { it.id == _searchEngineId.value } ?: SearchEngines.default
 
+    // ------------------------------------------------------------ AI（1.22.0-P2）
+    //
+    // 隐私说明：API Key 存在 SharedPreferences（明文）。后续应迁到 Keystore 加密。
+    // 这是已知技术债，先在设置页明确提示用户。
+
+    private val _aiEnabled = MutableStateFlow(prefs.getBoolean(KEY_AI_ENABLED, false))
+    val aiEnabled: StateFlow<Boolean> = _aiEnabled.asStateFlow()
+
+    private val _aiEndpoint = MutableStateFlow(
+        prefs.getString(KEY_AI_ENDPOINT, "https://api.openai.com/v1/chat/completions")
+            ?: "https://api.openai.com/v1/chat/completions",
+    )
+    val aiEndpoint: StateFlow<String> = _aiEndpoint.asStateFlow()
+
+    private val _aiModel = MutableStateFlow(
+        prefs.getString(KEY_AI_MODEL, "gpt-4o-mini") ?: "gpt-4o-mini",
+    )
+    val aiModel: StateFlow<String> = _aiModel.asStateFlow()
+
+    private val _aiKey = MutableStateFlow(prefs.getString(KEY_AI_KEY, "").orEmpty())
+    val aiKey: StateFlow<String> = _aiKey.asStateFlow()
+
+    fun setAiEnabled(value: Boolean) {
+        _aiEnabled.value = value
+        prefs.edit().putBoolean(KEY_AI_ENABLED, value).apply()
+    }
+
+    fun setAiEndpoint(value: String) {
+        _aiEndpoint.value = value
+        prefs.edit().putString(KEY_AI_ENDPOINT, value).apply()
+    }
+
+    fun setAiModel(value: String) {
+        _aiModel.value = value
+        prefs.edit().putString(KEY_AI_MODEL, value).apply()
+    }
+
+    fun setAiKey(value: String) {
+        _aiKey.value = value
+        prefs.edit().putString(KEY_AI_KEY, value).apply()
+    }
+
+    fun aiConfig(): com.ravenxud.allegro.ai.AiConfig = com.ravenxud.allegro.ai.AiConfig(
+        enabled = _aiEnabled.value,
+        endpoint = _aiEndpoint.value,
+        model = _aiModel.value,
+        apiKey = _aiKey.value,
+    )
+
     private fun readTheme(): ThemeMode {
         val raw = prefs.getString(KEY_THEME, null) ?: return ThemeMode.SYSTEM
         return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
@@ -141,5 +190,9 @@ class SettingsRepository(context: Context) {
         const val DEFAULT_UPDATE_REPO = "Ravenxud/Allegro"
         const val KEY_ALWAYS_DESKTOP = "always_desktop"
         const val KEY_DESKTOP_UA = "desktop_ua"
+        const val KEY_AI_ENABLED = "ai_enabled"
+        const val KEY_AI_ENDPOINT = "ai_endpoint"
+        const val KEY_AI_MODEL = "ai_model"
+        const val KEY_AI_KEY = "ai_key"
     }
 }

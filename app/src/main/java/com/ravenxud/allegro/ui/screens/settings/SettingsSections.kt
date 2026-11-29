@@ -313,6 +313,7 @@ private fun ThemeMode.labelRes(): Int = when (this) {
     ThemeMode.LIGHT -> R.string.settings_theme_light
     ThemeMode.DARK -> R.string.settings_theme_dark
     ThemeMode.SYSTEM -> R.string.settings_theme_system
+    ThemeMode.AUTO -> R.string.settings_theme_auto
 }
 
 private fun WallpaperSource.labelRes(): Int = when (this) {

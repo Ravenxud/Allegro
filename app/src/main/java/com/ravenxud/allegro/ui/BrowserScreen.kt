@@ -242,6 +242,23 @@ fun BrowserScreen(
     val shotSeq = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
+    // 1.22.0-P1：页内查找状态
+    var findVisible by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var findActive by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var findTotal by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        controller.setFindResultListener { active, total ->
+            findActive = active
+            findTotal = total
+        }
+    }
+
+    // 1.22.0-P2：AI 摘要状态
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiText by remember { mutableStateOf("") }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    var showAiPanel by remember { mutableStateOf(false) }
     // 2b2：**栈是唯一事实源**。screen 由栈顶派生，不再单独持有可写状态。
     // 这条规则来自两次回归（0.68.0 闪退、0.68.2 顶栏透明占位）：
     // 只要存在两个可独立写入的状态，就一定会有一条路径漏同步。
@@ -588,6 +605,15 @@ fun BrowserScreen(
                         onBack = back,
                     )
                     SecondaryScreen.SHADER_SMOKE -> ShaderSmokeScreen(onBack = back)
+                    SecondaryScreen.AI_SETTINGS -> com.ravenxud.allegro.ui.screens.AiSettingsScreen(
+                        settings = com.ravenxud.allegro.di.ServiceLocator.settingsRepository,
+                        onBack = back,
+                    )
+                    SecondaryScreen.READING_LIST -> com.ravenxud.allegro.ui.screens.ReadingListScreen(
+                        repository = com.ravenxud.allegro.di.ServiceLocator.readingListRepository,
+                        onOpen = { url -> controller.load(url); back() },
+                        onBack = back,
+                    )
                     SecondaryScreen.LICENSES -> com.ravenxud.allegro.ui.screens.LicensesScreen(onBack = back)
                     SecondaryScreen.NAV_PILOT -> com.ravenxud.allegro.ui.screens.NavPilotScreen(onBack = back)
                     SecondaryScreen.GROUPS -> TabGroupsScreen(
@@ -1393,6 +1419,72 @@ fun BrowserScreen(
                                 showAppMenu = false
                                 controller.sharePage()
                             },
+                            // 1.22.0：新增功能
+                            onPrint = {
+                                showAppMenu = false
+                                controller.printCurrentPage()
+                            },
+                            onCapture = {
+                                showAppMenu = false
+                                controller.captureVisiblePage { bmp ->
+                                    if (bmp != null) {
+                                        com.ravenxud.allegro.util.ScreenshotSaver.save(context, bmp)
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                            context, R.string.capture_saved,
+                                        )
+                                    } else {
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                            context, R.string.capture_failed,
+                                        )
+                                    }
+                                }
+                            },
+                            onFindInPage = {
+                                showAppMenu = false
+                                findVisible = true
+                                findQuery = ""
+                                findTotal = 0
+                            },
+                            onSaveToReadingList = {
+                                showAppMenu = false
+                                controller.saveCurrentPageToReadingList { ok ->
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                        context,
+                                        if (ok) R.string.reading_list_saved else R.string.reading_list_save_failed,
+                                    )
+                                }
+                            },
+                            onAddToHome = {
+                                showAppMenu = false
+                                val ok = controller.addCurrentPageToHome()
+                                com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                    context,
+                                    if (ok) R.string.add_home_done else R.string.add_home_failed,
+                                )
+                            },
+                            // 1.22.0-P2：AI 摘要
+                            onAiSummary = {
+                                showAppMenu = false
+                                val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                                if (!ai.isConfigured) {
+                                    aiError = null
+                                    aiText = ""
+                                    showAiPanel = true
+                                } else {
+                                    aiLoading = true
+                                    aiText = ""
+                                    aiError = null
+                                    showAiPanel = true
+                                    controller.readPageText { text ->
+                                        scope.launch {
+                                            ai.summarize(text)
+                                                .onSuccess { aiText = it }
+                                                .onFailure { aiError = it.message ?: "请求失败" }
+                                            aiLoading = false
+                                        }
+                                    }
+                                }
+                            },
                             onOfflinePages = {
                                 showAppMenu = false
                                 pushSecondary(SecondaryScreen.OFFLINE)
@@ -1552,7 +1644,70 @@ fun BrowserScreen(
     )
 
 
+            // 1.22.0-P1：页内查找栏
+            if (findVisible) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 100.dp, start = Spacing.page, end = Spacing.page)
+                        .clip(com.ravenxud.allegro.ui.theme.Shapes.Card)
+                        .background(MiuixTheme.colorScheme.surface),
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        top.yukonga.miuix.kmp.basic.TextField(
+                            value = findQuery,
+                            onValueChange = {
+                                findQuery = it
+                                if (it.isBlank()) controller.clearFind()
+                                else controller.findInPage(it)
+                            },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        com.ravenxud.allegro.ui.components.CircleIconButton(
+                            icon = AllegroIcons.Back,
+                            onClick = { controller.findNext(false) },
+                            size = 36.dp,
+                            contentDescription = stringResource(R.string.find_prev),
+                        )
+                        com.ravenxud.allegro.ui.components.CircleIconButton(
+                            icon = AllegroIcons.Forward,
+                            onClick = { controller.findNext(true) },
+                            size = 36.dp,
+                            contentDescription = stringResource(R.string.find_next),
+                        )
+                        com.ravenxud.allegro.ui.components.CircleIconButton(
+                            icon = AllegroIcons.Close,
+                            onClick = {
+                                findVisible = false
+                                findQuery = ""
+                                controller.clearFind()
+                            },
+                            size = 36.dp,
+                            contentDescription = stringResource(R.string.cd_close),
+                        )
+                    }
+                }
+            }
+
             com.ravenxud.allegro.ui.components.PageToastHost(message = pageToast)
+
+            // 1.22.0-P2：AI 结果对话框
+            com.ravenxud.allegro.ui.components.AiResultDialog(
+                visible = showAiPanel,
+                title = stringResource(R.string.ai_summary_title),
+                loading = aiLoading,
+                text = aiText,
+                error = aiError,
+                onDismiss = {
+                    showAiPanel = false
+                    aiText = ""
+                    aiError = null
+                },
+            )
 
     }
 }

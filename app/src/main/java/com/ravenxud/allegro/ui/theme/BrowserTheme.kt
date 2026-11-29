@@ -26,6 +26,11 @@ fun ThemeMode.resolveDark(): Boolean = when (this) {
     ThemeMode.LIGHT -> false
     ThemeMode.DARK -> true
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    // 1.22.0-P3：按时间自动（19:00–07:00 视为夜间）
+    ThemeMode.AUTO -> {
+        val hour = java.time.LocalTime.now().hour
+        hour >= 19 || hour < 7
+    }
 }
 
 /**

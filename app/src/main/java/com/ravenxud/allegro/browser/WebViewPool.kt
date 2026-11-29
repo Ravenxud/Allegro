@@ -62,7 +62,7 @@ internal class WebViewPool(
 
     fun peek(tabId: String): TabWebView? = views[tabId]
 
-    fun get(tabId: String): TabWebView {
+    fun get(tabId: String, incognito: Boolean = false): TabWebView {
         views[tabId]?.let { return it }
 
         if (views.size >= maxLive) {
@@ -78,6 +78,8 @@ internal class WebViewPool(
 
         // 优先复用预热好的实例：此刻它还没绑 tab，只是内核已经热了
         val view = prewarmed?.also { prewarmed = null } ?: newView()
+        // 1.22.0-P0：无痕/普通配置对称设置（池会复用 view，必须显式还原）
+        if (incognito) view.applyIncognito() else view.applyNormal()
         view.tabId = tabId
         savedStates.remove(tabId)?.let { view.restoreState(it) }
         views[tabId] = view

@@ -125,7 +125,32 @@ interface BrowserController {
 
     // 页面交互
     fun evaluate(script: String, onResult: ((String?) -> Unit)? = null)
+    /** 1.22.0-P1：截取当前页可见区域。 */
+    fun captureVisiblePage(onReady: (android.graphics.Bitmap?) -> Unit) {
+        onReady(null)
+    }
+
+    /** 1.22.0-P1：打印当前页。 */
+    fun printCurrentPage() {}
+
+    /** 1.22.0-P1：把当前页保存到阅读列表。 */
+    fun saveCurrentPageToReadingList(onDone: (Boolean) -> Unit) {
+        onDone(false)
+    }
+
+    /** 1.22.0-P3：把当前页添加到桌面快捷方式。 */
+    fun addCurrentPageToHome(): Boolean = false
+
     fun findInPage(query: String)
+
+    /** 1.22.0-P1：查找栏——跳转到上一个/下一个匹配项。 */
+    fun findNext(forward: Boolean) {}
+
+    /** 1.22.0-P1：清除查找高亮。 */
+    fun clearFind() {}
+
+    /** 1.22.0-P1：查找匹配数回调（activeIndex/total）。 */
+    fun setFindResultListener(listener: ((activeIndex: Int, total: Int) -> Unit)?) {}
 
     /** 当前标签的页面是否已在顶部（用于决定下拉刷新是否接管手势）。 */
     fun isActiveTabAtTop(): Boolean

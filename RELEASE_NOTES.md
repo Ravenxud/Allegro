@@ -1,3 +1,74 @@
+# 1.22.0-beta（功能补全 P0-P3）
+
+**按《功能补全方案》实施的完整版本。**
+
+## P0：无痕模式补全
+
+| 项 | 修复 |
+|---|---|
+| `persistNow()` | 无痕标签不落盘（原来重启后变普通标签）|
+| `closeTab()` | 无痕标签不写 `closed_tabs` |
+| `DiagLog` | 无痕标签 URL 不写诊断日志 |
+| 广告统计 | 无痕标签不累加域名统计 |
+| `TabWebView.applyIncognito()` | LOAD_NO_CACHE + 不存表单/密码 + 禁第三方 Cookie |
+| `applyNormal()` | **对称还原**（池复用 view 时普通标签不会失去缓存）|
+
+**架构限制（已注明）**：Android WebView 无可靠的逐标签 Cookie 隔离 API，
+物理隔离需独立进程 + 独立 data directory，属于架构级改造，本次未做。
+
+## P1：高频功能
+
+| 功能 | 实现 |
+|---|---|
+| **页内查找** | `findInPage`/`findNext`/`clearFind`/匹配数回调 + 顶部查找栏 UI |
+| **截图** | `captureVisiblePage` + `ScreenshotSaver`（MediaStore 存相册，免权限）|
+| **分享** | 已有 `sharePage`（菜单入口）|
+| **打印** | `printCurrentPage`（PrintManager）|
+| **阅读列表** | Room v4 新表 + DAO + Repository + 页面 + 菜单入口 |
+
+## P2：AI 功能
+
+| 项 | 实现 |
+|---|---|
+| 接口 | `AiService`（summarize/translate/answer，可插拔）|
+| 实现 | `OpenAiService`（兼容 OpenAI `/v1/chat/completions`，可改 endpoint 接 DeepSeek/Ollama）|
+| 配置 | `AiConfig` + SettingsRepository（enabled/endpoint/model/key）|
+| 配置页 | `AiSettingsScreen`（菜单 → AI 助手）|
+| 摘要 UI | `AiResultPanel`/`AiResultDialog`（加载/错误/未配置三态）|
+
+**隐私**：Key 明文存储（已在页面提示）。不发送历史/书签/Cookie，只发当前页正文。
+
+## P3：效率功能
+
+| 项 | 实现 |
+|---|---|
+| **桌面快捷方式** | `ShortcutHelper.addToHome`（ShortcutManager pinned shortcut）|
+| **夜间模式自动切换** | `ThemeMode.AUTO`（19:00–07:00 自动深色）|
+
+## 菜单新增入口
+
+打印 / 截图 / 页内查找 / 存阅读列表 / AI 摘要 / 加到桌面 / 阅读列表 / AI 助手
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 功能入口可达 | ✅ 全部接线（自查确认）|
+| 真机测试 | ⚠️ **本环境无 adb，无法真机验证** |
+
+## 需要你验收
+
+1. **无痕**：建无痕标签 → 浏览 → 关 App → 重启后不应恢复该标签
+2. **查找**：菜单 → 页内查找 → 输入关键词 → 匹配数/上下跳转
+3. **截图**：菜单 → 截图 → 相册里应有 Allegro 文件夹
+4. **打印**：菜单 → 打印 → 系统打印预览
+5. **阅读列表**：菜单 → 存阅读列表 → 菜单 → 阅读列表能看到
+6. **AI**：菜单 → AI 助手 → 填 Key → 打开网页 → 菜单 → AI 摘要
+7. **夜间模式**：设置 → 主题 → 按时间自动
+8. **快捷方式**：菜单 → 加到桌面
+
 # 1.21.12-beta（P2-1 第二批）
 
 **其他二级页学设置页结构（第二批：WebDav + TabGroups）。**

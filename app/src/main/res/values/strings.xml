@@ -314,4 +314,41 @@
     <string name="shader_smoke_backdrop_switch">启用 Backdrop 演示</string>
     <string name="shader_smoke_backdrop_summary">默认关闭；若打开后闪退，说明库在这台设备上有问题</string>
     <string name="shader_smoke_note">若玻璃卡片区域全黑：说明 uniform 名与效果输入不匹配（真实实现里必须叫 content）。若编译失败：把上面的报错发我。</string>
+
+    <!-- 1.22.0：新增功能文案 -->
+    <string name="share_page">分享网页</string>
+    <string name="menu_print_page">打印</string>
+    <string name="menu_capture">截图</string>
+    <string name="menu_find_in_page">页内查找</string>
+    <string name="find_hint">查找页面内容</string>
+    <string name="find_next">下一个</string>
+    <string name="find_prev">上一个</string>
+    <string name="find_no_result">无匹配</string>
+    <string name="find_result">%1$d/%2$d</string>
+    <string name="capture_saved">截图已保存</string>
+    <string name="capture_failed">截图失败</string>
+    <string name="capture_saving">正在保存…</string>
+    <string name="settings_theme_auto">按时间自动</string>
+    <string name="reading_list_title">阅读列表</string>
+    <string name="reading_list_empty">阅读列表还是空的</string>
+    <string name="reading_list_toggle_read">标记已读</string>
+    <string name="reading_list_remove">移除</string>
+    <string name="menu_save_reading">存阅读列表</string>
+    <string name="menu_ai_summary">AI 摘要</string>
+    <string name="menu_add_home">加到桌面</string>
+    <string name="reading_list_saved">已存到阅读列表</string>
+    <string name="reading_list_save_failed">保存失败</string>
+    <string name="add_home_done">已添加到桌面</string>
+    <string name="add_home_failed">添加失败（系统不支持）</string>
+    <string name="ai_generating">正在生成…</string>
+    <string name="ai_error_hint">请检查设置里的 API 端点、模型和 Key</string>
+    <string name="ai_not_configured">AI 未配置，请到「设置 → AI」填写 API Key</string>
+    <string name="ai_summary_title">AI 摘要</string>
+    <string name="ai_settings">AI 助手</string>
+    <string name="ai_enabled">启用 AI 功能</string>
+    <string name="ai_enabled_summary">关闭后所有 AI 入口隐藏</string>
+    <string name="ai_endpoint">API 端点</string>
+    <string name="ai_model">模型</string>
+    <string name="ai_key">API Key</string>
+    <string name="ai_key_summary">存在本机，不会上传（当前为明文存储）</string>
 </resources>

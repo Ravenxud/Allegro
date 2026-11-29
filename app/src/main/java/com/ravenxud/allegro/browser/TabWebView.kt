@@ -103,6 +103,47 @@ class TabWebView @JvmOverloads constructor(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    /**
+     * 1.22.0-P0：**无痕配置**。
+     *
+     * 注意：Android WebView 没有可靠的"逐标签 Cookie 隔离"API——
+     * 所有实例共用同一 CookieManager/WebStorage/HTTP cache。
+     * 这里能做的是：
+     *   - 关掉磁盘缓存（LOAD_NO_CACHE）
+     *   - 关掉表单/密码自动保存
+     *   - 禁用第三方 Cookie
+     *
+     * 真正的物理隔离需要独立进程 + 独立 data directory（WebView 初始化前设置），
+     * 属于架构级改造，不在本次范围。
+     */
+    fun applyIncognito() {
+        settings.apply {
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            saveFormData = false
+            @Suppress("DEPRECATION")
+            savePassword = false
+            domStorageEnabled = true   // 部分网站依赖，关闭会导致无法使用
+        }
+        android.webkit.CookieManager.getInstance().apply {
+            setAcceptThirdPartyCookies(this@TabWebView, false)
+        }
+    }
+
+    /**
+     * 1.22.0-P0：**恢复正常配置**。
+     *
+     * WebView 池会复用实例：无痕标签用过的 view 被普通标签复用时，
+     * LOAD_NO_CACHE 等配置必须还原，否则普通标签也会失去缓存。
+     */
+    fun applyNormal() {
+        settings.apply {
+            cacheMode = WebSettings.LOAD_DEFAULT
+            saveFormData = true
+            @Suppress("DEPRECATION")
+            savePassword = true
+        }
+    }
+
     fun init() {
         settings.apply {
             javaScriptEnabled = true

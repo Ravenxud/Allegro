@@ -38,6 +38,18 @@ object ServiceLocator {
 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(appContext) }
 
+    /** 1.22.0-P1：阅读列表仓库。 */
+    val readingListRepository: com.ravenxud.allegro.data.repo.ReadingListRepository by lazy {
+        com.ravenxud.allegro.data.repo.ReadingListRepository(database.readingListDao())
+    }
+
+    /** 1.22.0-P2：AI 服务（可插拔，配置变更时实时生效）。 */
+    val aiService: com.ravenxud.allegro.ai.AiService by lazy {
+        com.ravenxud.allegro.ai.OpenAiService(
+            configProvider = { settingsRepository.aiConfig() },
+        )
+    }
+
     val tabsRepository: TabsRepository by lazy {
         TabsRepository(database.tabDao(), database.closedTabDao())
     }
