@@ -43,6 +43,11 @@ object ServiceLocator {
         com.ravenxud.allegro.data.repo.ReadingListRepository(database.readingListDao())
     }
 
+    /** 1.22.0-P2：AI 会话状态（跨页面，扛 Activity 重建）。 */
+    val aiSession: com.ravenxud.allegro.ai.AiSession by lazy {
+        com.ravenxud.allegro.ai.AiSession()
+    }
+
     /** 1.22.0-P2：AI 服务（可插拔，配置变更时实时生效）。 */
     val aiService: com.ravenxud.allegro.ai.AiService by lazy {
         com.ravenxud.allegro.ai.OpenAiService(

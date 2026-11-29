@@ -51,6 +51,8 @@ data class AiConfig(
     val apiKey: String = "",
     /** 单次请求最大字符数（防止超长正文爆 token）。 */
     val maxChars: Int = 12000,
+    /** 1.22.0：翻译目标语言（translate 必需，原来缺失）。 */
+    val targetLang: String = "zh",
 ) {
     val isConfigured: Boolean get() = enabled && apiKey.isNotBlank()
 }

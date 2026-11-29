@@ -128,6 +128,7 @@ fun AppMenu(
     onCapture: () -> Unit = {},
     onFindInPage: () -> Unit = {},
     onAiSummary: () -> Unit = {},
+    onAiTranslate: () -> Unit = {},
     onSaveToReadingList: () -> Unit = {},
     onAddToHome: () -> Unit = {},
     onOfflinePages: () -> Unit,
@@ -160,41 +161,44 @@ fun AppMenu(
     val body: @Composable ColumnScope.() -> Unit = {
         SheetPagedGrid(
             listOf(
+                // ---- 第 1 页：对当前页做的事 ----
                 SheetItem(AllegroIcons.Search, stringResource(R.string.menu_reader), onClick = onReader),
                 SheetItem(AllegroIcons.Play, stringResource(R.string.menu_read_aloud), onClick = onReadAloud),
-                SheetItem(AllegroIcons.Download, stringResource(R.string.menu_save_offline), onClick = onSaveOffline),
-                SheetItem(AllegroIcons.Share, stringResource(R.string.menu_share_page), onClick = onSharePage),
-                // 1.22.0：新增功能
-                SheetItem(AllegroIcons.Theme, stringResource(R.string.menu_print_page), onClick = onPrint),
-                SheetItem(AllegroIcons.Download, stringResource(R.string.menu_capture), onClick = onCapture),
                 SheetItem(AllegroIcons.Search, stringResource(R.string.menu_find_in_page), onClick = onFindInPage),
-                SheetItem(AllegroIcons.ListView, stringResource(R.string.menu_save_reading), onClick = onSaveToReadingList),
+                SheetItem(AllegroIcons.Background, stringResource(R.string.menu_capture), onClick = onCapture),
+                SheetItem(AllegroIcons.Share, stringResource(R.string.menu_share_page), onClick = onSharePage),
+                SheetItem(AllegroIcons.Theme, stringResource(R.string.menu_print_page), onClick = onPrint),
                 SheetItem(AllegroIcons.Favorites, stringResource(R.string.menu_ai_summary), onClick = onAiSummary),
+                SheetItem(AllegroIcons.Copy, stringResource(R.string.menu_ai_translate), onClick = onAiTranslate),
+                SheetItem(AllegroIcons.Download, stringResource(R.string.menu_save_offline), onClick = onSaveOffline),
+                SheetItem(AllegroIcons.ListView, stringResource(R.string.menu_save_reading), onClick = onSaveToReadingList),
                 SheetItem(AllegroIcons.Home, stringResource(R.string.menu_add_home), onClick = onAddToHome),
-                SheetItem(AllegroIcons.Folder, stringResource(R.string.menu_offline_pages), onClick = onOfflinePages),
-                SheetItem(AllegroIcons.Edit, stringResource(R.string.userscript_title), onClick = onUserScripts),
                 SheetItem(AllegroIcons.Settings, stringResource(R.string.menu_site_settings), onClick = onSiteSettings),
-                SheetItem(AllegroIcons.Hide, stringResource(R.string.menu_pick_element), onClick = onPickElement),
                 SheetItem(AllegroIcons.Blocklist, stringResource(R.string.menu_privacy_report), onClick = onPrivacyReport),
+                // ---- 第 2 页：去别处 ----
+                SheetItem(AllegroIcons.Hide, stringResource(R.string.menu_pick_element), onClick = onPickElement),
                 SheetItem(AllegroIcons.Home, stringResource(R.string.menu_home), onClick = onHome),
                 SheetItem(AllegroIcons.Favorites, stringResource(R.string.app_menu_bookmark), onClick = onBookmark),
                 SheetItem(AllegroIcons.ListView, stringResource(R.string.screen_bookmarks)) {
                     onNavigate(SecondaryScreen.BOOKMARKS)
                 },
-                // 1.22.0：阅读列表 + AI 设置入口
                 SheetItem(AllegroIcons.Favorites, stringResource(R.string.reading_list_title)) {
                     onNavigate(SecondaryScreen.READING_LIST)
                 },
-                SheetItem(AllegroIcons.Edit, stringResource(R.string.ai_settings)) {
-                    onNavigate(SecondaryScreen.AI_SETTINGS)
-                },
-                SheetItem(AllegroIcons.GridView, stringResource(R.string.menu_tab_groups), onClick = onTabGroups),
                 SheetItem(AllegroIcons.Recent, stringResource(R.string.screen_history)) {
                     onNavigate(SecondaryScreen.HISTORY)
                 },
                 SheetItem(AllegroIcons.Download, stringResource(R.string.screen_downloads)) {
                     onNavigate(SecondaryScreen.DOWNLOADS)
                 },
+                SheetItem(AllegroIcons.Folder, stringResource(R.string.menu_offline_pages), onClick = onOfflinePages),
+                SheetItem(AllegroIcons.GridView, stringResource(R.string.menu_tab_groups), onClick = onTabGroups),
+                SheetItem(AllegroIcons.Edit, stringResource(R.string.userscript_title), onClick = onUserScripts),
+                SheetItem(AllegroIcons.Edit, stringResource(R.string.ai_settings)) {
+                    onNavigate(SecondaryScreen.AI_SETTINGS)
+                },
+                SheetItem(AllegroIcons.Theme, stringResource(R.string.settings_theme), active = true, onClick = onCycleTheme),
+                // ---- 第 3 页：开关 ----
                 SheetItem(
                     AllegroIcons.Theme,
                     stringResource(R.string.menu_desktop_site),
@@ -206,12 +210,6 @@ fun AppMenu(
                     stringResource(R.string.menu_adblock_site),
                     active = !adBlockPaused,
                     onClick = onToggleAdBlockSite,
-                ),
-                SheetItem(
-                    AllegroIcons.Theme,
-                    stringResource(R.string.settings_theme),
-                    active = true,
-                    onClick = onCycleTheme,
                 ),
                 SheetItem(
                     AllegroIcons.Background,

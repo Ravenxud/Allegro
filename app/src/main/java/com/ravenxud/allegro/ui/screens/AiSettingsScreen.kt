@@ -26,6 +26,7 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.launch
 
 /**
  * 1.22.0-P2：**AI 配置页**。
@@ -43,9 +44,16 @@ fun AiSettingsScreen(
     val model by settings.aiModel.collectAsState()
     val key by settings.aiKey.collectAsState()
 
+    val targetLang by settings.aiTargetLang.collectAsState()
+
     var endpointInput by remember(endpoint) { mutableStateOf(endpoint) }
     var modelInput by remember(model) { mutableStateOf(model) }
     var keyInput by remember(key) { mutableStateOf(key) }
+
+    // 1.22.0：测试连接
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(title = stringResource(R.string.ai_settings), onBack = onBack, contentUnderBar = true) { inner ->
         Column(
@@ -117,6 +125,79 @@ fun AiSettingsScreen(
                                 fontSize = TypeScale.Caption,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
+                        }
+                    },
+                ),
+            )
+
+            // 1.22.0：目标语言（translate 必需）
+            SettingGroup(
+                rows = listOf(
+                    {
+                        Column(Modifier.padding(Spacing.m)) {
+                            Text(
+                                stringResource(R.string.ai_target_lang),
+                                fontSize = TypeScale.Caption,
+                            )
+                            androidx.compose.foundation.layout.Row(
+                                Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                            ) {
+                                listOf("zh" to "中文", "en" to "English", "ja" to "日本語", "ko" to "한국어")
+                                    .forEach { (code, label) ->
+                                        val active = targetLang == code
+                                        com.ravenxud.allegro.ui.design.PillButton(
+                                            text = label,
+                                            primary = active,
+                                            onClick = { settings.setAiTargetLang(code) },
+                                        )
+                                    }
+                            }
+                        }
+                    },
+                ),
+            )
+
+            // 1.22.0：测试连接
+            SettingGroup(
+                rows = listOf(
+                    {
+                        Column(Modifier.padding(Spacing.m)) {
+                            com.ravenxud.allegro.ui.design.PillButton(
+                                text = if (testing) "正在测试…" else stringResource(R.string.ai_test_conn),
+                                primary = true,
+                                onClick = {
+                                    if (testing) return@PillButton
+                                    testing = true
+                                    testResult = null
+                                    scope.launch {
+                                        val cfg = settings.aiConfig()
+                                        testResult = when {
+                                            !cfg.enabled -> "总开关是关的"
+                                            cfg.apiKey.isBlank() -> "还没填 API Key"
+                                            else -> com.ravenxud.allegro.di.ServiceLocator.aiService
+                                                .summarize("ping")
+                                                .fold(
+                                                    onSuccess = { "连接正常 ✓" },
+                                                    onFailure = { it.message?.take(120) ?: "失败" },
+                                                )
+                                        }
+                                        testing = false
+                                    }
+                                },
+                            )
+                            testResult?.let {
+                                Text(
+                                    it,
+                                    fontSize = TypeScale.Caption,
+                                    color = if (it.startsWith("连接正常")) {
+                                        MiuixTheme.colorScheme.primary
+                                    } else {
+                                        MiuixTheme.colorScheme.error
+                                    },
+                                    modifier = Modifier.padding(top = Spacing.xs),
+                                )
+                            }
                         }
                     },
                 ),

@@ -145,6 +145,15 @@ class SettingsRepository(context: Context) {
     private val _aiKey = MutableStateFlow(prefs.getString(KEY_AI_KEY, "").orEmpty())
     val aiKey: StateFlow<String> = _aiKey.asStateFlow()
 
+    /** 1.22.0：翻译目标语言。 */
+    private val _aiTargetLang = MutableStateFlow(prefs.getString(KEY_AI_LANG, "zh") ?: "zh")
+    val aiTargetLang: StateFlow<String> = _aiTargetLang.asStateFlow()
+
+    fun setAiTargetLang(value: String) {
+        _aiTargetLang.value = value
+        prefs.edit().putString(KEY_AI_LANG, value).apply()
+    }
+
     fun setAiEnabled(value: Boolean) {
         _aiEnabled.value = value
         prefs.edit().putBoolean(KEY_AI_ENABLED, value).apply()
@@ -170,6 +179,7 @@ class SettingsRepository(context: Context) {
         endpoint = _aiEndpoint.value,
         model = _aiModel.value,
         apiKey = _aiKey.value,
+        targetLang = _aiTargetLang.value,
     )
 
     private fun readTheme(): ThemeMode {
@@ -194,5 +204,6 @@ class SettingsRepository(context: Context) {
         const val KEY_AI_ENDPOINT = "ai_endpoint"
         const val KEY_AI_MODEL = "ai_model"
         const val KEY_AI_KEY = "ai_key"
+        const val KEY_AI_LANG = "ai_target_lang"
     }
 }

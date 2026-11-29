@@ -243,22 +243,41 @@ fun BrowserScreen(
     var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
     // 1.22.0-P1：页内查找状态
-    var findVisible by remember { mutableStateOf(false) }
+    var findOpen by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var findActive by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var findTotal by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    var findPending by remember { mutableStateOf(false) }
+
+    // 1.22.0-P1：截图预览
+    var captureShot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    // 1.22.0-P1：**listener 的 key 必须含 activeTabId**。
+    // setFindResultListener 只对当前 activeView 生效；切标签后新 WebView 没 listener，
+    // 计数会永久卡在旧值。
+    androidx.compose.runtime.DisposableEffect(controller, state.activeTabId) {
         controller.setFindResultListener { active, total ->
             findActive = active
             findTotal = total
+            findPending = false
         }
+        onDispose { controller.setFindResultListener(null) }
     }
 
-    // 1.22.0-P2：AI 摘要状态
-    var aiLoading by remember { mutableStateOf(false) }
-    var aiText by remember { mutableStateOf("") }
-    var aiError by remember { mutableStateOf<String?>(null) }
-    var showAiPanel by remember { mutableStateOf(false) }
+    // 输入去抖（180ms）：直接 findAllAsync 每个字符都打一次太频繁
+    androidx.compose.runtime.LaunchedEffect(findQuery, findOpen) {
+        if (!findOpen) return@LaunchedEffect
+        if (findQuery.isBlank()) {
+            controller.clearFind()
+            findTotal = 0
+            findActive = 0
+            findPending = false
+            return@LaunchedEffect
+        }
+        findPending = true
+        kotlinx.coroutines.delay(180)
+        controller.findInPage(findQuery)
+    }
+
     // 2b2：**栈是唯一事实源**。screen 由栈顶派生，不再单独持有可写状态。
     // 这条规则来自两次回归（0.68.0 闪退、0.68.2 顶栏透明占位）：
     // 只要存在两个可独立写入的状态，就一定会有一条路径漏同步。
@@ -605,6 +624,32 @@ fun BrowserScreen(
                         onBack = back,
                     )
                     SecondaryScreen.SHADER_SMOKE -> ShaderSmokeScreen(onBack = back)
+                    SecondaryScreen.AI_RESULT -> com.ravenxud.allegro.ui.screens.AiResultScreen(
+                        session = com.ravenxud.allegro.di.ServiceLocator.aiSession,
+                        onBack = back,
+                        onOpenSettings = {
+                            back()
+                            pushSecondary(SecondaryScreen.AI_SETTINGS)
+                        },
+                        onRetry = {
+                            // 重试：重新走一遍摘要
+                            val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                            val sess = com.ravenxud.allegro.di.ServiceLocator.aiSession
+                            val cfg = com.ravenxud.allegro.di.ServiceLocator.settingsRepository.aiConfig()
+                            controller.readPageText { text ->
+                                sess.launch(
+                                    scope = scope,
+                                    kind = com.ravenxud.allegro.ai.AiKind.SUMMARY,
+                                    pageTitle = controller.state.value.activeTab?.title.orEmpty(),
+                                    model = cfg.model,
+                                    maxChars = cfg.maxChars,
+                                ) {
+                                    if (text.length > cfg.maxChars) sess.markTruncated(true)
+                                    ai.summarize(text)
+                                }
+                            }
+                        },
+                    )
                     SecondaryScreen.AI_SETTINGS -> com.ravenxud.allegro.ui.screens.AiSettingsScreen(
                         settings = com.ravenxud.allegro.di.ServiceLocator.settingsRepository,
                         onBack = back,
@@ -873,20 +918,49 @@ fun BrowserScreen(
                         }
                     }
 
-                    // 0.91.8 P4：底栏悬浮 Dock——水平/底部 12dp 悬浮间距 + 28dp 圆角
-                    Surface(
-                        color = Color.Transparent,
-                        modifier = Modifier
-                            // 1.11.1：**insets 必须在 Dock 外层**。
-                            // 原来 imePadding/navigationBarsPadding 加在 Dock 内部，
-                            // 手势条高度变成了 Dock 的内部底边距 → 内容被顶上去、
-                            // 下方空出一大块（截图可见的"上下间距不一致"）。
+                    // 1.22.0-P1：**查找栏 + Dock 的同级容器**。
+                    // insets 再外提一层（原来挂在 Dock 上）——否则查找栏会被键盘压住。
+                    // 这是 1.11.1「insets 必须在 Dock 外层」的同一教训，只是再多一层。
+                    androidx.compose.foundation.layout.Column(
+                        Modifier
                             .padding(start = Spacing.m, end = Spacing.m)
                             .imePadding()
                             .navigationBarsPadding()
-                            .padding(bottom = 20.dp)   // Dock 整体上抬（视觉间距，与 insets 无关）
+                            .padding(bottom = 20.dp)
                             .graphicsLayer {
                                 alpha = chromeAlpha.value * (1f - tabsProgress.floatValue)
+                            },
+                    ) {
+                    // 查找栏：Dock 上方，与地址栏同属 chrome
+                    if (findOpen) {
+                        com.ravenxud.allegro.ui.components.FindBar(
+                            query = findQuery,
+                            onQueryChange = {
+                                findQuery = it
+                            },
+                            active = findActive,
+                            total = findTotal,
+                            pending = findPending,
+                            onPrev = { controller.findNext(false) },
+                            onNext = { controller.findNext(true) },
+                            onClose = {
+                                findOpen = false
+                                findQuery = ""
+                                findTotal = 0
+                                findActive = 0
+                                controller.clearFind()
+                            },
+                        )
+                        androidx.compose.foundation.layout.Spacer(
+                            Modifier.height(Spacing.s),
+                        )
+                    }
+
+                    // 0.91.8 P4：底栏悬浮 Dock
+                    Surface(
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .graphicsLayer {
                                 translationY = 32.dp.toPx() * (tabsProgress.floatValue + (1f - chromeAlpha.value))
                             }
                             .clip(Shapes.FloatingPanel),
@@ -1180,6 +1254,7 @@ fun BrowserScreen(
                             }
                         }
                     }
+                    }   // Column（查找栏 + Dock）闭合
                 },
             ) { innerPadding ->
                 Box(Modifier.fillMaxSize()) {
@@ -1426,24 +1501,30 @@ fun BrowserScreen(
                             },
                             onCapture = {
                                 showAppMenu = false
-                                controller.captureVisiblePage { bmp ->
-                                    if (bmp != null) {
-                                        com.ravenxud.allegro.util.ScreenshotSaver.save(context, bmp)
-                                        com.ravenxud.allegro.ui.components.AllegroToast.show(
-                                            context, R.string.capture_saved,
-                                        )
-                                    } else {
-                                        com.ravenxud.allegro.ui.components.AllegroToast.show(
-                                            context, R.string.capture_failed,
-                                        )
+                                // 等菜单退场动画完再抓，否则抓到半透明面板
+                                scope.launch {
+                                    kotlinx.coroutines.delay(
+                                        com.ravenxud.allegro.ui.theme.Motion.Duration.Standard.toLong(),
+                                    )
+                                    controller.captureVisiblePage { bmp ->
+                                        if (bmp == null ||
+                                            com.ravenxud.allegro.util.ScreenshotSaver.isBlank(bmp)
+                                        ) {
+                                            com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                                context, R.string.capture_blank,
+                                            )
+                                        } else {
+                                            captureShot = bmp
+                                        }
                                     }
                                 }
                             },
                             onFindInPage = {
                                 showAppMenu = false
-                                findVisible = true
+                                findOpen = true
                                 findQuery = ""
                                 findTotal = 0
+                                findActive = 0
                             },
                             onSaveToReadingList = {
                                 showAppMenu = false
@@ -1462,27 +1543,63 @@ fun BrowserScreen(
                                     if (ok) R.string.add_home_done else R.string.add_home_failed,
                                 )
                             },
-                            // 1.22.0-P2：AI 摘要
+                            // 1.22.0-P2：AI 翻译
+                            onAiTranslate = {
+                                showAppMenu = false
+                                val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                                val sess = com.ravenxud.allegro.di.ServiceLocator.aiSession
+                                if (!ai.isConfigured) {
+                                    pushSecondary(SecondaryScreen.AI_SETTINGS)
+                                } else {
+                                    val cfg = com.ravenxud.allegro.di.ServiceLocator
+                                        .settingsRepository.aiConfig()
+                                    val pageTitle = controller.state.value.activeTab?.title.orEmpty()
+                                    sess.launch(
+                                        scope = scope,
+                                        kind = com.ravenxud.allegro.ai.AiKind.TRANSLATE,
+                                        pageTitle = pageTitle,
+                                        model = cfg.model,
+                                        maxChars = cfg.maxChars,
+                                    ) {
+                                        val text = kotlinx.coroutines.suspendCancellableCoroutine<String> { cont ->
+                                            controller.readPageText { t ->
+                                                if (cont.isActive) cont.resume(t) { _, _, _ -> }
+                                            }
+                                        }
+                                        if (text.length > cfg.maxChars) sess.markTruncated(true)
+                                        ai.translate(text, cfg.targetLang)
+                                    }
+                                    pushSecondary(SecondaryScreen.AI_RESULT)
+                                }
+                            },
+                            // 1.22.0-P2：AI 摘要（结果走二级页）
                             onAiSummary = {
                                 showAppMenu = false
                                 val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                                val sess = com.ravenxud.allegro.di.ServiceLocator.aiSession
                                 if (!ai.isConfigured) {
-                                    aiError = null
-                                    aiText = ""
-                                    showAiPanel = true
+                                    pushSecondary(SecondaryScreen.AI_SETTINGS)
                                 } else {
-                                    aiLoading = true
-                                    aiText = ""
-                                    aiError = null
-                                    showAiPanel = true
-                                    controller.readPageText { text ->
-                                        scope.launch {
-                                            ai.summarize(text)
-                                                .onSuccess { aiText = it }
-                                                .onFailure { aiError = it.message ?: "请求失败" }
-                                            aiLoading = false
+                                    val cfg = com.ravenxud.allegro.di.ServiceLocator
+                                        .settingsRepository.aiConfig()
+                                    val pageTitle = controller.state.value.activeTab?.title.orEmpty()
+                                    sess.launch(
+                                        scope = scope,
+                                        kind = com.ravenxud.allegro.ai.AiKind.SUMMARY,
+                                        pageTitle = pageTitle,
+                                        model = cfg.model,
+                                        maxChars = cfg.maxChars,
+                                    ) {
+                                        // 同步取正文（readPageText 是回调，包成 suspend）
+                                        val text = kotlinx.coroutines.suspendCancellableCoroutine<String> { cont ->
+                                            controller.readPageText { t ->
+                                                if (cont.isActive) cont.resume(t) { _, _, _ -> }
+                                            }
                                         }
+                                        if (text.length > cfg.maxChars) sess.markTruncated(true)
+                                        ai.summarize(text)
                                     }
+                                    pushSecondary(SecondaryScreen.AI_RESULT)
                                 }
                             },
                             onOfflinePages = {
@@ -1644,70 +1761,37 @@ fun BrowserScreen(
     )
 
 
-            // 1.22.0-P1：页内查找栏
-            if (findVisible) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 100.dp, start = Spacing.page, end = Spacing.page)
-                        .clip(com.ravenxud.allegro.ui.theme.Shapes.Card)
-                        .background(MiuixTheme.colorScheme.surface),
-                ) {
-                    androidx.compose.foundation.layout.Row(
-                        Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        top.yukonga.miuix.kmp.basic.TextField(
-                            value = findQuery,
-                            onValueChange = {
-                                findQuery = it
-                                if (it.isBlank()) controller.clearFind()
-                                else controller.findInPage(it)
-                            },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
+
+            // 1.22.0-P1：截图预览 Sheet
+            com.ravenxud.allegro.ui.components.CapturePreviewSheet(
+                bitmap = captureShot,
+                onDismiss = { captureShot = null },
+                onSave = {
+                    captureShot?.let { bmp ->
+                        val ok = com.ravenxud.allegro.util.ScreenshotSaver.saveToGallery(context, bmp)
+                        com.ravenxud.allegro.ui.components.AllegroToast.show(
+                            context,
+                            if (ok) R.string.capture_saved else R.string.capture_failed,
                         )
-                        com.ravenxud.allegro.ui.components.CircleIconButton(
-                            icon = AllegroIcons.Back,
-                            onClick = { controller.findNext(false) },
-                            size = 36.dp,
-                            contentDescription = stringResource(R.string.find_prev),
-                        )
-                        com.ravenxud.allegro.ui.components.CircleIconButton(
-                            icon = AllegroIcons.Forward,
-                            onClick = { controller.findNext(true) },
-                            size = 36.dp,
-                            contentDescription = stringResource(R.string.find_next),
-                        )
-                        com.ravenxud.allegro.ui.components.CircleIconButton(
-                            icon = AllegroIcons.Close,
-                            onClick = {
-                                findVisible = false
-                                findQuery = ""
-                                controller.clearFind()
-                            },
-                            size = 36.dp,
-                            contentDescription = stringResource(R.string.cd_close),
+                        if (ok) captureShot = null
+                    }
+                },
+                onShare = {
+                    captureShot?.let { com.ravenxud.allegro.util.ScreenshotSaver.share(context, it) }
+                },
+                onCopy = {
+                    captureShot?.let { bmp ->
+                        val ok = com.ravenxud.allegro.util.ScreenshotSaver.copy(context, bmp)
+                        com.ravenxud.allegro.ui.components.AllegroToast.show(
+                            context,
+                            if (ok) R.string.capture_saved else R.string.capture_failed,
                         )
                     }
-                }
-            }
+                },
+            )
 
             com.ravenxud.allegro.ui.components.PageToastHost(message = pageToast)
 
-            // 1.22.0-P2：AI 结果对话框
-            com.ravenxud.allegro.ui.components.AiResultDialog(
-                visible = showAiPanel,
-                title = stringResource(R.string.ai_summary_title),
-                loading = aiLoading,
-                text = aiText,
-                error = aiError,
-                onDismiss = {
-                    showAiPanel = false
-                    aiText = ""
-                    aiError = null
-                },
-            )
 
     }
 }

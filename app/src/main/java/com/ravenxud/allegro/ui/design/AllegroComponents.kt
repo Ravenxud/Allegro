@@ -340,3 +340,44 @@ fun AllegroRow(
 fun Modifier.allegroContentPadding(): Modifier = this
     .statusBarsPadding()
     .padding(top = Dimens.TopBar, start = Dimens.PagePadding, end = Dimens.PagePadding)
+
+/**
+ * 1.22.0：**小胶囊按钮**。
+ *
+ * 用于 AI 结果面板的「重试 / 去设置 / 复制」等次要操作。
+ * 与 [PillButton]（Luna 的大胶囊）区别：这个更矮（36dp），适合放在卡片里。
+ */
+@Composable
+fun PillButton(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
+            .background(
+                if (primary) {
+                    MiuixTheme.colorScheme.primary
+                } else {
+                    MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                },
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = TypeScale.Secondary,
+            fontWeight = TypeScale.RowWeight,
+            color = if (primary) {
+                MiuixTheme.colorScheme.onPrimary
+            } else {
+                MiuixTheme.colorScheme.onSurface
+            },
+        )
+    }
+}
