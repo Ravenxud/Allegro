@@ -1426,9 +1426,31 @@ fun BrowserScreen(
             }
         },
         onClose = { if (!tabsTransitioning()) controller.closeTab(it) },
-        // 1.19.1：新建走"一镜到底 + 立即切换"，不触发旧转场
-        onNew = { if (!tabsTransitioning()) { controller.openTab("about:blank"); dismissTabsInstant() } },
-        onNewIncognito = { if (!tabsTransitioning()) { controller.openTab("about:blank", incognito = true); dismissTabsInstant() } },
+        // 1.19.3：新建走"一镜到底 + 延迟卸载"。
+        //
+        // 直接同步 dismissTabsInstant() 会**闪屏**：面板和揭示层同一帧消失，
+        // 而新页面（WebView）还没画出来 → 中间露出白/黑一帧。
+        // 现在先 openTab，等 2 帧让新页面渲染完成，再卸载面板。
+        onNew = {
+            if (!tabsTransitioning()) {
+                controller.openTab("about:blank")
+                kotlinx.coroutines.MainScope().launch {
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    dismissTabsInstant()
+                }
+            }
+        },
+        onNewIncognito = {
+            if (!tabsTransitioning()) {
+                controller.openTab("about:blank", incognito = true)
+                kotlinx.coroutines.MainScope().launch {
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    dismissTabsInstant()
+                }
+            }
+        },
         onReopen = { if (!tabsTransitioning()) { controller.restoreLastClosed(); showTabs = false } },
         recentClosed = recentClosed,
         onRestoreClosed = { entity ->

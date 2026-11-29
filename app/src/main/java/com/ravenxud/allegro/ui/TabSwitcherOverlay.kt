@@ -745,10 +745,13 @@ private fun TabGrid(
                                         easing = androidx.compose.animation.core.FastOutSlowInEasing,
                                     ),
                                 ) { v, _ -> revealP = v }
-                                // 1.19.1：**先切走再清遮罩**——否则会出现一帧
-                                // "遮罩消失但面板还在"的闪烁
+                                // 1.19.3：**保持遮罩铺满，不清 revealP**。
+                                //
+                                // 之前这里 `revealP = -1f` 会立刻揭掉遮罩，
+                                // 但面板卸载是延迟 2 帧的 → 中间露出面板内容 → 闪屏。
+                                // 现在遮罩保持铺满（盖住面板），
+                                // 等 dismissTabsInstant 卸载整个面板时一起消失，全程无闪。
                                 onNew()
-                                revealP = -1f
                             }
                         }
                         .padding(horizontal = 20.dp),
