@@ -1,6 +1,6 @@
 # Allegro 性能优化方案（跟手度 + 性能消耗）
 
-> 状态：**P0-P5 已全部落地**（1.28.0-beta）
+> 状态：**P0-P5 已全部落地**（1.28.0/1.28.1-beta）
 > 方法：静态审计 + 子代理辅助
 > 数据基础：13 处 InfiniteTransition / 14 处 Animatable / 52 处 LaunchedEffect
 > 验收基础：已有 `PerfTrace`（场景化 Jank 检测）
@@ -334,3 +334,37 @@ PerfTrace.scene("home-scroll", ttlMs = 2000)
 重点看：
 - 首页滚动时 `jank` 条数
 - 打开标签面板时 `worst` 帧时长
+
+
+---
+
+## 十、补充落地（1.28.1-beta）
+
+### 修掉 1.28.0 引入的内存回归
+
+**问题**：1.28.0 把 RGB_565 转换放进了 `PreviewCache.put()`，但
+`fillMissingPreviews` / `setBlankPreviews` 是"**N 个 tab 共用一张图**"的场景——
+循环里每个 tab 调一次 `put`，就各转一份 565 副本 → **N 份内存**，比不转更差。
+
+**修法**：
+- 暴露 `toMemoryBitmapPublic()`，调用方**先转一次**再共享
+- `capturePreview` / `loadFromDisk` 改用 `put()` 的**返回值**写回 `TabState`
+  （否则原 ARGB 图仍被 state 持有，减半白做）
+
+### 剩余主线程 IO 已全部后台化
+
+| 位置 | 改动 |
+|---|---|
+| 书签导出 | Room 查询 + HTML 序列化 + SAF 写入 → `Dispatchers.IO` |
+| 书签导入 | 读文件 + HTML 解析 → `Dispatchers.IO` |
+| 站点规则导入 | 读文件 + JSON 解析 + 写设置 → `Dispatchers.IO` |
+| 站点规则导出 | 序列化 + writeText → `Dispatchers.IO`（只留"起分享面板"在主线程）|
+| 离线页索引 | 组合期同步读 → `LaunchedEffect` + IO + LoadingState |
+| 用户脚本列表 | 同上 |
+
+### 有意不做的
+
+**`flightBmp` 的 ARGB 副本（~10MB）保持不动**：
+确认 `WebViewBrowserController` 里有多处 `bitmap.recycle()`，
+这个副本正是防止"截断的 bitmap 渲染成白卡"（历史上出现过）的保护。
+转 565 能省 5MB，但飞行转场是全 App 最显眼的动画，不值得为带宽冒视觉风险。

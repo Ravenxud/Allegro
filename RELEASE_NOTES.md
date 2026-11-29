@@ -1,3 +1,101 @@
+# 1.28.0-beta（性能优化 P0-P5）
+
+**不做任何视觉改动，只降低消耗、提升跟手度。**
+
+## 最关键的 3 个修复
+
+### ① 首页滚动：每次滚动都在重组整页
+
+```kotlin
+// 原来（HomeScreen.kt:174，组合期读取）
+val wallpaperShift = -(homeScroll.value.toFloat() / 3f).coerceIn(0f, parallaxPx)
+```
+
+`ScrollState.value` 是 `IntState`，**手指每滚动一下就触发整个 HomeScreen 重组**——
+所有卡片、标题、隐私卡、站点行全部重建，而结果只是算出一个视差偏移。
+
+**现在**：把计算放进 `graphicsLayer` / `canvasBackdrop` 的 draw lambda，
+状态变化只**重绘**、不重组。
+
+### ② 标签面板打开：每帧重组整个 Overlay
+
+```kotlin
+// 原来（TabSwitcherOverlay.kt:412，组合期）
+if (flightBmp != null && !(visible && progressProvider() >= 0.999f))
+```
+
+`progressProvider()` 读动画值 → 转场约 430ms 内**每帧重组整个 TabSwitcherOverlay**，
+连带重算 `bySort` 排序、卡片参数、两个动态 layout 的 measure。
+
+**现在**：用 `derivedStateOf` 包住——只在**跨过 0.999 阈值**那一刻翻转一次。
+
+### ③ 预览图内存：98MB → ≤48MB
+
+注释写"48 张约 5MB"是**磁盘 WebP** 大小。内存里一张 480 宽预览是
+`480 × 1067 × 4B ≈ 2MB`，48 张 = **~98MB**。
+
+**现在**：
+- LRU 从"按张数"改为"**按字节**"，硬上限 48MB
+- 预览图内存里转 `RGB_565`（卡片缩略图无透明需求），单张约 1MB
+
+## 其余优化
+
+| 类别 | 项 |
+|---|---|
+| **持续动画** | 呼吸/流光/光环/进度环全部加 `reduceMotion` 短路（含低端机）；AI 设置页"已就绪"不再转光球；下载暂停时停流光 |
+| **长列表** | `staggerEnter` 对 index ≥ 12 直接返回（滚动时不创建任何动画对象） |
+| **绘制** | `StreamingText` 长文（>800 字）不做逐字 + 量化 30 档（全文布局 96 次 → 30 次） |
+| **转场** | `refreshPreviews()`（3 次 `WebView.draw`）从打开关键路径移除，延后 420ms |
+| **玻璃** | 底栏磨砂 PixelCopy 120ms → 220ms（GPU 回读减半） |
+| **内存** | `homeShot` 从整屏 9.9MB → 720 宽 1.4MB |
+| **IO** | 用户脚本列表从"组合期同步读文件"改为异步 + LoadingState |
+| **日志** | jank 从"每帧一条"改为聚合（1.5s 或 20 条一条汇总） |
+
+## 顺带修掉 2 个我自己引入的 BUG
+
+| Bug | 说明 |
+|---|---|
+| 首页箭头动画 | `LaunchedEffect(enter.value)` 用**每帧变化的动画值**当 key → effect 被反复取消重启，箭头微动永远跑不完。改用 `derivedStateOf` 布尔量。 |
+| pressScale | `ripple=false` 时仍创建 Animatable + CoroutineScope + Offset State（长列表每项白占）。改为条件创建。 |
+
+## 未做的三件事（风险 > 收益）
+
+| 项 | 原因 |
+|---|---|
+| 首页常驻 `layerBackdrop` | 涉及玻璃采样架构，改错会重现"点下去首页瞬间消失"的历史回归，需真机对照 |
+| 书签/规则导入导出的主线程 IO | 用户主动触发的低频操作，改异步会引入"导入后列表没刷新"的时序问题 |
+| ServiceLocator 进一步延迟 | 需要启动 trace 数据，盲改可能拖慢首屏 |
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 视觉变化 | **无**（纯性能） |
+| 真机测试 | ⚠️ 无 adb |
+
+## 如何验证收益
+
+设置 → 诊断 → 导出日志，对比优化前后的 `perf-summary` 行：
+
+```
+frames=1234 janky=23 severe=3 worst=48.2ms
+```
+
+**重点看**：
+1. **首页上下滚动 5 秒** → `jank` 条数应明显减少
+2. **反复开关标签面板 5 次** → `worst` 帧时长应下降
+3. 内存：`adb shell dumpsys meminfo` 看 Java Heap
+
+## 请重点验收（防止优化带来回归）
+
+1. **首页滚动时壁纸视差是否正常**（我把读取改到 draw 阶段了）
+2. **打开标签面板是否更快**（重组次数大幅减少）
+3. **标签卡片预览是否仍正常**（内存策略改了）
+4. **首页箭头是否还会"推一下"**（这个 bug 修了）
+5. **用户脚本页是否正常显示**（改成异步加载了）
+
 # 1.27.0-beta（首页 + 菜单动画）
 
 **集中做用户最常看的两个界面。**

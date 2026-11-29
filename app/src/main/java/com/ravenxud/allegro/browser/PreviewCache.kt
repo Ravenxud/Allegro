@@ -86,6 +86,14 @@ class PreviewCache(context: Context) {
         return stored
     }
 
+    /**
+     * 1.28.1：对外暴露的转换（供"多个 tab 共用一张图"的场景先转一次）。
+     *
+     * 不暴露的话，调用方只能在循环里对每个 tab 调 put，而 put 内部会各转一份，
+     * 造成 N 份副本——比不转更费内存。
+     */
+    fun toMemoryBitmapPublic(src: Bitmap): Bitmap = toMemoryBitmap(src)
+
     /** 1.28.0：转成内存友好的 565（已是 565 或转换失败则原样返回）。 */
     private fun toMemoryBitmap(src: Bitmap): Bitmap {
         if (src.config == Bitmap.Config.RGB_565) return src
@@ -99,10 +107,15 @@ class PreviewCache(context: Context) {
         runCatching {
             val f = File(dir, "$tabId.webp")
             if (!f.exists()) return@withContext null
-            BitmapFactory.decodeFile(f.absolutePath)?.also { bmp ->
+            BitmapFactory.decodeFile(f.absolutePath)?.let { decoded ->
+                // 1.28.1：磁盘 WebP 解出来是 ARGB_8888（2MB/张），
+                // 进内存前同样转 565（1MB/张），并**返回转换后的对象**，
+                // 否则调用方会把 ARGB 原图写回 TabState，减半白做。
+                val bmp = toMemoryBitmap(decoded)
                 cache.put(tabId, bmp)
                 // 更新 mtime，让 trimDisk 的"最旧"判断接近真实使用顺序
                 f.setLastModified(System.currentTimeMillis())
+                bmp
             }
         }.getOrNull()
     }

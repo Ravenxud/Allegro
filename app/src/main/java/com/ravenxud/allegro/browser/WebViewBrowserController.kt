@@ -184,9 +184,14 @@ class WebViewBrowserController(
         } else {
             bitmap
         }
+        // 1.28.1 修回归：**先转换一次再共享**。
+        // 上一版把 565 转换放进 PreviewCache.put()，而这里是"N 个 tab 共用一张图"，
+        // 每个 tab 调一次 put 就会新建一份 565 副本 → N 份内存（比原来更差）。
+        // 现在：转一次，缓存和 TabState 都用同一个对象。
+        val shared565 = previewCache.toMemoryBitmapPublic(shared)
         _state.value.tabs.filter { it.url == "about:blank" }.forEach { tab ->
-            previewCache.put(tab.id, shared, persist = false)
-            updateTab(tab.id) { it.copy(preview = shared) }
+            previewCache.put(tab.id, shared565, persist = false)
+            updateTab(tab.id) { it.copy(preview = shared565) }
         }
     }
 
@@ -1728,9 +1733,11 @@ class WebViewBrowserController(
                 fallback.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
             }
         }.getOrNull() ?: return
+        // 1.28.1 修回归：同上——转一次共享，避免 N 份副本
+        val shared565 = previewCache.toMemoryBitmapPublic(shared)
         missing.forEach { tab ->
-            previewCache.put(tab.id, shared, persist = false)
-            updateTab(tab.id) { it.copy(preview = shared) }
+            previewCache.put(tab.id, shared565, persist = false)
+            updateTab(tab.id) { it.copy(preview = shared565) }
         }
     }
 
@@ -1781,8 +1788,9 @@ class WebViewBrowserController(
         // 写入统一走 LRU 缓存：上限 8 张，超出回收最久未用的，防止标签多的时候位图常驻内存
         // 写入统一走两级缓存：内存 LRU 8 张 + 磁盘 WebP（隐身标签不持久化）
         val incognito = _state.value.tabs.firstOrNull { it.id == id }?.incognito == true
-        previewCache.put(id, bitmap, persist = !incognito)
-        updateTab(id) { it.copy(preview = bitmap) }
+        // 1.28.1：用 put 返回的 565 对象写回 state，避免原 ARGB 图继续被持有
+        val stored = previewCache.put(id, bitmap, persist = !incognito)
+        updateTab(id) { it.copy(preview = stored) }
     }
 
     private fun marshall(bundle: Bundle): ByteArray? = runCatching {

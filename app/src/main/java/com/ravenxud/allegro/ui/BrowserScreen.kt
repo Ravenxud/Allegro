@@ -150,6 +150,8 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 主界面。要点：
@@ -353,12 +355,18 @@ fun BrowserScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val folders = bookmarks.folders()
-                val all = bookmarks.all()
-                val html = com.ravenxud.allegro.data.model.BookmarksHtml.export(folders, all)
-                val ok = runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(html.toByteArray()) }
-                }.isSuccess
+                // 1.28.1 性能（M9）：**序列化 + 写文件本来在主线程**。
+                // `BookmarksHtml.export` 要遍历全部书签拼字符串，`write` 是 SAF 文件 IO，
+                // 书签多时能卡出明显掉帧。现在整段挪到 IO，只回主线程弹提示。
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val folders = bookmarks.folders()
+                        val all = bookmarks.all()
+                        val html = com.ravenxud.allegro.data.model.BookmarksHtml.export(folders, all)
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(html.toByteArray()) }
+                        true
+                    }.getOrDefault(false)
+                }
                 Toast.makeText(
                     context,
                     if (ok) resources.getString(R.string.bookmark_export_done, uri.lastPathSegment ?: "bookmarks.html")
@@ -374,10 +382,14 @@ fun BrowserScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                val parsed = text?.let { com.ravenxud.allegro.data.model.BookmarksHtml.parse(it) }
+                // 1.28.1 性能（M9）：读文件 + 解析 HTML 都在主线程 → 挪到 IO
+                val parsed = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader()?.use { it.readText() }
+                        text?.let { com.ravenxud.allegro.data.model.BookmarksHtml.parse(it) }
+                    }.getOrNull()
+                }
                 if (parsed == null) {
                     com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.bookmark_import_failed)
                 } else {
@@ -397,15 +409,19 @@ fun BrowserScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                val count = text?.let {
-                    SiteRulesIo.importText(
-                        it,
-                        com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
-                        adBlock,
-                    )
+                // 1.28.1 性能（M9）：读文件 + 解析 JSON + 写站点设置全在 IO
+                val count = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader()?.use { it.readText() }
+                        text?.let {
+                            SiteRulesIo.importText(
+                                it,
+                                com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
+                                adBlock,
+                            )
+                        }
+                    }.getOrNull()
                 }
                 val message = if (count == null) {
                     resources.getString(R.string.rules_import_failed)
@@ -691,28 +707,47 @@ fun BrowserScreen(
                         onEdit = { pushSecondary(SecondaryScreen.SITE) },
                         onBack = back,
                         onExport = {
-                            val text = SiteRulesIo.exportText(
-                                com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
-                                adBlock,
-                            )
-                            val file = java.io.File(context.cacheDir, "site-rules.json")
-                            runCatching { file.writeText(text) }
-                            runCatching {
-                                val uri = androidx.core.content.FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file,
-                                )
-                                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            // 1.28.1 性能（M9）：序列化 + writeText 放 IO，
+                            // 只在主线程做"起分享面板"这一步。
+                            scope.launch {
+                                val uri = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val text = SiteRulesIo.exportText(
+                                            com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
+                                            adBlock,
+                                        )
+                                        val file = java.io.File(context.cacheDir, "site-rules.json")
+                                        file.writeText(text)
+                                        androidx.core.content.FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            file,
+                                        )
+                                    }.getOrNull()
                                 }
-                                context.startActivity(
-                                    android.content.Intent.createChooser(intent, resources.getString(R.string.rules_export)),
-                                )
-                            }.onFailure {
-                                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.bookmark_export_failed)
+                                if (uri == null) {
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                        context, R.string.bookmark_export_failed,
+                                    )
+                                } else {
+                                    runCatching {
+                                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "application/json"
+                                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(
+                                            android.content.Intent.createChooser(
+                                                intent,
+                                                resources.getString(R.string.rules_export),
+                                            ),
+                                        )
+                                    }.onFailure {
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                            context, R.string.bookmark_export_failed,
+                                        )
+                                    }
+                                }
                             }
                         },
                         onImport = { rulesImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },

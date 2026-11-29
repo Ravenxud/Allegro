@@ -46,6 +46,8 @@ import com.ravenxud.allegro.ui.motion.staggerEnter
 import com.ravenxud.allegro.ui.motion.removalEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
 
 /** 离线页面列表。 */
 @Composable
@@ -56,14 +58,26 @@ fun OfflinePagesScreen(
     onBack: () -> Unit,
 ) {
     var version by remember { mutableStateOf(0) }
-    val items = remember(version) { load() }
+    // 1.28.1 性能（M9）：**离线索引改为异步读**。
+    // `load()` 会同步读 JSON 索引文件（离线页多时几百 KB），
+    // 原来在 `remember { }` 里组合期执行 → 首帧被文件 IO 阻塞。
+    var itemsOrNull by remember {
+        androidx.compose.runtime.mutableStateOf<List<OfflinePageStore.Entry>?>(null)
+    }
+    LaunchedEffect(version) {
+        itemsOrNull = withContext(kotlinx.coroutines.Dispatchers.IO) { load() }
+    }
+    val items = itemsOrNull.orEmpty()
     val formatter = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     // 1.26.0：**删除消失动画**——先标记"正在离场"，260ms 后再真删
     val removingIds = remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
 
     ScreenScaffold(contentUnderBar = true, title = stringResource(R.string.offline_title), onBack = onBack) { modifier ->
-        if (items.isEmpty()) {
+        // 1.28.1：异步读取期间先显示加载态，避免"先闪没有离线页再出现列表"
+        if (itemsOrNull == null) {
+            com.ravenxud.allegro.ui.components.LoadingState()
+        } else if (items.isEmpty()) {
             EmptyState(
                 icon = AllegroIcons.Download,
                 title = stringResource(R.string.offline_empty),
