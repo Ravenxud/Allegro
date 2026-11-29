@@ -244,6 +244,10 @@ fun BrowserScreen(
     val shotSeq = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
+    // 1.29.0-canary：Canvas 版飞行转场开关（可在 关于 → 开发者 里切换）
+    val canvasFlight by com.ravenxud.allegro.di.ServiceLocator
+        .settingsRepository.canvasFlight.collectAsState()
+
     // 1.28.0 性能（H3）：**面板显示后再补非活动标签的预览**。
     // 延后到转场动画基本收束之后，避免 WebView.draw 与动画抢主线程。
     androidx.compose.runtime.LaunchedEffect(showTabs) {
@@ -1830,6 +1834,8 @@ fun BrowserScreen(
         onMove = { from, to -> controller.moveTab(from, to) },
         onCopyLink = { controller.copyToClipboard(it) },
         simplify = lowRam,
+        // 1.29.0-canary：Canvas 绘制飞行转场（低端机保持旧实现，避免未验证路径叠加降级）
+        canvasFlight = canvasFlight && !lowRam,
     )
 
 

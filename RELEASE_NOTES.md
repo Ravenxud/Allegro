@@ -1,3 +1,96 @@
+# 1.29.0-canary（Canvas 标签转场可行性验证）
+
+**这是 canary 测试版，专门验证「用 Canvas 绘制标签页飞行转场」是否可行。**
+
+> **回退包**：`Allegro-1.28.1-beta-debug.apk`（同目录，随时可装回）
+
+## 要验证什么
+
+原实现用**两层 `Modifier.layout`**：
+
+```kotlin
+Box(Modifier.layout { 按进度算窗口 → layout(w,h) }) {      // 第 1 次 measure/layout
+    Box(Modifier.layout { 按进度算缩放 → layout(...) }) {   // 第 2 次 measure/layout
+        Image(...)
+    }
+}
+```
+
+**每帧进度变化 → 两次 measure + 两次 layout**，这是标签面板最贵的单步。
+
+Canvas 版：
+```kotlin
+Canvas(Modifier.fillMaxSize()) {          // 布局恒定，永不 measure
+    val e = progress()                     // draw 阶段读 → 不触发重组
+    clipPath(圆角矩形) {
+        drawImage(..., dstOffset, dstSize) // "只裁剪不拉伸"
+    }
+}
+```
+
+**目标**：零 measure / 零 layout / 零重组，只有 draw。
+
+## 视觉等价性
+
+| 参数 | 原实现 | Canvas 版 |
+|---|---|---|
+| 窗口矩形 | `lerpRect(全屏, 卡片, e)` | 同一个 `lerpRect` |
+| 图片缩放 | `rect.width / screenWidth` 等比 | 同一个算法 |
+| 圆角 | `20dp * smoothstep(e)` | 同一个 `smoothstep` |
+| 内容裁切 | 外层 `clipToBounds` | `clipPath(RoundRect)` |
+
+**参数逐项照做，理论上像素级一致。**
+
+## 怎么 A/B 测试（不用重装）
+
+**关于页 → 开发者选项（展开）→ 「Canvas 标签转场（实验）」**
+
+- 开着：Canvas 路径
+- 关掉：回退到原来的双层 layout 路径
+
+这样可以在**同一台设备、同一次会话**里来回切换，最直观地比较。
+
+## 需要你重点观察
+
+| # | 观察点 | 正常表现 |
+|---|---|---|
+| 1 | **打开标签面板**的缩略图飞入 | 和以前一模一样，无变形、无错位 |
+| 2 | **关闭面板**的飞出 | 同上 |
+| 3 | **圆角** | 从直角渐变到 20dp，和以前一致 |
+| 4 | **边缘** | 无锯齿、无白边、无黑边 |
+| 5 | **流畅度** | 应比原来更顺（重点） |
+| 6 | **低端机** | 代码里低端机强制走旧路径（`canvasFlight && !lowRam`）|
+
+## 已知风险（如果失败，预期怎么表现）
+
+| 风险 | 症状 | 判断 |
+|---|---|---|
+| `clipPath` 在某些 GPU 上性能不如 `clipToBounds` | 反而更卡 | 关掉开关对比即知 |
+| `drawImage` 的 `FilterQuality.Low` 缩小时有锯齿 | 卡片边缘发毛 | 改成 Medium 即可（但会慢一点） |
+| 圆角 `RoundRect` 抗锯齿差异 | 圆角有硬边 | 视觉可辨但影响小 |
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 开关可切换 | ✅ 关于页开发者选项 |
+| 低端机强制旧路径 | ✅ |
+| 真机测试 | ⚠️ 无 adb，**需要你验证** |
+
+## 如果 canary 失败
+
+1. 关于页 → 开发者 → 关掉「Canvas 标签转场」→ 立刻回到旧实现（不用重装）
+2. 或者直接装回 `Allegro-1.28.1-beta-debug.apk`
+
+## 如果 canary 成功
+
+告诉我，我会：
+1. 把 Canvas 路径设为唯一实现，删掉旧的 `Modifier.layout` 分支（减少代码量）
+2. 进一步优化：把 `bySort` 排序结果也 remember 起来（现在每次重组都排一次）
+3. 把同样的思路用到别的地方（二级页转场等）
+
 # 1.28.1-beta（性能补完 + 回归修复）
 
 **1.28.0 的后续：修一个我自己引入的内存回归，并把剩余主线程 IO 全部挪走。**

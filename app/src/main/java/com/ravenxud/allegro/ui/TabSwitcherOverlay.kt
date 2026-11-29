@@ -166,6 +166,14 @@ fun TabSwitcherOverlay(
     onCopyLink: (String) -> Unit,
     onMove: (Int, Int) -> Unit,
     simplify: Boolean = false,
+    /**
+     * 1.29.0-canary：**用 Canvas 绘制飞行转场**（实验）。
+     *
+     * 原来用两层 `Modifier.layout`，每帧进度变化要 measure/layout 两次；
+     * Canvas 版布局恒定，只在 draw 阶段按进度画图 → 零 measure/layout。
+     * 关掉即回退到旧实现（视觉参数完全一致）。
+     */
+    canvasFlight: Boolean = false,
 ) {
     var showRecent by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(TabSort.RECENT) }
@@ -425,6 +433,27 @@ fun TabSwitcherOverlay(
             }
         }
         if (flightBmp != null && screenWidth > 0f && showFlight) {
+            // 1.29.0-canary：两条渲染路径，参数完全一致，只是"布局"vs"绘制"的区别
+            if (canvasFlight) {
+                // ---- Canvas 路径：零 measure/layout，只重绘 ----
+                val activeIdxC = state.tabs.bySort(sort)
+                    .indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
+                val targetRectC = remember(screenWidth, screenHeight, activeIdxC, density.density, statusTop) {
+                    gridCardRect(
+                        screenWidth.toInt(), screenHeight.toInt(), activeIdxC,
+                        density.density, statusTop,
+                    )
+                }
+                // 1.29.0：`asImageBitmap()` 每次调用都新建包装对象，用 remember 固定
+                val flightImg = remember(flightBmp) { flightBmp.asImageBitmap() }
+                com.ravenxud.allegro.ui.motion.CanvasFlightImage(
+                    image = flightImg,
+                    progress = { pp() },
+                    screenWidth = screenWidth,
+                    screenHeight = screenHeight,
+                    targetRect = { targetRectC },
+                )
+            } else {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
             // 否则 TITLE/SITE 排序时会飞到错卡上。
@@ -501,6 +530,7 @@ fun TabSwitcherOverlay(
                     )
                 }
             }
+                    }
         }
 
         MiuixSheet(
