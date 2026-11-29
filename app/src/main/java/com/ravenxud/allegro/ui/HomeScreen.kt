@@ -224,7 +224,8 @@ fun HomeScreen(
                     .fillMaxSize()
                     .verticalScroll(homeScroll)
                     .statusBarsPadding()
-                    .padding(horizontal = Spacing.l),
+                    // 1.21.4：统一用 Spacing.page（值同为 16，但语义明确为页面边距）
+                    .padding(horizontal = Spacing.page),
             ) {
                 Spacer(Modifier.height(Spacing.m))
 
