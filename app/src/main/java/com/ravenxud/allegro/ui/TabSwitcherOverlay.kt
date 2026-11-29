@@ -997,10 +997,14 @@ private fun TabCard(
                         // Canvas.drawImage(dstSize = 画布尺寸) 会**强制拉伸填满**、不保持比例
                         // → 就是你看到的"画面被压缩"。
                         // Image + Crop 会自动等比缩放并裁切多余部分，比例正确。
+                        // 1.17.4：**Crop 改为顶部对齐**（原来默认居中，把网页开头顶部裁掉了）。
+                        // 卡片是 0.72 比例，页面缩略图约 0.45，Crop 必须裁掉上下；
+                        // 居中裁 → 顶部内容（标题栏等）丢失；顶部对齐 → 保留网页开头，裁底部。
                         Image(
                             bitmap = preview.asImageBitmap(),
                             contentDescription = null,
                             modifier = Modifier.matchParentSize(),
+                            alignment = Alignment.TopCenter,
                             contentScale = ContentScale.Crop,
                         )
                     } else {
