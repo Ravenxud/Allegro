@@ -879,7 +879,8 @@ private fun TabCard(
                 // 这就是根 Box 上最后一个 clip。
                 // 注意它在 pressScale（graphicsLayer 缩放）之后，clip 坐标系可能被污染。
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.88f))
+                // 1.17.1：**去掉根 Box 背景**——它就是标签名所在的那条"白条"。
+                // 现在卡片本体只有图片，标签名浮在面板底色上（卡片外）。
                 // 1.15.6：恢复成普通点击（关闭按钮已移到标题行，
                 // 不再需要"右上角区域判断"那套 workaround）。
                 .combinedClickable(
