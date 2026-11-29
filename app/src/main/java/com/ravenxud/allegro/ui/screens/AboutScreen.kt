@@ -201,20 +201,6 @@ fun AboutScreen(
                     SettingGroup(
                         rows = listOf(
                             {
-                                // 1.29.0-canary：**Canvas 飞行转场 A/B 开关**
-                                val settings = com.ravenxud.allegro.di.ServiceLocator.settingsRepository
-                                val enabled by settings.canvasFlight.collectAsState()
-                                AllegroRow(
-                                    title = "Canvas 标签转场（实验）",
-                                    summary = if (enabled) {
-                                        "已开启 · 零 measure/layout，只重绘"
-                                    } else {
-                                        "已关闭 · 回退到双层 layout 实现"
-                                    },
-                                    onClick = { settings.setCanvasFlight(!enabled) },
-                                )
-                            },
-                            {
                                 AllegroRow(
                                     title = stringResource(R.string.shader_smoke_title),
                                     summary = stringResource(R.string.shader_smoke_entry),

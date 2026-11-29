@@ -128,11 +128,30 @@ enum class TabSort(val label: String) {
     SITE("按网站"),
 }
 
+/**
+ * 1.29.1 性能：**排序键只算一次**。
+ *
+ * 原实现 `sortedBy { URI(it.url).host }` 里，选择器会在**每次比较**时调用
+ * → n log n 次 `java.net.URI` 解析（几十个标签时是几百次解析，每次还要建对象）。
+ *
+ * 现在先算出 (item, key) 对，再按预计算键排序 → **每个标签只解析一次**。
+ */
 private fun List<TabState>.bySort(sort: TabSort): List<TabState> = when (sort) {
     TabSort.RECENT -> this
-    TabSort.TITLE -> sortedBy { it.title.lowercase() }
-    TabSort.SITE -> sortedBy {
-        runCatching { java.net.URI(it.url).host }.getOrNull().orEmpty().lowercase()
+    TabSort.TITLE -> {
+        // lowercase() 也要算 n log n 次，同样预计算
+        map { it to it.title.lowercase() }
+            .sortedBy { it.second }
+            .map { it.first }
+    }
+    TabSort.SITE -> {
+        map {
+            val host = runCatching { java.net.URI(it.url).host }.getOrNull()
+                .orEmpty().lowercase()
+            it to host
+        }
+            .sortedBy { it.second }
+            .map { it.first }
     }
 }
 
@@ -166,14 +185,6 @@ fun TabSwitcherOverlay(
     onCopyLink: (String) -> Unit,
     onMove: (Int, Int) -> Unit,
     simplify: Boolean = false,
-    /**
-     * 1.29.0-canary：**用 Canvas 绘制飞行转场**（实验）。
-     *
-     * 原来用两层 `Modifier.layout`，每帧进度变化要 measure/layout 两次；
-     * Canvas 版布局恒定，只在 draw 阶段按进度画图 → 零 measure/layout。
-     * 关掉即回退到旧实现（视觉参数完全一致）。
-     */
-    canvasFlight: Boolean = false,
 ) {
     var showRecent by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(TabSort.RECENT) }
@@ -235,8 +246,10 @@ fun TabSwitcherOverlay(
         // 缩小状态四周会露出这层白 → "屏幕一圈闪白"。
         Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surfaceVariant)) {
             if (stub != null && screenWidth > 0f) {
+                // 1.29.1 性能：asImageBitmap() 每次重组都新建包装对象，remember 住
+                val stubImg = androidx.compose.runtime.remember(stub) { stub.asImageBitmap() }
                 Image(
-                    bitmap = stub.asImageBitmap(),
+                    bitmap = stubImg,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -433,104 +446,37 @@ fun TabSwitcherOverlay(
             }
         }
         if (flightBmp != null && screenWidth > 0f && showFlight) {
-            // 1.29.0-canary：两条渲染路径，参数完全一致，只是"布局"vs"绘制"的区别
-            if (canvasFlight) {
-                // ---- Canvas 路径：零 measure/layout，只重绘 ----
-                val activeIdxC = state.tabs.bySort(sort)
-                    .indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
-                val targetRectC = remember(screenWidth, screenHeight, activeIdxC, density.density, statusTop) {
-                    gridCardRect(
-                        screenWidth.toInt(), screenHeight.toInt(), activeIdxC,
-                        density.density, statusTop,
-                    )
-                }
-                // 1.29.0：`asImageBitmap()` 每次调用都新建包装对象，用 remember 固定
-                val flightImg = remember(flightBmp) { flightBmp.asImageBitmap() }
-                com.ravenxud.allegro.ui.motion.CanvasFlightImage(
-                    image = flightImg,
-                    progress = { pp() },
-                    screenWidth = screenWidth,
-                    screenHeight = screenHeight,
-                    targetRect = { targetRectC },
-                )
-            } else {
-            val flightDir = remember { floatArrayOf(0f, 1f) }
-            // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
-            // 否则 TITLE/SITE 排序时会飞到错卡上。
-            val activeIdx2 = state.tabs.bySort(sort)
-                .indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
-            // 1.14.3：**布局缩放**——用 `layout` 改变窗口大小，内容用 Crop 保持比例。
+            // 1.29.1：**Canvas 成为唯一渲染路径**（1.29.0-canary 真机验证通过）。
             //
-            // 原来用 `graphicsLayer` 缩放（scaleX/scaleY）——窗口在变形，图片被拉伸。
-            // 现在：窗口大小随进度变化（lerpRect），内容用 Crop 裁切填充，
-            // "缩小"是窗口变小、内容被裁剪，**不是内容被拉伸**。
-            // 1.14.6：**等比缩放 + 裁剪窗口**，绝不放大内容。
-            //
-            // 之前的问题：
-            //   - 图片裁成 0.72 比例(1080×1500)，转场起点框是全屏 0.45(1080×2400)
-            //   - `ContentScale.Crop` 要填满高度 → 放大 1.6 倍 + 裁左右
-            //   - 所以看到"字变大、左边被裁"（像拉伸）
-            //
-            // 现在：图片按**原始全屏尺寸**绘制，只用 graphicsLayer **等比缩放**（scaleX=scaleY），
-            // 外面的 Box 做裁剪窗口。内容尺寸恒定，只有窗口在变 → 真正的"只裁剪不拉伸"。
-            Box(
-                Modifier.layout { measurable, _ ->
-                    val e = pp().coerceIn(0f, 1f)
-                    val lastP = flightDir[0]
-                    if (e != lastP) { flightDir[1] = if (e > lastP) 1f else -1f; flightDir[0] = e }
-                    val start = Rect(0f, 0f, screenWidth, screenHeight)
-                    val target = gridCardRect(
-                        screenWidth.toInt(), screenHeight.toInt(), activeIdx2,
-                        density.density, statusTop,
-                    )
-                    val rect = lerpRect(start, target, e)
-                    val w = rect.width.toInt().coerceAtLeast(1)
-                    val h = rect.height.toInt().coerceAtLeast(1)
-                    layout(w, h) {
-                        measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                            .place(rect.left.toInt(), rect.top.toInt())
-                    }
-                }
-                    .clipToBounds()
-                    .graphicsLayer {
-                        val e = pp().coerceIn(0f, 1f)
-                        alpha = 1f
-                        clip = true
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
-                    },
-            ) {
-                // 内层：始终是**全屏尺寸的原图**，只用等比缩放适配当前窗口宽度
-                Box(
-                    Modifier
-                        .layout { measurable, constraints ->
-                            val e = pp().coerceIn(0f, 1f)
-                            val start = Rect(0f, 0f, screenWidth, screenHeight)
-                            val target = gridCardRect(
-                                screenWidth.toInt(), screenHeight.toInt(), activeIdx2,
-                                density.density, statusTop,
-                            )
-                            val rect = lerpRect(start, target, e)
-                            // 等比缩放：图片现在就是屏幕比例（整窗），按宽度等比缩 → 永不变形
-                            val scale = rect.width / screenWidth.coerceAtLeast(1f)
-                            val scaledW = (screenWidth * scale).toInt()
-                            val scaledH = (screenHeight * scale).toInt()
-                            layout(constraints.maxWidth, constraints.maxHeight) {
-                                measurable.measure(
-                                    androidx.compose.ui.unit.Constraints.fixed(scaledW, scaledH),
-                                ).place(0, 0)
-                            }
-                        },
-                ) {
-                    Image(
-                        bitmap = flightBmp.asImageBitmap(),
-                        contentDescription = null,
-                        // 原始全屏图按缩放后的尺寸绘制 → 内容比例恒定，不变形
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+            // 原实现是两层 `Modifier.layout` 每帧 measure/layout 两次；现在布局恒定，
+            // 进度在 draw 阶段读，只重绘 → 零 measure / 零 layout / 零重组。
+            // 旧的 layout 实现保留在 git 历史（1.28.1-beta 对应提交）里，需要时可回溯。
+            // 1.29.1：排序结果 remember 住——同一份 tabs + 同一个排序方式不必重排
+            val sorted = androidx.compose.runtime.remember(state.tabs, sort) {
+                state.tabs.bySort(sort)
             }
-                    }
+            val activeIdx = sorted.indexOfFirst { it.id == state.activeTabId }
+                .coerceAtLeast(0)
+            // 目标卡片矩形与进度无关，remember 住避免每次重组重算
+            val targetRect = androidx.compose.runtime.remember(
+                screenWidth, screenHeight, activeIdx, density.density, statusTop,
+            ) {
+                gridCardRect(
+                    screenWidth.toInt(), screenHeight.toInt(), activeIdx,
+                    density.density, statusTop,
+                )
+            }
+            // asImageBitmap() 每次调用都新建包装对象，用 remember 固定
+            val flightImg = androidx.compose.runtime.remember(flightBmp) {
+                flightBmp.asImageBitmap()
+            }
+            com.ravenxud.allegro.ui.motion.CanvasFlightImage(
+                image = flightImg,
+                progress = { pp() },
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                targetRect = { targetRect },
+            )
         }
 
         MiuixSheet(
@@ -733,6 +679,12 @@ private fun TabGrid(
                     )
                 }
             } else {
+                // 1.29.1：网格排序 remember 住。
+                // 必须在 LazyVerticalGrid **外面**算——它的 content lambda 是
+                // LazyGridScope（不是 @Composable），里面不能调 remember。
+                val shown = androidx.compose.runtime.remember(state.tabs, sort) {
+                    state.tabs.bySort(sort)
+                }
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(2),
@@ -742,7 +694,6 @@ private fun TabGrid(
                     // 1.17.5：26 → 34dp，标签名浮在卡片上方（offset -18dp + 文字高度）
                     verticalArrangement = Arrangement.spacedBy(34.dp),
                 ) {
-                    val shown = state.tabs.bySort(sort)
                     itemsIndexed(shown, key = { _, it -> it.id }) { index, item ->
                         TabCard(
                             // 增删/重排交给 LazyGrid 自己做位移动画
@@ -982,26 +933,39 @@ private fun TabGrid(
             ) {
                 // 背景：新标签页预览（起点模糊，逐渐清晰）；无图时用面板底色兜底
                 if (newTabPreview != null) {
+                    // 1.29.1 性能：**模糊半径量化到 6dp 一档**。
+                    // `Modifier.blur` 在 Android 12+ 是 RenderEffect，
+                    // 半径每变一点都要**重建整个 RenderEffect**；
+                    // 420ms 的揭示动画按帧变化 = 20+ 次重建，是这一段最贵的开销。
+                    // 量化后只重建 4 次，视觉上分辨不出（相邻档位差 6dp 模糊）。
+                    val blurDp = (((22f * (1f - p)) / 6f).toInt() * 6).toFloat()
                     Image(
-                        bitmap = newTabPreview.asImageBitmap(),
+                        bitmap = androidx.compose.runtime.remember(newTabPreview) {
+                            newTabPreview.asImageBitmap()
+                        },
                         contentDescription = null,
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur((22.dp * (1f - p)).coerceAtLeast(0.dp)),
+                            .then(
+                                if (blurDp > 0.5f) Modifier.blur(blurDp.dp) else Modifier,
+                            ),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
                     Box(Modifier.matchParentSize().background(MiuixTheme.colorScheme.surface))
                 }
                 // 暗化下沉：起点压暗，逐渐提亮
+                // 1.29.1：改用 drawBehind——alpha 在**绘制阶段**算，不再每帧重组这一层
                 Box(
                     Modifier
                         .matchParentSize()
-                        .background(
-                            androidx.compose.ui.graphics.Color.Black.copy(
-                                alpha = 0.45f * (1f - p),
-                            ),
-                        ),
+                        .drawBehind {
+                            drawRect(
+                                androidx.compose.ui.graphics.Color.Black.copy(
+                                    alpha = 0.45f * (1f - p),
+                                ),
+                            )
+                        },
                 )
             }
         }
@@ -1265,7 +1229,9 @@ private fun TabCard(
                         // 卡片是 0.72 比例，页面缩略图约 0.45，Crop 必须裁掉上下；
                         // 居中裁 → 顶部内容（标题栏等）丢失；顶部对齐 → 保留网页开头，裁底部。
                         Image(
-                            bitmap = preview.asImageBitmap(),
+                            bitmap = androidx.compose.runtime.remember(preview) {
+                                preview.asImageBitmap()
+                            },
                             contentDescription = null,
                             modifier = Modifier.matchParentSize(),
                             alignment = Alignment.TopCenter,

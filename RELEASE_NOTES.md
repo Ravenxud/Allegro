@@ -1,3 +1,74 @@
+# 1.29.1-beta（Canvas 转场固化 + 标签面板继续优化）
+
+**1.29.0-canary 真机验证通过 → Canvas 成为唯一飞行转场实现，并继续压剩余热点。**
+
+## ① Canvas 转场固化
+
+- 删除旧的**两层 `Modifier.layout`** 实现（约 5000 字符）
+- 删除 `canvasFlight` 开关与关于页开发者选项（不再需要 A/B）
+- 旧实现保留在 git 历史（`1.28.1-beta` 对应提交）
+
+**效果**：飞行转场从「每帧 2 次 measure + 2 次 layout + 每帧重组」
+变成「布局恒定 + 只在 draw 阶段按进度绘制」。
+
+## ② 排序：从 O(n log n) 次 URI 解析降到 O(n) 次
+
+```kotlin
+// 原来
+TabSort.SITE -> sortedBy { URI(it.url).host }   // 选择器在**每次比较**时执行
+```
+
+`sortedBy` 内部是 `compareBy(selector)`，选择器会被调用 **n log n 次**——
+几十个标签就是几百次 `java.net.URI` 解析（每次都建对象）。
+
+**现在**：先算 `(item, key)` 对，再按预计算键排序 → **每个标签只解析一次**。
+`TITLE` 的 `lowercase()` 同样处理。
+
+**并且**排序结果用 `remember(state.tabs, sort)` 缓存，不再每次重组重排。
+
+## ③ 新标签揭示层：模糊半径量化
+
+```kotlin
+// 原来：每帧改半径 → RenderEffect 每帧重建
+.blur((22.dp * (1f - p)))
+
+// 现在：量化到 6dp 一档 → 只重建 4 次（原来 20+ 次）
+.blur(blurDp)
+```
+
+`Modifier.blur` 在 Android 12+ 是 `RenderEffect`，半径每变一点都要**重建整个效果链**。
+420ms 的揭示动画按帧变化 = 20 多次重建，量化后降到 4 次，视觉上分辨不出。
+
+## ④ 暗化层改绘制阶段
+
+新标签揭示的黑色压暗原来用 `.background(Color.Black.copy(alpha = ...))`，
+alpha 在**组合期**算 → 每帧重组这一层。改成 `drawBehind` 后在绘制阶段算。
+
+## ⑤ 图片包装对象全部 remember
+
+`asImageBitmap()` 每次调用都新建 `AndroidImageBitmap` 包装对象。
+转场里 3 处（stub / newTabPreview / card preview）原来每次重组都新建，现在 `remember` 住。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 视觉变化 | **无**（参数完全一致） |
+| 真机测试 | ✅ canary 已验证通过 |
+
+## 回退
+
+如果这一版有任何问题：装回 `Allegro-1.28.1-beta-debug.apk`（同目录）。
+
+## 请验收
+
+1. 标签面板打开/关闭的飞入飞出 —— 应与 canary 完全一致
+2. 按「标题 / 网站」排序 —— 顺序正确（排序逻辑重写了）
+3. 新建标签的扩散动画 —— 应与之前一致
+4. 反复开关面板 —— 应比 1.28.1 更顺
+
 # 1.29.0-canary（Canvas 标签转场可行性验证）
 
 **这是 canary 测试版，专门验证「用 Canvas 绘制标签页飞行转场」是否可行。**

@@ -123,19 +123,6 @@ class SettingsRepository(context: Context) {
     fun searchEngine(): SearchEngine =
         SearchEngines.builtIn.firstOrNull { it.id == _searchEngineId.value } ?: SearchEngines.default
 
-    // ------------------------------------------------------ 实验特性（1.29.0-canary）
-    //
-    // Canvas 版标签页飞行转场：把原来"两层 Modifier.layout 每帧 measure"
-    // 换成"单 Canvas 只重绘"。默认开启（canary 版），可随时关掉回退到旧实现。
-
-    private val _canvasFlight = MutableStateFlow(prefs.getBoolean(KEY_CANVAS_FLIGHT, true))
-    val canvasFlight: StateFlow<Boolean> = _canvasFlight.asStateFlow()
-
-    fun setCanvasFlight(value: Boolean) {
-        _canvasFlight.value = value
-        prefs.edit().putBoolean(KEY_CANVAS_FLIGHT, value).apply()
-    }
-
     // ------------------------------------------------------------ AI（1.22.0-P2）
     //
     // 隐私说明：API Key 存在 SharedPreferences（明文）。后续应迁到 Keystore 加密。
@@ -216,7 +203,6 @@ class SettingsRepository(context: Context) {
         const val KEY_AI_ENABLED = "ai_enabled"
         const val KEY_AI_ENDPOINT = "ai_endpoint"
         const val KEY_AI_MODEL = "ai_model"
-        const val KEY_CANVAS_FLIGHT = "canvas_flight"
         const val KEY_AI_KEY = "ai_key"
         const val KEY_AI_LANG = "ai_target_lang"
     }
