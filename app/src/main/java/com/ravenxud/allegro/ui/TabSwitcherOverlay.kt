@@ -585,19 +585,12 @@ private fun TabGrid(
     // 1.19.0：**新建标签页的圆形扩散**——从"新标签"按钮位置铺开整个面板。
     // revealP = -1 未激活；0..1 扩散进度。
     var revealP by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
-    // 1.19.5：面板整体透明度——新建时先扩散铺满，再整体淡出，让新页面平滑显现。
-    var panelAlpha by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     // 1.19.1：记录按钮**矩形**（一镜到底要从按钮大小扩展到全屏，不只是中心点）
     var revealRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val revealScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 必须透明：否则这张不透明面会把下面的"模糊页面背景"整块盖住（观感像白闪/遮罩）
-    Surface(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = panelAlpha },
-        color = Color.Transparent,
-    ) {
+    Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 12.dp)) {
             // 0.87.2：顶栏轻玻璃化——半透明浮层（下面是已有预模糊 stub，不接新 Backdrop），
@@ -765,15 +758,11 @@ private fun TabGrid(
                                 ) { v, _ -> revealP = v }
                                 // ② 创建标签：新页面在面板**下方**开始渲染
                                 onNewPrepare()
-                                // ③ 面板整体淡出（220ms）——新页面在下面逐渐显现
-                                animate(
-                                    panelAlpha, 0f,
-                                    animationSpec = tween(
-                                        220,
-                                        easing = androidx.compose.animation.core.LinearOutSlowInEasing,
-                                    ),
-                                ) { v, _ -> panelAlpha = v }
-                                // ④ 淡出完成才卸载，全程渐变、无硬切、无闪
+                                // ③ **保持遮罩铺满**（显示的是"新标签页"预渲染图），
+                                //    等 ~160ms 让新 WebView 完成首帧，然后直接切走。
+                                //    不做淡出——淡出会让面板和新页面叠成重影（你截图里的糊状）。
+                                kotlinx.coroutines.delay(200)
+                                // ④ 直接卸载：遮罩内容 ≈ 新页面，切换在视觉上是连续的
                                 onNewCommit()
                             }
                         }
@@ -817,13 +806,8 @@ private fun TabGrid(
                                     ),
                                 ) { v, _ -> revealP = v }
                                 onNewPrepareIncognito()
-                                animate(
-                                    panelAlpha, 0f,
-                                    animationSpec = tween(
-                                        220,
-                                        easing = androidx.compose.animation.core.LinearOutSlowInEasing,
-                                    ),
-                                ) { v, _ -> panelAlpha = v }
+                                // 1.19.6：同样保持遮罩铺满 + 等待，不做淡出（避免重影）
+                                kotlinx.coroutines.delay(200)
                                 onNewCommitIncognito()
                             }
                         }
