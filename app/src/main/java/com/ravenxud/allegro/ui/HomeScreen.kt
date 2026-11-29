@@ -229,7 +229,7 @@ fun HomeScreen(
             ) {
                 Spacer(Modifier.height(Spacing.m))
 
-                SectionHeader(stringResource(R.string.home_privacy_title), onAction = onOpenPrivacy)
+                SectionHeader(stringResource(R.string.home_privacy_title), onAction = onOpenPrivacy, appearIndex = 0)
                 StaggeredAppear(index = 0) {
                     GlassCard(backdrop = backdrop) {
                         Row(
@@ -266,31 +266,40 @@ fun HomeScreen(
                 }
 
                 if (frequent.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.home_section_frequent), onAction = onOpenHistory)
+                    SectionHeader(stringResource(R.string.home_section_frequent), onAction = onOpenHistory, appearIndex = 1)
                 StaggeredAppear(index = 1) {
                     GlassCard(backdrop = backdrop) {
+                        // 1.27.0：卡片内**行级错峰**——卡片先落位，行再依次浮现
                         frequent.forEachIndexed { index, entry ->
                             if (index > 0) CardDivider()
-                            SiteRow(
-                                title = entry.title.ifBlank { entry.url },
-                                subtitle = hostOf(entry.url),
-                                onClick = { openLink(entry.url) },
-                            )
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.rowStagger(index),
+                            ) {
+                                SiteRow(
+                                    title = entry.title.ifBlank { entry.url },
+                                    subtitle = hostOf(entry.url),
+                                    onClick = { openLink(entry.url) },
+                                )
+                            }
                         }
 
                     }
                 }
                 } else if (recent.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.home_section_recent), onAction = onOpenHistory)
+                    SectionHeader(stringResource(R.string.home_section_recent), onAction = onOpenHistory, appearIndex = 2)
                 StaggeredAppear(index = 2) {
                     GlassCard(backdrop = backdrop) {
                         recent.forEachIndexed { index, item ->
                             if (index > 0) CardDivider()
-                            SiteRow(
-                                title = item.title.ifBlank { item.url },
-                                subtitle = hostOf(item.url),
-                                onClick = { openLink(item.url) },
-                            )
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.rowStagger(index),
+                            ) {
+                                SiteRow(
+                                    title = item.title.ifBlank { item.url },
+                                    subtitle = hostOf(item.url),
+                                    onClick = { openLink(item.url) },
+                                )
+                            }
                         }
 
                     }
@@ -298,16 +307,20 @@ fun HomeScreen(
                 }
 
                 if (showBookmarks && bookmarkList.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.home_section_bookmarks), onAction = onOpenBookmarks)
+                    SectionHeader(stringResource(R.string.home_section_bookmarks), onAction = onOpenBookmarks, appearIndex = 3)
                 StaggeredAppear(index = 3) {
                     GlassCard(backdrop = backdrop) {
                         bookmarkList.take(4).forEachIndexed { index, item ->
                             if (index > 0) CardDivider()
-                            SiteRow(
-                                title = item.title.ifBlank { item.url },
-                                subtitle = hostOf(item.url),
-                                onClick = { openLink(item.url) },
-                            )
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.rowStagger(index),
+                            ) {
+                                SiteRow(
+                                    title = item.title.ifBlank { item.url },
+                                    subtitle = hostOf(item.url),
+                                    onClick = { openLink(item.url) },
+                                )
+                            }
                         }
 
                     }
@@ -337,10 +350,31 @@ private fun inkFaint(): Color = ink().copy(alpha = 0.42f)
 /* ---------------------------------------------------------------- 组件 */
 
 @Composable
-private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
+private fun SectionHeader(
+    title: String,
+    onAction: (() -> Unit)? = null,
+    // 1.27.0：所属分组索引（用于错峰入场，与 StaggeredAppear 节奏一致）
+    appearIndex: Int = 0,
+) {
     val bright = LocalBrightWallpaper.current
+    // 1.27.0：**标题入场**——从左侧 10dp 滑入 + 淡入，比卡片早 20ms 出现
+    val enter = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (HomeAppearState.alreadyShown) {
+            enter.snapTo(1f)
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay((appearIndex * 45L + 20L).coerceAtLeast(0L))
+        enter.animateTo(1f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xl, bottom = Spacing.s),
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = enter.value
+                translationX = (1f - enter.value) * -10f * density
+            }
+            .padding(top = Spacing.xl, bottom = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -364,10 +398,26 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
                     fontSize = TypeScale.Secondary,
                     color = inkDim(),
                 )
+                // 1.27.0：箭头**轻微跳动**——出现后向右轻推 2dp 再回到原位，
+                // 暗示"可以往这边走"（比静止箭头更有指向感）
+                val nudge = androidx.compose.runtime.remember {
+                    androidx.compose.animation.core.Animatable(0f)
+                }
+                androidx.compose.runtime.LaunchedEffect(enter.value) {
+                    if (enter.value > 0.9f) {
+                        nudge.animateTo(1f, androidx.compose.animation.core.tween(180))
+                        nudge.animateTo(0f, androidx.compose.animation.core.tween(240))
+                    }
+                }
                 Icon(
                     imageVector = AllegroIcons.ChevronForward,
                     contentDescription = null,
-                    modifier = Modifier.height(14.dp).width(14.dp),
+                    modifier = Modifier
+                        .height(14.dp)
+                        .width(14.dp)
+                        .graphicsLayer {
+                            translationX = nudge.value * 2.5f * density
+                        },
                     tint = inkDim(),
                 )
             }
@@ -395,6 +445,29 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
  */
 private object HomeAppearState {
     var alreadyShown = false
+}
+
+/**
+ * 1.27.0：**卡片内行级错峰**。
+ *
+ * 与顶层 [StaggeredAppear] 的区别：这里延迟更短（每行 35ms）、位移更小（8dp），
+ * 因为卡片本身已经有过场，行只是"跟着浮现"，不需要再做大位移。
+ *
+ * 已在同一进程显示过就不重播（与 [HomeAppearState] 一致），
+ * 避免从二级页返回首页时所有行又闪一遍。
+ */
+@Composable
+private fun Modifier.rowStagger(index: Int): Modifier {
+    if (HomeAppearState.alreadyShown) return this
+    val anim = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay((index * 35L + 90L).coerceAtLeast(0L))
+        anim.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    return this.graphicsLayer {
+        alpha = anim.value
+        translationY = (1f - anim.value) * 8f * density
+    }
 }
 
 @Composable
