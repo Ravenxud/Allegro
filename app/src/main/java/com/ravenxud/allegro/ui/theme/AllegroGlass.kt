@@ -36,7 +36,8 @@ object AllegroGlass {
      */
     @Composable
     fun chrome(): GlassSpec {
-        val dark = isSystemInDarkTheme()
+        // 1.21.8-P1-7：读应用实际主题（不是系统主题），修复强制深浅色下的错误 tint
+        val dark = LocalAppDark.current
         return GlassSpec(
             blurRadius = 18.dp,
             refractionHeight = 12.dp,
@@ -63,7 +64,8 @@ object AllegroGlass {
      */
     @Composable
     fun card(): GlassSpec {
-        val dark = isSystemInDarkTheme()
+        // 1.21.8-P1-7：读应用实际主题（不是系统主题），修复强制深浅色下的错误 tint
+        val dark = LocalAppDark.current
         return GlassSpec(
             blurRadius = 24.dp,
             refractionHeight = 0.dp,
@@ -89,7 +91,8 @@ object AllegroGlass {
      */
     @Composable
     fun sheet(): GlassSpec {
-        val dark = isSystemInDarkTheme()
+        // 1.21.8-P1-7：读应用实际主题（不是系统主题），修复强制深浅色下的错误 tint
+        val dark = LocalAppDark.current
         return GlassSpec(
             blurRadius = 28.dp,
             refractionHeight = 16.dp,
@@ -116,7 +119,8 @@ object AllegroGlass {
      */
     @Composable
     fun dock(): GlassSpec {
-        val dark = isSystemInDarkTheme()
+        // 1.21.8-P1-7：读应用实际主题（不是系统主题），修复强制深浅色下的错误 tint
+        val dark = LocalAppDark.current
         return GlassSpec(
             blurRadius = 22.dp,
             refractionHeight = 10.dp,

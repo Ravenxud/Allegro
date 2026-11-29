@@ -1,3 +1,55 @@
+# 1.21.9-beta（深色模式修复）
+
+**修深色模式下顶栏标题变白几乎看不见的问题。**
+
+## 根因
+
+`AllegroGlass` 的预设用 **`isSystemInDarkTheme()`**（系统主题）：
+
+```kotlin
+val dark = isSystemInDarkTheme()   // ← 只看系统
+```
+
+但应用内可以**强制 LIGHT/DARK/SYSTEM**：
+
+- 系统亮 + 应用强制暗 → 错误用**白 tint** → 顶栏文字变白几乎看不见（你截图）
+- 系统暗 + 应用强制亮 → 错误用黑 tint
+
+## 修法：CompositionLocal 传递应用实际主题
+
+### ① BrowserTheme 提供
+
+```kotlin
+val LocalAppDark = staticCompositionLocalOf { false }
+
+BrowserTheme(mode) {
+    val dark = mode.resolveDark()   // 应用实际主题
+    CompositionLocalProvider(LocalAppDark provides dark) {
+        MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) { ... }
+    }
+}
+```
+
+### ② AllegroGlass 改读它
+
+```kotlin
+// 之前：val dark = isSystemInDarkTheme()
+// 现在：val dark = LocalAppDark.current
+```
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **深色模式下顶栏标题正常可见**
+2. 强制 LIGHT / DARK / SYSTEM 三种模式下都正常
+3. 系统亮 + 应用暗、系统暗 + 应用亮 两种组合都正常
+
 # 1.21.8-beta（P2 完成：LoadingState + AllegroToast）
 
 **结构与覆盖（P2 全部完成）。**
