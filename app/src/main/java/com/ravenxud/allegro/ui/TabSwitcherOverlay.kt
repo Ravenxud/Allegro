@@ -483,7 +483,7 @@ internal fun gridCardRect(
     // 这两处必须与网格的 Arrangement.spacedBy 完全一致，否则转场目标位置错误
     // → 一镜到底会错位、表现为硬切。这是之前多版失败的底层限制之一。
     val hSpacing = 8f * density
-    val vSpacing = 26f * density
+    val vSpacing = 34f * density
     val header = (56f + 12f) * density
     val cardWidth = (width - pad * 2 - hSpacing) / 2f
     // 1.17.2：去掉 +26dp——卡片本体只有图片（标签名浮在纵向间距里）
@@ -630,7 +630,8 @@ private fun TabGrid(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     // 1.17.2：纵向 8 → 26dp，给卡片上方的悬浮标签名留空间（不压缩图片）
-                    verticalArrangement = Arrangement.spacedBy(26.dp),
+                    // 1.17.5：26 → 34dp，标签名浮在卡片上方（offset -18dp + 文字高度）
+                    verticalArrangement = Arrangement.spacedBy(34.dp),
                 ) {
                     val shown = state.tabs.bySort(sort)
                     itemsIndexed(shown, key = { _, it -> it.id }) { index, item ->
@@ -872,7 +873,7 @@ private fun TabCard(
                 // 但 active 的标题行画不出来 —— 只剩裁剪源没排除，
                 // 这就是根 Box 上最后一个 clip。
                 // 注意它在 pressScale（graphicsLayer 缩放）之后，clip 坐标系可能被污染。
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                // 1.17.5：根 Box 不 clip（标签名要浮到卡片上方，被 clip 会裁掉）
                 // 1.17.1：**去掉根 Box 背景**——它就是标签名所在的那条"白条"。
                 // 现在卡片本体只有图片，标签名浮在面板底色上（卡片外）。
                 // 1.15.6：恢复成普通点击（关闭按钮已移到标题行，
@@ -899,22 +900,11 @@ private fun TabCard(
                 },
         ) {
             // Luna 形态：卡面只有预览，标题与关闭放到卡外/卡角，避免一屏只放得下两张
-            Column {
-                // 1.17.0：**标签名以小字号浮在卡片外侧左上方**（图片之上，卡片外）
-                Text(
-                    text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
-                    else tab.title.ifBlank { tab.url },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 6.dp, bottom = 3.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 11.sp,
-                    fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
-                    color = if (active) MiuixTheme.colorScheme.primary
-                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-
+            // 1.17.5：**Column → Box**。原来 Column = 标签名 + 图片两行，
+            // 卡片总高度 = 标签名 + 图片 ≠ gridCardRect 的 0.72 比例
+            // → LazyGrid 分配的 item 高度不够 → 卡片底部被裁（截图第三张卡片底部是直的）。
+            // 现在卡片本体只有图片（0.72 固定高度），标签名用负 offset 浮到上方，不占高度。
+            Box {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -945,6 +935,8 @@ private fun TabCard(
                         // 把标题和 X 全盖住了（所以"只有蓝框那张缺 X"）。
                         // 前 7 版我都在挪 X 的位置，没意识到是图片溢出了容器。
                         .clipToBounds()
+                        // 1.17.5：根 Box 不再 clip，圆角由卡片本体自己做
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
                     // 1.17.3：删除背景**只在滑动时显示**（offsetX < 0）。
@@ -1030,6 +1022,23 @@ private fun TabCard(
                     }
 
                 }
+
+                // 1.17.5：标签名浮在卡片**上方外侧**（负 offset，不占卡片高度）
+                Text(
+                    text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
+                    else tab.title.ifBlank { tab.url },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(y = (-18).dp)
+                        .fillMaxWidth()
+                        .padding(start = 6.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 11.sp,
+                    fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
+                    color = if (active) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
 
             }
 
