@@ -905,6 +905,21 @@ private fun TabCard(
         ) {
             // Luna 形态：卡面只有预览，标题与关闭放到卡外/卡角，避免一屏只放得下两张
             Column {
+                // 1.17.0：**标签名以小字号浮在卡片外侧左上方**（图片之上，卡片外）
+                Text(
+                    text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
+                    else tab.title.ifBlank { tab.url },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, bottom = 3.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 11.sp,
+                    fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
+                    color = if (active) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -920,9 +935,9 @@ private fun TabCard(
                                     .current.screenWidthDp.dp.toPx()
                                 val pad = 12.dp.toPx()
                                 val gap = 8.dp.toPx()
-                                // 1.15.9：**高度包含标题区**（+34dp）——
-                                // 标题行现在绝对定位在 Box 内部底部，需要给它留出空间。
-                                ((screenW - pad * 2 - gap) / 2f / 0.72f).toDp() + 34.dp
+                                // 1.17.0：**恢复纯粹的 0.72 比例高度**（去掉标题区 +34dp）。
+                                // 标题已移到卡片外（Column 第一行），图片不再需要留空间。
+                                ((screenW - pad * 2 - gap) / 2f / 0.72f).toDp()
                             },
                         )
                         // 1.16.1: **去掉预览 Box 的 clip** —— 它会连标题行一起裁掉。
@@ -1014,63 +1029,6 @@ private fun TabCard(
                         )
                     }
 
-
-
-                    // 1.15.9：**标题行放进预览 Box 内部**（align BottomCenter 绝对定位）。
-                    //
-                    // 为什么换布局：标题行原本是 Column 的第二个子项，但那条路径被
-                    // LazyGrid 的 item 测量限制住 —— 标题行只分到约 20px，被压扁到
-                    // 文字和 X 都看不见（右侧非 active 卡片正常，因为图片没撑高它）。
-                    // 现在它物理上就在 Box 内，高度由 Box 固定值保证，不可能被裁。
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .onGloballyPositioned { c ->
-                                com.ravenxud.allegro.util.DiagLog.log(
-                                    "tabtitle",
-                                    "active=$active h=${c.size.height} w=${c.size.width}",
-                                )
-                            }
-                            .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surface)
-                            .padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
-                    ) {
-                        tab.favicon?.let {
-                            Image(
-                                bitmap = it.asImageBitmap(),
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(
-                            text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
-                            else tab.title.ifBlank { tab.url },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontSize = TypeScale.Secondary,
-                            fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
-                            color = if (active) MiuixTheme.colorScheme.primary
-                            else MiuixTheme.colorScheme.onSurface,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                .clickable(onClick = onClose),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                AllegroIcons.Close,
-                                stringResource(R.string.cd_close),
-                                modifier = Modifier.size(14.dp),
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
                 }
 
             }
