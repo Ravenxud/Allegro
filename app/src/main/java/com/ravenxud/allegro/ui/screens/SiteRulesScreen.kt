@@ -83,7 +83,7 @@ fun SiteRulesScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(top = Dimens.TopBar)
-                .padding(horizontal = Spacing.m),
+                .padding(horizontal = Spacing.page),
         ) {
             Text(
                 stringResource(R.string.rules_intro),

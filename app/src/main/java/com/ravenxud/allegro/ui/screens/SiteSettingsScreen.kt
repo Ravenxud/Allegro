@@ -91,7 +91,7 @@ fun SiteSettingsScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(top = Dimens.TopBar)
-                .padding(horizontal = Spacing.m),
+                .padding(horizontal = Spacing.page),
         ) {
             if (host == null || current == null) {
                 Card(modifier = Modifier.fillMaxWidth()) {

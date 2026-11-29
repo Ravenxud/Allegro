@@ -1,3 +1,39 @@
+# 1.21.6-beta（P2 第一批）
+
+**结构与覆盖（P2 第一批）。**
+
+## 完成清单
+
+| # | 项 | 结果 |
+|---|---|---|
+| P2-2 | 删除 `ScreenScaffold.floating` A/B 开关 | ✅ 旧路径代码已删 |
+| P2-3 | 空态覆盖评估 | ✅ 4 页评估完成 |
+| P2-5 | 实验页 | ✅ 标记为刻意保留的调试入口 |
+| P2-8 | 无障碍 | ✅ `CircleIconButton` 图标尺寸令牌化 |
+
+## P2-3 的实际结论（不是盲补）
+
+| 页面 | 评估 |
+|---|---|
+| LicensesScreen | **已有** `vendored.isNotEmpty()` 分支（合理）|
+| ReaderScreen | 用 **WebView 渲染 HTML**（不是空态场景）|
+| WebDavScreen | **配置页**（不是列表，无空态需求）|
+| ShaderSmokeScreen | 实验页（保留）|
+
+**结论**：这四页**不需要**补 `EmptyState`——它们的内容形态决定了空态不适用。
+
+## P2-5 的实际结论
+
+实验页（SHADER_SMOKE / NAV_PILOT）在**关于页的开发者折叠区**里，
+是**刻意保留的调试入口**（用户需要能访问它们做参数对照）。
+
+已加注释说明：硬编码 dp 是有意的（测试 kyant backdrop 各种参数的对照页）。
+
+## 待做
+
+- P2-4：LoadingState 接入（需逐页确认哪些有加载态）
+- P2-7：AllegroToast（需设计实现）
+
 # 1.21.5-beta（P1 完成）
 
 **边距与圆角统一（P1 全部完成）。**

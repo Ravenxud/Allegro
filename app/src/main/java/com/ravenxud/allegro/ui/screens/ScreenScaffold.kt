@@ -57,8 +57,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun ScreenScaffold(
     title: String,
     onBack: () -> Unit,
-    /** false 时退回旧 SmallTopAppBar（出问题可一处回退）。 */
-    floating: Boolean = true,
     /**
      * true 时内容不再预留顶栏高度，改由页面自己在滚动内容里加 top padding。
      * 只有这样内容才会滚到栏下面，玻璃才采得到东西（否则栏下永远是纯底色）。
@@ -67,25 +65,6 @@ fun ScreenScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit,
 ) {
-    if (!floating) {
-        Scaffold(
-            topBar = {
-                SmallTopAppBar(
-                    title = title,
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(AllegroIcons.Back, stringResource(R.string.cd_back))
-                        }
-                    },
-                    actions = actions,
-                )
-            },
-        ) { padding ->
-            content(Modifier.padding(padding))
-        }
-        return
-    }
-
     // Luna 形态：内容从屏幕顶部开始（穿透到栏下），顶部只浮一条玻璃栏。
     // 注意 1：必须自己铺一层不透明底色 —— 二级页是叠在首页之上的浮层，
     //         少了这层就会透出下层（0.44 的回归 bug）。

@@ -83,7 +83,7 @@ fun PrivacyReportScreen(
     ) { modifier ->
         LazyColumn(
             contentPadding = PaddingValues(top = Dimens.TopBar),
-            modifier = modifier.padding(horizontal = Spacing.m),
+            modifier = modifier.padding(horizontal = Spacing.page),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
             item {

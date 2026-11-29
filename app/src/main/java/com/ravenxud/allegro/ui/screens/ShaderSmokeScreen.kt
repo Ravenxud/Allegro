@@ -64,6 +64,12 @@ import com.ravenxud.allegro.ui.theme.Dimens
  * 3. Backdrop 库的类是否真的进了 APK（R8/依赖是否生效）。
  */
 @Composable
+/**
+ * 着色器冒烟测试（实验页）。
+ *
+ * 入口：关于页 → 开发者折叠区（刻意保留的调试入口）。
+ * 硬编码 dp 是有意的：这是测试 kyant backdrop 各种参数的对照页，需要任意值。
+ */
 fun ShaderSmokeScreen(onBack: () -> Unit) {
     var compileOk by remember { mutableStateOf<Boolean?>(null) }
     var compileError by remember { mutableStateOf("") }

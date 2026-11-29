@@ -64,7 +64,7 @@ fun OfflinePagesScreen(
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(top = Dimens.TopBar),
-                modifier = modifier.padding(horizontal = Spacing.m),
+                modifier = modifier.padding(horizontal = Spacing.page),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 items(items, key = { it.id }) { entry ->

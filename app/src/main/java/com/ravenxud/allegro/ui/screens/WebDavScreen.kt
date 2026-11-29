@@ -75,7 +75,7 @@ fun WebDavScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(top = Dimens.TopBar)
-                .padding(horizontal = Spacing.m),
+                .padding(horizontal = Spacing.page),
         ) {
             Text(
                 stringResource(R.string.sync_intro),

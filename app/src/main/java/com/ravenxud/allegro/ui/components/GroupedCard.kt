@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.ui.theme.IconSize
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,7 +93,8 @@ fun CircleIconButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp))
+        // 1.21.5-P2-8：图标尺寸走令牌；contentDescription 由调用方传入（功能性图标必填）
+    Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(IconSize.small))
     }
 }
 

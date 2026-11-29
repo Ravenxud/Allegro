@@ -68,7 +68,7 @@ fun TabGroupsScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(top = Dimens.TopBar)
-                .padding(horizontal = Spacing.m),
+                .padding(horizontal = Spacing.page),
         ) {
             Text(
                 stringResource(R.string.groups_intro),
