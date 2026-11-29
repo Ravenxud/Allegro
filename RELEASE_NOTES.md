@@ -1,3 +1,76 @@
+# 1.20.9-beta
+
+**修"顶部标签名被挡住"——它在 item 边界外被 LazyGrid 裁掉。**
+
+## 根因（截图里那半截文字）
+
+标签名用**负 offset 浮在卡片上方**，不占布局高度：
+
+```kotlin
+Text(
+    modifier = Modifier
+        .align(Alignment.TopStart)
+        .offset(y = (-18).dp)   // ← 画到 item 上边界**之外**
+)
+```
+
+而 LazyGrid 的 item 会对超出边界的绘制做裁剪
+→ 标签名的上半部分被切掉，只剩下半截（"新标签页"只剩一半）。
+
+## 修法：给标签名在 item 内留出真实空间
+
+```kotlin
+// 根 Box 加顶部内边距（20dp）
+.padding(top = 20.dp)
+
+// 标签名 offset 从 -18dp → -20dp（与内边距对齐，正好落在 item 内）
+.offset(y = (-20).dp)
+```
+
+item 高度 = 20dp（标签区）+ 图片高度 → 标签名完整落在 item 内 → **不再被裁**。
+
+### 配套同步（避免转场与拖拽错位）
+
+**gridCardRect**（飞行快照目标矩形）：
+
+```kotlin
+val labelH = 20f * density
+val itemHeight = labelH + cardHeight          // 行位置按 item 高度算
+val top = topInset + header + row * (itemHeight + vSpacing) + labelH
+//                                                    ↑ 目标只对准图片区，不盖标签名
+```
+
+**拖拽排序行高**（原来只算 `cardHeightPx + spacingPx`，与真实 item 高度不符）：
+
+```kotlin
+val rowStepPx = cardHeightPx + labelPx + vSpacingPx
+```
+
+## 同时：位移放大，减少"阻尼感"
+
+```kotlin
+// 1.20.8：-18dp（太保守，手感发涩）
+// 1.20.9：-40dp
+translationX = -40.dp.toPx() * p * fade
+```
+
+标签名不再溢出后，多移一点也不会露馅。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 编译 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 一致性 | gridCardRect / 拖拽行高 / 实际 item 高度 **三处已同步** |
+
+## 请验收
+
+1. **顶部标签名完整显示**（不再被切半截）
+2. 左滑仍有明显位移（40dp）+ 缩小
+3. 长按拖拽排序落位正确
+4. 打开/关闭面板转场无错位
+
 # 1.20.8-beta
 
 **修左滑删除的"明显边界"（卡片被裁成半张）。**

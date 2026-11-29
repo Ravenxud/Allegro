@@ -524,12 +524,15 @@ internal fun gridCardRect(
     val vSpacing = 34f * density
     val header = (56f + 12f) * density
     val cardWidth = (width - pad * 2 - hSpacing) / 2f
-    // 1.17.2：去掉 +26dp——卡片本体只有图片（标签名浮在纵向间距里）
+    // 1.20.9：item 高度 = 标签区(20dp) + 图片高度；返回的矩形**只取图片区**
+    // （飞行快照不该盖住标签名）。
+    val labelH = 20f * density
     val cardHeight = cardWidth / 0.72f
+    val itemHeight = labelH + cardHeight
     val row = index / 2
     val col = index % 2
     val left = pad + col * (cardWidth + hSpacing)
-    val top = topInset + header + row * (cardHeight + vSpacing)
+    val top = topInset + header + row * (itemHeight + vSpacing) + labelH
     return Rect(left, top, left + cardWidth, top + cardHeight)
 }
 
@@ -596,6 +599,9 @@ private fun TabGrid(
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val spacingPx = with(LocalDensity.current) { 8.dp.toPx() }
+    // 1.20.9：卡片 item 的真实尺寸（标签区 20dp + 纵向间距 34dp），用于拖拽行判定
+    val labelPx = with(LocalDensity.current) { 20.dp.toPx() }
+    val vSpacingPx = with(LocalDensity.current) { 34.dp.toPx() }
     // 1.19.0：**新建标签页的圆形扩散**——从"新标签"按钮位置铺开整个面板。
     // revealP = -1 未激活；0..1 扩散进度。
     var revealP by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
@@ -714,7 +720,10 @@ private fun TabGrid(
                             onDrag = { delta ->
                                 dragOffset += delta
                                 val colShift = (dragOffset.x / (cardWidthPx + spacingPx)).roundToInt()
-                                val rowShift = (dragOffset.y / (cardHeightPx + spacingPx)).roundToInt()
+                                // 1.20.9：行高 = 图片高 + 标签区20dp + 纵向间距34dp
+                                // （原来只算 cardHeightPx + spacingPx，与真实 item 高度不符 → 拖拽错位）
+                                val rowStepPx = cardHeightPx + labelPx + vSpacingPx
+                                val rowShift = (dragOffset.y / rowStepPx).roundToInt()
                                 val target = (index + colShift + rowShift * 2)
                                     .coerceIn(0, state.tabs.lastIndex)
                                 if (target != index) {
@@ -1051,13 +1060,19 @@ private fun TabCard(
                 // 原来用 `.offset { translationX = offsetX }` 把卡片整体移出去，
                 // 但 LazyGrid 的 item 有边界裁剪 → 左半被切掉（你截图里的"半张卡片"）。
                 // 现在：最多平移 18dp（仍在 item 内），主要靠**缩小 + 淡出**表达"被拖走"。
+                // 1.20.9：**给标签名留出 item 内的空间**。
+                // 标签名用 offset(y=-18dp) 浮在卡片上方，但 item 高度只有图片高度
+                // → 标签名画到 item 边界外 → 被 LazyGrid 裁掉（"顶部标题被挡住"）。
+                // 加 20dp 顶部内边距后，标签名落在 item 内，不再被裁。
+                .padding(top = 20.dp)
                 .graphicsLayer {
-                    // 1.20.8：**位移(≤18dp) + 缩小(≤10%) 一起做**。
+                    // 1.20.8：**位移(≤40dp) + 缩小(≤10%) 一起做**。
                     // 位移很小不会越界 → 不再被 LazyGrid 的 item 边界裁掉（这是"半张卡片"的根因）；
                     // 缩小负责表达"被拖走"的感觉。
                     val p = (-offsetX / dismissWidth).coerceIn(0f, 1f)
                     val fade = (1f - closingProgress)
-                    translationX = -18.dp.toPx() * p * fade
+                    // 1.20.9：位移 18→40dp，更跟手（标签名已不会溢出，多移一点更安全）
+                    translationX = -40.dp.toPx() * p * fade
                     val sw = 1f - 0.10f * p * fade
                     scaleX = sw
                     scaleY = sw
@@ -1225,7 +1240,7 @@ private fun TabCard(
                     else tab.title.ifBlank { tab.url },
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .offset(y = (-18).dp)
+                        .offset(y = (-20).dp)
                         .fillMaxWidth()
                         .padding(start = 6.dp),
                     maxLines = 1,
