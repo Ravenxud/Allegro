@@ -178,6 +178,86 @@ NAV_PILOT       // 导航实验
 
 ---
 
+### I. 动效时长有 6 处游离在令牌体系外
+
+| 位置 | 硬编码时长 | 是否在 `Motion.Duration` 档位内 |
+|---|---|---|
+| `ScreenScaffold.kt:125` | 280ms | ❌（Instant120/Quick160/Standard200/Emphasized260/Long320 都不含 280）|
+| `SettingsHeader.kt:74` | 240ms | ❌ |
+| `BrowserScreen.kt:750` | 1400ms | ❌（页面转场专用，可接受但要命名）|
+| `BrowserScreen.kt:772` | 240ms | ❌ |
+| `HomeScreen.kt:428` | 320ms | ✅ 等价 `Long` |
+| `EmptyState.kt:117` | 900ms | ❌（呼吸动画，应单独命名）|
+
+**统计**：`Motion.*` 引用 52 次，但**裸 `tween()` 38 次、裸 `spring()` 16 次**。
+→ 动效令牌的实际覆盖率不到一半。
+
+**问题**：`280ms` / `240ms` 这两个值反复出现，说明它们是"事实上的档位"，
+只是没被收进 `Motion.Duration`。
+
+---
+
+### J. 提示反馈三套并存
+
+| 方式 | 次数 | 用在哪 |
+|---|---|---|
+| `Toast.makeText` | **22** | 大多数页面 |
+| 页面内自绘提示（`pageToast` 等）| **6** | BrowserScreen 底栏 |
+| `Snackbar` | **0** | 定义了但没用 |
+
+**问题**：
+- `Toast` 在 MIUIX 风格界面里观感很突兀（系统灰条 + 圆角不匹配）
+- BrowserScreen 自己画了一套（因为 Toast 会被 WebView 遮挡），但其他页面没跟进
+- 同一个 App 里"操作成功了"的反馈长得完全不一样
+
+---
+
+### K. 裸色值（21 处，实验页除外 8 处）
+
+排除 `ShaderSmokeScreen`（实验页，删掉即消失）后仍有 8 处：
+
+| 位置 | 用途 | 是否合理 |
+|---|---|---|
+| `BrowserScreen.kt:1018` | `Color.White.copy(0.62f)` 进度环 | ⚠ 应跟随主题 |
+| `BrowserScreen.kt:1247` | `Color.Black` 二级页压暗层 | ✅ 合理（遮罩就该黑）|
+| `HomeScreen.kt:329` | `ink()` 壁纸亮度自适应文字色 | ✅ 合理（需按壁纸算）|
+| `HomeScreen.kt:354` | 同上 | ✅ |
+| `HomeScreen.kt:564-581` | 默认壁纸光斑 + 渐变 | ✅ 合理（美术资源）|
+| `TabSwitcherOverlay.kt:954` | `Color.Black.copy()` 暗化 | ✅ 合理 |
+| `GlassSpec.kt:42` | `tintColor = Color.White` 默认值 | ⚠ 应跟随主题 |
+
+**结论**：大部分"裸色"是**设计上就该裸**的（遮罩、壁纸美术），
+只有 3 处（进度环、玻璃 tint）应该在深色主题下变化。
+
+---
+
+### L. 无障碍覆盖
+
+| 项 | 数量 |
+|---|---|
+| `Icon()` 总数 | 57 |
+| 有 `contentDescription` | 31 |
+| `contentDescription = null` | 24 |
+
+24 个 null 需要逐个人工判断：
+- **装饰性**（如卡片占位图标、光斑）→ null 正确
+- **功能性**（如关闭、返回、更多）→ **必须补描述**
+
+---
+
+### M. 滚动容器与页面结构
+
+| 容器 | 页面数 |
+|---|---|
+| `LazyColumn` | 9 |
+| `verticalScroll` | 7 |
+| 无（由 Scaffold 提供）| 1（ReaderScreen）|
+
+**这是合理的划分**（长列表用 Lazy、短内容用 scroll），不是问题。
+但**没有统一约定**写在文档里 → 新页面不知道该怎么选。
+
+---
+
 ## 二、统一目标（要做成什么样）
 
 ### 目标 1：单一令牌源
@@ -240,8 +320,14 @@ theme/
 | P0-3 | `Dimens.Icon` / `IconSize` 二选一，统一为 `IconSize.row` | 2 处 | 极低 |
 | P0-4 | 新增 `Spacing.page = 16.dp` / `Spacing.dialog = 24.dp` | Tokens.kt | 无 |
 | P0-5 | 7 处裸 `.sp` 改 `TypeScale`（新增 `TypeScale.Chip = 11.sp` 等）| 3~4 个 | 低 |
+| P0-6 | `Motion.Duration` 补两档：`Compact = 240ms` / `Screen = 280ms`，替换 4 处裸值 | 3 个 | 极低 |
+| P0-7 | 写 `docs/DESIGN_RULES.md`：滚动容器选型、反馈方式选型、图标描述规范 | 新文档 | 无 |
 
-**P0 完成标志**：`grep Dimens.Spacing` = 0、`grep Radius\.` = 0、裸 `.sp` = 0
+**P0 完成标志**：
+- `grep Dimens.Spacing` = 0
+- `grep "Radius\."` = 0
+- 裸 `.sp` = 0
+- `grep "durationMillis = 2[48]0"` = 0（已收进令牌）
 
 ### P1 — 边距与圆角统一（**会有视觉变化**）
 
@@ -251,7 +337,9 @@ theme/
 | P1-2 | SettingsScreen `Dimens.PagePadding(12)` → `Spacing.page(16)` | **+4dp 视觉变化** | 中 |
 | P1-3 | 10/20/24dp 的页面边距统一到 16 | ~8 处 | **中**（需逐页确认）|
 | P1-4 | 11 处裸 `RoundedCornerShape` → `Shapes.*` | 11 处 | 极低 |
-| P1-5 | 硬编码最多的 4 个文件（TabSwitcher 38 / MiuixSheet 35 / BrowserScreen 25 / HomeScreen 23）逐个换令牌 | 4 个 | **中**（这两个是转场核心，需要真机验证）|
+| P1-5 | 硬编码最多的 4 个文件（TabSwitcher 38 / MiuixSheet 35 / BrowserScreen 25 / HomeScreen 23）逐个换令牌 | 4 个 | **中**（转场核心，需真机验证）|
+| P1-6 | 进度环 `Color.White.copy(0.62f)` → 跟随主题（`onSurface` 系）| 1 处 | 低 |
+| P1-7 | `GlassSpec.tintColor` 默认 `Color.White` → 主题感知 | 1 处 | 低 |
 
 **P1 风险提示**：P1-2 会让设置页内容左右各缩进 4dp。
 建议**先单独出一版**让用户确认观感，再批量推广。
@@ -265,7 +353,10 @@ theme/
 | P2-3 | 4 个页面补 `EmptyState` | 低 |
 | P2-4 | 所有列表页接入 `LoadingState` | 中（需要加 loading 状态源）|
 | P2-5 | 移除 `SHADER_SMOKE` / `NAV_PILOT` + 删除 `ShaderSmokeScreen.kt` | 低（但会删 474 行）|
-| P2-6 | 评估 `SettingsKit.SettingGroup` 与 `GroupedCard` 归一 | **高**（设置页是数据驱动的，合并需要设计）|
+| P2-6 | 评估 `SettingsKit.SettingGroup` 与 `GroupedCard` 归一 | **高**（设置页是数据驱动，合并需要设计）|
+| P2-7 | 统一提示反馈：抽 `AllegroToast()`（跟主题、不被 WebView 遮挡），替换 22 处 `Toast.makeText` + 6 处自绘 | 中 | 中 |
+| P2-8 | 24 个 `contentDescription = null` 逐个确认，功能性图标补描述 | 中 | 低 |
+| P2-9 | 删除 `ShaderSmokeScreen` 后，裸色值自然从 21 → 13 处 | 低 | 低 |
 
 ---
 
@@ -337,3 +428,8 @@ theme/
 | U-12 | 全 UI | `LoadingState` 仅 1 处使用 | 中 | P2 |
 | U-13 | SecondaryScreen.kt | 实验页 SHADER_SMOKE / NAV_PILOT 暴露 | 低 | P2 |
 | U-14 | HomeScreen vs SettingsKit | 同类组件两套实现 | 低 | P2（建议不做）|
+| U-15 | 6 处 | 动效时长游离在 `Motion.Duration` 外（280/240/900ms）| 中 | P0 |
+| U-16 | 28 处 | 提示反馈三套并存（Toast 22 / 自绘 6 / Snackbar 0）| 中 | P2 |
+| U-17 | 24 处 | `Icon` 的 `contentDescription = null` 需逐个确认 | 中 | P2 |
+| U-18 | 3 处 | 进度环/玻璃 tint 裸白色，深色主题下不跟随 | 中 | P1 |
+| U-19 | 文档缺失 | 滚动容器选型无约定 | 低 | P0（写文档即可）|
