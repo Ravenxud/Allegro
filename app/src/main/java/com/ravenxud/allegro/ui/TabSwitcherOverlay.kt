@@ -760,7 +760,7 @@ private fun TabGrid(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 52.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.92f))
                         .pressScale()
                         // 1.19.0：记录按钮中心（扩散起点）
@@ -821,7 +821,7 @@ private fun TabGrid(
                 Box(
                     Modifier
                         .heightIn(min = 52.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
                         .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.86f))
                         .pressScale()
                         // 1.19.5：与"新标签"同样的两阶段——扩散 → 创建 → 面板淡出 → 卸载
@@ -1145,7 +1145,7 @@ private fun TabCard(
                         // 前 7 版我都在挪 X 的位置，没意识到是图片溢出了容器。
                         .clipToBounds()
                         // 1.17.5：根 Box 不再 clip，圆角由卡片本体自己做
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                        .clip(com.ravenxud.allegro.ui.theme.Shapes.Tile)
                         // 1.20.5：surfaceVariant 在浅色主题下≈纯白；preview 为 null 的那一瞬
                         // 就露白。改用明显的淡蓝底。
                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),

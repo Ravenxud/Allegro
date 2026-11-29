@@ -232,7 +232,7 @@ fun HomeScreen(
                 StaggeredAppear(index = 0) {
                     GlassCard(backdrop = backdrop) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.page, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -465,7 +465,7 @@ private fun SiteRow(title: String, subtitle: String, onClick: () -> Unit) {
             .clip(Shapes.RowHighlight)
             .pressScale()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = Spacing.page, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -496,7 +496,7 @@ private fun SiteRow(title: String, subtitle: String, onClick: () -> Unit) {
 @Composable
 private fun PlaceholderRow(text: String, icon: ImageVector) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.page, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -515,7 +515,7 @@ private fun CardDivider() {
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp)
+            .padding(start = Spacing.page)
             .height(1.dp)
             .background(ink().copy(alpha = 0.10f)),
     )

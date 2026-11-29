@@ -112,7 +112,7 @@ fun BookmarksScreen(
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(top = Dimens.TopBar),
-                    modifier = Modifier.padding(horizontal = Spacing.m),
+                    modifier = Modifier.padding(horizontal = Spacing.page),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 ) {
                     items(filtered, key = { it.url }) { bookmark ->
@@ -181,7 +181,7 @@ private fun FolderChips(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.m, vertical = Spacing.s),
+            .padding(horizontal = Spacing.page, vertical = Spacing.s),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {

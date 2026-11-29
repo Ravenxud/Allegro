@@ -76,7 +76,7 @@ fun DownloadsScreen(
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(top = Dimens.TopBar),
-                modifier = modifier.padding(horizontal = Spacing.m),
+                modifier = modifier.padding(horizontal = Spacing.page),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 if (active.isNotEmpty()) {
@@ -182,7 +182,7 @@ private fun DownloadCard(
             .fillMaxWidth()
             .pressScale(),
     ) {
-        Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
+        Column(Modifier.padding(horizontal = Spacing.page, vertical = Spacing.m)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
