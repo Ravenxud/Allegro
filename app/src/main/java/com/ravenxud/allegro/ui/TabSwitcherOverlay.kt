@@ -482,6 +482,16 @@ fun TabSwitcherOverlay(
                 toCorner = 20.dp,
                 // 默认 cornerCurve 就是 smoothStepCurve（与原来圆角缓动一致）
                 mode = com.ravenxud.allegro.ui.motion.MorphScaleMode.Crop,
+                // 1.30.1 修复：**必须贴顶**（= 卡片缩略图的 TopCenter 对齐）。
+                //
+                // 原实现是 `.place(0, 0)`（贴左上），卡片缩略图用的是
+                // `alignment = Alignment.TopCenter` + `ContentScale.Crop` —— **两者都贴顶**。
+                // 我上一版用 Crop 的默认"居中"裁切，导致：
+                //   - 飞行过程中卡片内容整体下移（730 窗口 vs 1168 图 → 差 219px）
+                //   - 动画结束切到真实卡片时"跳一下"回顶部 ← 你看到的瞬间错位
+                // 恢复贴顶后，飞行末帧与卡片首帧像素级衔接。
+                alignX = 0.5f,
+                alignY = 0f,
             )
         }
 

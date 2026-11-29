@@ -77,6 +77,26 @@ fun CanvasMorphImage(
     /** image 为 null 时的兜底填充色（用于"没有截图也要有形变动画"的场景）。 */
     fallbackColor: androidx.compose.ui.graphics.Color =
         androidx.compose.ui.graphics.Color.Transparent,
+    /**
+     * 1.30.1 修复：**溢出部分的锚点**（0 = 左/上，0.5 = 居中，1 = 右/下）。
+     *
+     * ## 为什么必须有这个参数
+     *
+     * 标签页飞行转场原来的实现是：
+     * ```kotlin
+     * measurable.measure(fixed(scaledW, scaledH)).place(0, 0)   // ← 贴左上角
+     * ```
+     * 图片高度大于窗口时，**从顶部开始裁**（露出页面上半部分）。
+     *
+     * 而 `ContentScale.Crop` 的语义是**居中裁切**。两者视觉差很多：
+     * 卡片高度 730、缩放后图高 1168 → 居中会让内容下移 219px，
+     * 看起来像"卡片里的内容跟网页对不上"。
+     *
+     * 所以飞行转场必须传 `alignY = 0f`（贴顶），揭示动画保持 0.5（居中，
+     * 因为原来用的就是 `ContentScale.Crop`）。
+     */
+    alignX: Float = 0.5f,
+    alignY: Float = 0.5f,
 ) {
     Canvas(
         modifier
@@ -139,9 +159,9 @@ fun CanvasMorphImage(
             }
             MorphScaleMode.FillBounds -> w to h
         }
-        // 居中绘制（Crop/Fit 都是居中；FillBounds 尺寸刚好等于窗口，偏移为 0）
-        val dx = rect.left + (w - drawW) / 2f
-        val dy = rect.top + (h - drawH) / 2f
+        // 溢出部分的锚点由 alignX/alignY 决定（默认居中，飞行转场传 0 = 贴顶/贴左）
+        val dx = rect.left + (w - drawW) * alignX
+        val dy = rect.top + (h - drawH) * alignY
 
         clipPath(path) {
             drawImage(
