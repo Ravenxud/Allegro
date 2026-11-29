@@ -893,7 +893,12 @@ private fun TabCard(
                     onClick = onSelect,
                     onLongClick = onLongPress,
                 )
-                .offset { IntOffset(offsetX.roundToInt(), 0) }
+                // 1.18.1：**closing 时偏移平滑归零**。
+                //
+                // 左滑松手触发删除后，offsetX 仍是负值（-100dp 左右），
+                // 卡片被移出 LazyGrid 的 item 边界 → **左半被裁掉**（截图里的"半张卡片"）。
+                // 现在按 closingProgress 插值归零：先平滑回位，再缩小淡出。
+                .offset { IntOffset((offsetX * (1f - closingProgress)).roundToInt(), 0) }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, amount ->
