@@ -224,7 +224,8 @@ fun TabSwitcherOverlay(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        alpha = 0.26f * pp()
+                        // 1.20.4：模糊背景也从 0.6 起步，避免首帧露白
+                        alpha = 0.26f * (0.6f + 0.4f * pp())
                         val bs = 0.99f + 0.01f * pp()
                         scaleX = bs
                         scaleY = bs
@@ -286,7 +287,12 @@ fun TabSwitcherOverlay(
                     // 原来按"有没有截图"切换 0.86 / 0.92 两套基准——
                     // 切换瞬间两套不同步，就是"缩放割裂"的来源之一。
                     val p = pp()
-                    alpha = p
+                    // 1.20.4：**alpha 不从 0 开始**（0.62 起步）。
+                    //
+                    // 原来 alpha = p，打开第一帧 p=0 → 整层透明 → 只剩 surface 底色
+                    // （浅色主题下接近纯白）→ 用户看到"面板闪白一瞬"。
+                    // 0.62 起步：卡片立即可见，仍有"浮现"感。
+                    alpha = 0.62f + 0.38f * p
                     val scale = if (simplify) 1f else (0.94f + 0.06f * p)
                     scaleX = scale
                     scaleY = scale
@@ -384,7 +390,17 @@ fun TabSwitcherOverlay(
         //   - 打开完成（visible=true, p=1） → 移除（让卡片接管，避免快照钉在原位）
         //   - 关闭中（visible=false）       → 显示（放大 + 圆角 20dp→0，动画完整）
         //   - 关闭完成（dismissed）         → 整个组件已 return，自然移除
-        if (flightBmp != null && screenWidth > 0f && !(visible && progressProvider() >= 0.999f)) {
+        // 1.20.4：**用 derivedStateOf 收敛重组**。
+        //
+        // 原来直接在组合期读 progressProvider()（注释还写着"不读 progress"，1.18.0 改回时漏了）
+        // → 进度每帧变化都触发整个覆盖层重组（日志里 4000+ 条 tabcard 即证据）。
+        // derivedStateOf 只在**布尔值跨阈值**时才通知重组。
+        val showFlight by androidx.compose.runtime.remember(visible) {
+            androidx.compose.runtime.derivedStateOf {
+                !(visible && progressProvider() >= 0.999f)
+            }
+        }
+        if (flightBmp != null && screenWidth > 0f && showFlight) {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
             // 否则 TITLE/SITE 排序时会飞到错卡上。
@@ -1008,12 +1024,6 @@ private fun TabCard(
             Modifier
                 .fillMaxWidth()
                 // 1.16.0 诊断：记录每张卡片的实际尺寸（一次性，定位完就删）
-                .onGloballyPositioned { c ->
-                    com.ravenxud.allegro.util.DiagLog.log(
-                        "tabcard",
-                        "active=$active h=${c.size.height} w=${c.size.width}",
-                    )
-                }
                 .pressScale()
                 // 1.16.2：**squircle → 标准 clip**（排除 miuix squircleClip 的嫌疑）。
                 //
@@ -1090,7 +1100,10 @@ private fun TabCard(
                         .clipToBounds()
                         // 1.17.5：根 Box 不再 clip，圆角由卡片本体自己做
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                        // 1.20.4：底色 surfaceVariant → primary 12%。
+                        // 浅色主题下 surfaceVariant 接近纯白；preview 为 null 的那一瞬
+                        // 就露出白底 → 用户看到"卡片闪白"。primary 12% 是明显的淡蓝底。
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
                 ) {
                     // 1.17.3：删除背景**只在滑动时显示**（offsetX < 0）。
                     // 原来无条件画 16% 红色 → 卡片内侧一圈粉红底（你看到的边框）。

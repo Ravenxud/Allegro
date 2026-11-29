@@ -1495,6 +1495,54 @@ class WebViewBrowserController(
         capturePreview(_state.value.activeTabId)
     }
 
+    /**
+     * 1.20.4：**同步补齐预览**（面板显示前调用）。
+     *
+     * `refreshPreviews()` 是异步的（delay 250ms + 抓屏），面板会先显示空卡片再补图
+     * → 就是"卡片闪白一瞬"。
+     * 这里从内存 LRU 同步取，零延迟；取不到再交给异步的 refreshPreviews。
+     */
+    /**
+     * 1.20.4：**面板显示前用当前页整窗图兜底**所有缺图标签。
+     *
+     * `refreshPreviews()` 是异步的（delay 250ms）+ 后台标签池只有 4 个（补不到），
+     * 所以面板打开时非活动卡片往往没有图 → 露出接近白的底色 → "闪白一瞬"。
+     *
+     * 这里同步缩一张（480 宽）直接填给所有 `preview == null` 的标签，
+     * 保证面板**首次显示就有内容**。图不一定精确（是当前页的样子），
+     * 但由后续 `refreshPreviews()` 逐步修正。
+     */
+    override fun fillMissingPreviews(fallback: Bitmap) {
+        val missing = _state.value.tabs.filter { it.preview == null }
+        if (missing.isEmpty()) return
+        val maxW = 480
+        val shared = if (fallback.width > maxW) {
+            val h = (fallback.height * (maxW.toFloat() / fallback.width)).toInt().coerceAtLeast(1)
+            runCatching { Bitmap.createScaledBitmap(fallback, maxW, h, true) }.getOrDefault(fallback)
+        } else {
+            fallback
+        }
+        missing.forEach { tab ->
+            previewCache.put(tab.id, shared, persist = false)
+            updateTab(tab.id) { it.copy(preview = shared) }
+        }
+        com.ravenxud.allegro.util.DiagLog.log("fill-previews", "filled ${missing.size} cards from fullShot")
+    }
+
+    override fun primePreviewsSync() {
+        var changed = false
+        _state.value.tabs.forEach { tab ->
+            if (tab.preview == null) {
+                val bmp = previewCache.get(tab.id)
+                if (bmp != null) {
+                    updateTab(tab.id) { it.copy(preview = bmp) }
+                    changed = true
+                }
+            }
+        }
+        if (changed) com.ravenxud.allegro.util.DiagLog.log("prime-previews", "filled from memory LRU")
+    }
+
     override fun refreshPreviews() {
         val tabs = _state.value.tabs
         val activeId = _state.value.activeTabId

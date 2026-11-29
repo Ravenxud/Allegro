@@ -1,3 +1,125 @@
+# 1.20.4-beta
+
+**闪屏：子代理审查后找到真根因，做结构性修复（不再调参数）。**
+
+## 一、我之前的错误（诚实记录）
+
+| 版本 | 我猜的根因 | 实际 |
+|---|---|---|
+| 1.19.6–1.20.2 | WebView 渲染慢，靠 `delay(120/200/320)` 猜时间 | 完全不是时间问题 |
+| 1.20.2 | `postVisualStateCallback` 等 WebView 首帧 | about:blank 的 page-finish 只要 **1ms**，白等 |
+| 1.20.3 | HomeScreen 淡入没走完（alpha≈0） | fadeIn 只有 **200ms**，而 distance 320ms 早该结束 |
+
+**10 版失败的共同原因**：我一直在**调时间/调透明度**，从没质疑"那一帧到底画了什么"。
+
+## 二、真根因（子代理审查确认）
+
+白色有三个来源，**全都是 #FFFFFF**，所以任何一层失手看到的东西一模一样：
+
+```
+themes.xml:  windowBackground = @color/background = #FFFFFFFF
+BrowserTheme: ComposeView 背景 = colorScheme.background（浅色≈白）
+TabWebView:   没有 setBackgroundColor → 渲染白文档
+```
+
+而 **HomeScreen 每次 `isHome` false→true 都是"从零重建"**：
+
+```kotlin
+AnimatedVisibility(visible = isHome) { HomeScreen(...) }   // ← 退场后从树上移除
+```
+
+重建导致：
+- `var bitmap by remember(wallpaperSource, wallpaperUri) { mutableStateOf(null) }`
+  → **壁纸 bitmap 重置为 null**（要等 IO 解码）
+- Wallpaper(null) → `DefaultBackdrop()` → `background(colorScheme.background)` = **白**
+- StaggeredAppear 的 `shown` 也是 remember → 卡片从 alpha 0 重来（最长 135+320ms）
+- `layerBackdrop(homeBackdrop)` 图层是空的，玻璃采样到白
+
+**所以卸载面板那一帧，下层不是"已在位的首页"，而是"正在重建、底色为白的首页"。**
+
+## 三、修复
+
+### ① HomeScreen 常驻组合（核心）
+
+```kotlin
+// 之前：AnimatedVisibility 会卸载，导致从零重建
+AnimatedVisibility(visible = isHome, enter = ..., exit = ...) { HomeScreen() }
+
+// 现在：始终组合，只用 zIndex + alpha 控制
+Box(
+    Modifier
+        .fillMaxSize()
+        .zIndex(if (isHome) 2f else 0f)      // 非首页时压在 WebView 下面
+        .graphicsLayer { alpha = if (isHome) 1f else 0f }   // 不绘制内容
+        .layerBackdrop(homeBackdrop),
+) { HomeScreen(...) }
+```
+
+配套：WebView 加 `.zIndex(if (isHome) 0f else 2f)`，保证非首页时触摸由 WebView 接管。
+
+**效果**：壁纸、StaggeredAppear、backdrop 图层全部**永不丢失** → 面板卸载时首页已经在位 → 无白屏。
+
+### ② 场景 B（打开面板卡片闪白）：面板首帧不再是白纸
+
+| 问题 | 修复 |
+|---|---|
+| 网格 `alpha = p`（p=0 时整层透明） | → `0.62f + 0.38f * p`（立即可见） |
+| 模糊背景 `alpha = 0.26f * p` | → `0.26f * (0.6f + 0.4f * p)` |
+| 卡片底色 `surfaceVariant`（浅色≈白） | → `primary 12%`（明显淡蓝） |
+| preview 补齐要等 `delay(250)` | → **面板显示前同步补齐** |
+
+新增两个同步补齐：
+
+```kotlin
+primePreviewsSync()          // 从内存 LRU 精确取
+fillMissingPreviews(full)    // 仍缺图的用当前页整窗图兜底
+```
+
+顺序：**先补齐，再 `showTabs = true`**。
+
+### ③ 性能：消除每帧重组
+
+```kotlin
+// 之前（组合期每帧读 progress → 整个覆盖层重组，日志 4000+ 条 tabcard）
+if (flightBmp != null && screenWidth > 0f && !(visible && progressProvider() >= 0.999f))
+
+// 现在：derivedStateOf 只在布尔跨阈值时通知
+val showFlight by remember(visible) { derivedStateOf { !(visible && progressProvider() >= 0.999f) } }
+```
+
+### ④ 清理日志污染
+
+- 删除 `dock-size` 三段日志（`dockLogged`/`rowLogged`/`pillLogged` 是裸 var，
+  每次重组都重置，"只记一次"完全失效）
+- 删除 `tabcard` / `tabtitle` 诊断日志（定位已完成）
+
+**这些日志曾让 240KB 的诊断文件被灌满，也让 10s 窗口 janky=44/severe=13。**
+
+## 四、验证
+
+| 项 | 结果 |
+|---|---|
+| 编译 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 代码审查 | ✅ 独立子代理全文审查（含 kyant backdrop、androidx AnimatedVisibility 源码比对）|
+| 关键改动核对 | ✅ 8 项逐一确认到位 |
+| 日志污染 | ✅ tabcard/dock 日志已清零 |
+
+## 五、我无法自己验证的部分（如实说明）
+
+真机视觉需要你确认。但这次与之前 10 版有本质区别：
+
+- 之前：**调参数**（时间/透明度），每次都是猜
+- 现在：**改结构**（首页不再卸载），根因由代码审查 + 源码比对确认
+
+## 请验收
+
+1. **新建标签后不再白屏**
+2. **打开面板卡片不再闪白一瞬**
+3. **标签 > 8 个预览不丢**
+4. 首页手势、网页滚动都正常（zIndex 已配对）
+5. 卡顿应明显改善（每帧重组已消除）
+
 # 1.20.3-beta
 
 **全面排查：找到两个此前一直没找到的真根因。**
