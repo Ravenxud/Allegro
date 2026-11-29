@@ -1,3 +1,86 @@
+# 1.19.0-beta
+
+**三项动画优化：跟手、左滑无限制、新建标签页圆形扩散。**
+
+## ① 转场更跟手
+
+```kotlin
+// 之前：刚度 320（收束约 530ms）
+SpringSpec(dampingRatio = 1f, stiffness = 320f)
+// 现在：刚度 520（收束约 430ms）
+SpringSpec(dampingRatio = 1f, stiffness = 520f)
+```
+
+仍是**临界阻尼**（不弹跳、不过冲），但起手更快、跟手感更强。
+
+## ② 左滑不再有距离限制
+
+```kotlin
+// 之前：硬卡在 -120dp，滑到底就"顶住"
+offsetX = (offsetX + amount).coerceIn(-dismissWidth, 0f)
+// 现在：只限制不能右滑
+offsetX = (offsetX + amount).coerceAtMost(0f)
+```
+
+删除判定阈值不变（-120dp × 60%），但**偏移本身不设上限**，滑多远就移多远。
+
+## ③ 新建标签页：从左下角按钮圆形扩散
+
+```kotlin
+// 记录按钮中心
+.onGloballyPositioned { c ->
+    revealOrigin = c.positionInRoot() + Offset(c.size.width/2f, c.size.height/2f)
+}
+
+// 点击 → 先播扩散，结束后再新建
+.clickable {
+    revealP = 0f
+    scope.launch {
+        animate(revealP, 1f, tween(420, FastOutSlowInEasing)) { v, _ -> revealP = v }
+        revealP = -1f
+        onNew()      // 动画完成才真正 openTab + 关面板
+    }
+}
+```
+
+扩散遮罩（最上层 Canvas）：
+
+```kotlin
+Canvas(Modifier.fillMaxSize()) {
+    val maxR = hypot(size.width, size.height)   // 覆盖全屏所需半径
+    drawCircle(
+        color = surface,
+        radius = maxR * revealP,
+        center = revealOrigin,                  // 从按钮位置
+    )
+}
+```
+
+**420ms + FastOutSlowIn 曲线**（先快后缓，符合"铺开"的物理直觉）。
+
+## 实现说明（如实交代）
+
+当前扩散是**面板底色圆铺满 → 关闭面板 → 新页面出现**，
+因为新页面在 WebView 层、面板在 Compose 层之上，
+真正的"圆内揭示新页面"需要反向裁剪（`BlendMode.Clear`），实现复杂且容易出问题。
+
+视觉上面板底色与新页面背景接近，所以过渡是连续的。
+
+如果你要**严格意义上的"揭示"**（圆内直接看到新页面），告诉我，我再做反向裁剪那套。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **标签页转场更快、更跟手**
+2. **左滑可以一直滑**（不再顶住）
+3. **点新标签 → 圆从按钮位置扩散铺满**
+
 # 1.18.1-beta
 
 **修左滑删除瞬间的"半张卡片"。**

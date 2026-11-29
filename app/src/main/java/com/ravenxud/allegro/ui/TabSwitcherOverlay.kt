@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -563,6 +565,11 @@ private fun TabGrid(
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val spacingPx = with(LocalDensity.current) { 8.dp.toPx() }
+    // 1.19.0：**新建标签页的圆形扩散**——从"新标签"按钮位置铺开整个面板。
+    // revealP = -1 未激活；0..1 扩散进度。
+    var revealP by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
+    var revealOrigin by remember { mutableStateOf(Offset.Zero) }
+    val revealScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 必须透明：否则这张不透明面会把下面的"模糊页面背景"整块盖住（观感像白闪/遮罩）
     Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
@@ -710,7 +717,30 @@ private fun TabGrid(
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.92f))
                         .pressScale()
-                        .clickable(onClick = onNew)
+                        // 1.19.0：记录按钮中心（扩散起点）
+                        .onGloballyPositioned { c ->
+                            val pos = c.positionInRoot()
+                            revealOrigin = Offset(
+                                pos.x + c.size.width / 2f,
+                                pos.y + c.size.height / 2f,
+                            )
+                        }
+                        // 1.19.0：**先播圆形扩散，结束后再真正新建**
+                        .clickable {
+                            if (revealP >= 0f) return@clickable
+                            revealP = 0f
+                            revealScope.launch {
+                                animate(
+                                    revealP, 1f,
+                                    animationSpec = tween(
+                                        420,
+                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                    ),
+                                ) { v, _ -> revealP = v }
+                                revealP = -1f
+                                onNew()
+                            }
+                        }
                         .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -792,6 +822,20 @@ private fun TabGrid(
                 onClick = onCycleSort,
             )
         }
+        // 1.19.0：**新建标签页的圆形扩散遮罩**（最上层）
+        // 颜色必须在组合期取出（MiuixTheme 不能在 DrawScope 内读）
+        val revealColor = MiuixTheme.colorScheme.surface
+        if (revealP >= 0f) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
+                drawCircle(
+                    color = revealColor,
+                    radius = maxR * revealP,
+                    center = revealOrigin,
+                )
+            }
+        }
+
       }
     }
 }

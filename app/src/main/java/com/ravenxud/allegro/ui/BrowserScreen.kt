@@ -391,7 +391,9 @@ fun BrowserScreen(
     val reduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
     val tabsSpring = androidx.compose.runtime.remember {
         com.ravenxud.allegro.ui.motion.PhysicalSpring(
-            com.ravenxud.allegro.ui.motion.SpringSpec(dampingRatio = 1f, stiffness = 320f),
+            // 1.19.0：**更跟手**——刚度 320 → 520（收束 530ms → 约 430ms），
+            // 仍是临界阻尼（不弹跳），但起手更快、跟手感更强。
+            com.ravenxud.allegro.ui.motion.SpringSpec(dampingRatio = 1f, stiffness = 520f),
         )
     }
     val tabsProgress = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
