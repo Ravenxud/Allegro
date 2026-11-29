@@ -769,7 +769,7 @@ fun BrowserScreen(
                             progressAnim.animateTo(
                                 progressTarget,
                                 androidx.compose.animation.core.tween(
-                                    durationMillis = 240,
+                                    durationMillis = Motion.Duration.Compact,
                                     easing = androidx.compose.animation.core.LinearOutSlowInEasing,
                                 ),
                             )
