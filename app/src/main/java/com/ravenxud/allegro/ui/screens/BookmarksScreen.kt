@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.icon.extended.Folder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 
 /** 书签页：文件夹筛选 + 移动/删除 + 导入导出入口（由外层提供）。 */
 @Composable
@@ -124,7 +125,27 @@ fun BookmarksScreen(
                 )
                 }
                 "content" -> {
+                // 1.24.0：滚动边缘光（滚到顶/底时出现一道渐隐光带）
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val edgeAtTop by androidx.compose.runtime.remember(listState) {
+                    androidx.compose.runtime.derivedStateOf {
+                        listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset <= 4
+                    }
+                }
+                val edgeAtBottom by androidx.compose.runtime.remember(listState) {
+                    androidx.compose.runtime.derivedStateOf {
+                        val info = listState.layoutInfo
+                        val last = info.visibleItemsInfo.lastOrNull()
+                        last == null || (
+                            last.index >= info.totalItemsCount - 1 &&
+                                last.offset + last.size <= info.viewportEndOffset + 4
+                            )
+                    }
+                }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(top = Dimens.TopBar),
                     modifier = Modifier.padding(horizontal = Spacing.page),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -140,6 +161,14 @@ fun BookmarksScreen(
                         }
                     }
                     item { Spacer(Modifier.height(Spacing.l)) }
+                }
+                // 边缘光覆盖层（不拦截触摸）
+                com.ravenxud.allegro.ui.motion.CanvasEdgeGlow(
+                    atTop = edgeAtTop,
+                    atBottom = edgeAtBottom,
+                    modifier = Modifier.fillMaxSize()
+                        .padding(top = Dimens.TopBar),
+                )
                 }
                 }   // content 分支闭合
             }
@@ -239,7 +268,7 @@ private fun BookmarkRow(
         onLongPress = onLongPress,
         modifier = Modifier
             .fillMaxWidth()
-            .pressScale(),
+            .pressScale(ripple = true),
     ) {
         Row(
             modifier = Modifier.padding(start = Spacing.l, end = Spacing.m, top = Spacing.m, bottom = Spacing.m),

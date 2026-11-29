@@ -1038,14 +1038,8 @@ private fun TabCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                // 1.16.0 诊断：记录每张卡片的实际尺寸（一次性，定位完就删）
-                .onGloballyPositioned { c ->
-                    com.ravenxud.allegro.util.DiagLog.log(
-                        "tabcard",
-                        "active=$active h=${c.size.height} w=${c.size.width}",
-                    )
-                }
-                .pressScale()
+                // 1.24.0：加上 Canvas 涟漪（卡片大，涟漪反馈明显）
+                .pressScale(ripple = true)
                 // 1.16.2：**squircle → 标准 clip**（排除 miuix squircleClip 的嫌疑）。
                 //
                 // 日志证明两张卡片布局完全一致（tabcard h=871 / tabtitle h=105×548），

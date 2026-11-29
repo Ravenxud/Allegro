@@ -491,7 +491,7 @@ private fun SheetGridCell(item: SheetItem, index: Int, modifier: Modifier) {
             }
             .height(SHEET_CELL_HEIGHT)
             .clip(Shapes.Tile)
-            .pressScale()
+            .pressScale(ripple = true)
             .clickable(interactionSource = interactionSource, indication = null, onClick = item.onClick),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

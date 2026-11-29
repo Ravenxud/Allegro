@@ -29,6 +29,14 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.runtime.getValue
 
 /**
  * 统一空状态：图标 + 标题 + 说明 + 可选操作。
@@ -106,19 +114,33 @@ fun EmptyState(
 @Composable
 fun LoadingState(
     hint: String? = null,
+    /** 1.24.0：外部可控的确定性进度（0..1）；null = 不确定进度（持续旋转）。 */
+    progress: Float? = null,
 ) {
     val primary = MiuixTheme.colorScheme.primary
-    // 呼吸：主题色圆盘做很轻的透明度起伏，不引入进度条（数据通常几百毫秒就到）
-    val breathe = rememberInfiniteTransition(label = "loading")
-        .animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.85f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "breathe",
-        )
+    val transition = rememberInfiniteTransition(label = "loading")
+
+    // 旋转相位：8 秒一圈（慢，不焦躁）
+    val spin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "spin",
+    )
+    // 核心呼吸
+    val breathe by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "breathe",
+    )
+
     Box(
         modifier = Modifier.fillMaxSize().padding(Spacing.xl),
         contentAlignment = Alignment.Center,
@@ -127,12 +149,78 @@ fun LoadingState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(primary.copy(alpha = 0.10f * breathe.value + 0.04f)),
-            )
+            // 1.24.0：**Canvas 加载圈**（替代原来的纯色呼吸圆盘）。
+            // 构成：外弧（旋转的渐变拖尾）+ 内核（呼吸的实心圆）+ 外光晕。
+            Canvas(Modifier.size(56.dp)) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val maxR = size.minDimension / 2f
+                val stroke = 2.5.dp.toPx()
+
+                // 外光晕：呼吸
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.16f * breathe),
+                            primary.copy(alpha = 0.05f * breathe),
+                            Color.Transparent,
+                        ),
+                        center = Offset(cx, cy),
+                        radius = maxR * breathe,
+                    ),
+                    radius = maxR * breathe,
+                    center = Offset(cx, cy),
+                )
+
+                if (progress != null) {
+                    // 确定进度：底轨 + 进度弧
+                    val p = progress.coerceIn(0f, 1f)
+                    val rect = androidx.compose.ui.geometry.Size(
+                        size.width - stroke, size.height - stroke,
+                    )
+                    val tl = Offset(stroke / 2f, stroke / 2f)
+                    drawArc(
+                        color = primary.copy(alpha = 0.12f),
+                        startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                        topLeft = tl, size = rect, style = Stroke(stroke),
+                    )
+                    drawArc(
+                        color = primary,
+                        startAngle = -90f, sweepAngle = 360f * p, useCenter = false,
+                        topLeft = tl, size = rect,
+                        style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    )
+                } else {
+                    // 不确定进度：两段对向旋转的弧
+                    val rect = androidx.compose.ui.geometry.Size(
+                        size.width - stroke * 2, size.height - stroke * 2,
+                    )
+                    val tl = Offset(stroke, stroke)
+                    rotate(spin) {
+                        drawArc(
+                            color = primary,
+                            startAngle = 0f, sweepAngle = 100f, useCenter = false,
+                            topLeft = tl, size = rect,
+                            style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
+                    }
+                    rotate(-spin * 0.7f + 180f) {
+                        drawArc(
+                            color = primary.copy(alpha = 0.35f),
+                            startAngle = 0f, sweepAngle = 70f, useCenter = false,
+                            topLeft = tl, size = rect,
+                            style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
+                    }
+                }
+
+                // 内核：呼吸的小圆
+                drawCircle(
+                    color = primary.copy(alpha = 0.25f + 0.25f * breathe),
+                    radius = maxR * 0.16f * (0.85f + 0.15f * breathe),
+                    center = Offset(cx, cy),
+                )
+            }
             hint?.let {
                 Text(
                     text = it,

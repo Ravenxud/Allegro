@@ -51,6 +51,7 @@ import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 
 /**
  * 下载列表：按「进行中 / 已完成」分组，单行只保留一个主操作，
@@ -83,7 +84,27 @@ fun DownloadsScreen(
                 subtitle = stringResource(R.string.empty_downloads_hint),
             )
         } else {
+            // 1.24.0：滚动边缘光
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val edgeAtTop by androidx.compose.runtime.remember(listState) {
+                androidx.compose.runtime.derivedStateOf {
+                    listState.firstVisibleItemIndex == 0 &&
+                        listState.firstVisibleItemScrollOffset <= 4
+                }
+            }
+            val edgeAtBottom by androidx.compose.runtime.remember(listState) {
+                androidx.compose.runtime.derivedStateOf {
+                    val info = listState.layoutInfo
+                    val last = info.visibleItemsInfo.lastOrNull()
+                    last == null || (
+                        last.index >= info.totalItemsCount - 1 &&
+                            last.offset + last.size <= info.viewportEndOffset + 4
+                        )
+                }
+            }
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(top = Dimens.TopBar),
                 modifier = modifier.padding(horizontal = Spacing.page),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -146,6 +167,12 @@ fun DownloadsScreen(
 
                 item(key = "bottom_space") { Spacer(Modifier.height(Spacing.l)) }
             }
+            com.ravenxud.allegro.ui.motion.CanvasEdgeGlow(
+                atTop = edgeAtTop,
+                atBottom = edgeAtBottom,
+                modifier = Modifier.fillMaxSize().padding(top = Dimens.TopBar),
+            )
+            }
         }
     }
 }
@@ -181,7 +208,7 @@ private fun DownloadCard(
         onClick = { if (item.status == DownloadStatus.DONE) onOpen() },
         modifier = modifier
             .fillMaxWidth()
-            .pressScale(),
+            .pressScale(ripple = true),
     ) {
         Column(Modifier.padding(horizontal = Spacing.page, vertical = Spacing.m)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

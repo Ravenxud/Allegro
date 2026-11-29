@@ -16,6 +16,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import com.ravenxud.allegro.ui.theme.Motion
+import androidx.compose.ui.draw.drawWithContent
+import kotlinx.coroutines.launch
 
 /**
  * 按压反馈：0.96 缩放 + 0.9 透明（令牌见 [Motion.Press]）。
@@ -36,9 +38,28 @@ fun Modifier.pressScale(
     highlight: androidx.compose.ui.graphics.Color? = null,
     highlightShape: androidx.compose.ui.graphics.Shape =
         androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+    /**
+     * 1.24.0：**Canvas 涟漪**（从触点扩散）。
+     *
+     * 与 Material ripple 的区别：零布局、支持多点、结束时收缩。
+     * 默认关闭——不是所有按压都需要涟漪（小图标会显得吵），
+     * 卡片/大行建议打开。
+     */
+    ripple: Boolean = false,
+    rippleColor: androidx.compose.ui.graphics.Color =
+        androidx.compose.ui.graphics.Color.Unspecified,
 ): Modifier = composed {
     if (!enabled) return@composed this
     var pressed by remember { mutableStateOf(false) }
+    // 1.24.0：触点位置（ripple 用）
+    val rippleCenter = remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    val rippleAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    val rippleScope = androidx.compose.runtime.rememberCoroutineScope()
+    val effectiveRippleColor = if (rippleColor == androidx.compose.ui.graphics.Color.Unspecified) {
+        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
+    } else {
+        rippleColor
+    }
     // 1.5.0：缩放改用弹簧——按下/抬起有"弹回"的手感，
     // 原来的 tween 是匀速进匀速出，显得生硬。
     val scale by animateFloatAsState(
@@ -76,10 +97,53 @@ fun Modifier.pressScale(
             scaleY = scale
             this.alpha = alpha
         }
+        .then(
+            if (ripple) {
+                Modifier.drawWithContent {
+                    drawContent()
+                    val c = rippleCenter.value ?: return@drawWithContent
+                    val p = rippleAnim.value
+                    if (p <= 0.001f || p >= 0.999f) return@drawWithContent
+                    val maxR = kotlin.math.hypot(
+                        size.width.toDouble(),
+                        size.height.toDouble(),
+                    ).toFloat()
+                    val radius = maxR * androidx.compose.animation.core.FastOutSlowInEasing
+                        .transform(p.coerceIn(0f, 1f))
+                    val alpha = if (p < 0.15f) {
+                        0.16f * (p / 0.15f)
+                    } else {
+                        0.16f * (1f - (p - 0.15f) / 0.85f)
+                    }
+                    if (alpha > 0.004f) {
+                        drawCircle(
+                            color = effectiveRippleColor.copy(alpha = alpha),
+                            radius = radius,
+                            center = c,
+                        )
+                    }
+                }
+            } else {
+                Modifier
+            },
+        )
         .pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
+                val down = awaitFirstDown(requireUnconsumed = false)
                 pressed = true
+                if (ripple) {
+                    rippleCenter.value = down.position
+                    rippleScope.launch {
+                        rippleAnim.snapTo(0f)
+                        rippleAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = 420,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                            ),
+                        )
+                    }
+                }
                 waitForUpOrCancellation()
                 pressed = false
             }

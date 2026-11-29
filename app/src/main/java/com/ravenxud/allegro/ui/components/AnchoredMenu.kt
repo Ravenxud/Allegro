@@ -131,7 +131,7 @@ fun MenuActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .pressScale()
+            .pressScale(ripple = true)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,

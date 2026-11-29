@@ -464,7 +464,7 @@ private fun SiteRow(title: String, subtitle: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(Shapes.RowHighlight)
-            .pressScale()
+            .pressScale(ripple = true)
             .clickable(onClick = onClick)
             .padding(horizontal = Spacing.page, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,

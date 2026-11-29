@@ -45,6 +45,7 @@ import java.util.Date
 import java.util.Locale
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 
 /**
  * 历史记录：按「今天 / 昨天 / 更早」分组，每行显示标题、站点与时间。
@@ -100,7 +101,27 @@ fun HistoryScreen(
             )
             }
             "content" -> {
+            // 1.24.0：滚动边缘光
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val edgeAtTop by androidx.compose.runtime.remember(listState) {
+                androidx.compose.runtime.derivedStateOf {
+                    listState.firstVisibleItemIndex == 0 &&
+                        listState.firstVisibleItemScrollOffset <= 4
+                }
+            }
+            val edgeAtBottom by androidx.compose.runtime.remember(listState) {
+                androidx.compose.runtime.derivedStateOf {
+                    val info = listState.layoutInfo
+                    val last = info.visibleItemsInfo.lastOrNull()
+                    last == null || (
+                        last.index >= info.totalItemsCount - 1 &&
+                            last.offset + last.size <= info.viewportEndOffset + 4
+                        )
+                }
+            }
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(top = Dimens.TopBar),
                 modifier = modifier.padding(horizontal = Spacing.page),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -127,6 +148,12 @@ fun HistoryScreen(
                 }
                 item(key = "bottom") { Spacer(Modifier.height(Spacing.l)) }
             }
+            com.ravenxud.allegro.ui.motion.CanvasEdgeGlow(
+                atTop = edgeAtTop,
+                atBottom = edgeAtBottom,
+                modifier = Modifier.fillMaxSize().padding(top = Dimens.TopBar),
+            )
+            }
             }   // content 分支闭合
         }
         }
@@ -139,7 +166,7 @@ private fun HistoryRow(entry: HistoryEntity, onOpen: () -> Unit, onDelete: () ->
         onClick = onOpen,
         modifier = Modifier
             .fillMaxWidth()
-            .pressScale(),
+            .pressScale(ripple = true),
     ) {
         Row(
             modifier = Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.m),

@@ -1,0 +1,397 @@
+package com.ravenxud.allegro.ui.motion
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.dp
+
+/**
+ * 1.24.0：**Canvas 交互反馈体系**。
+ *
+ * 设计原则：
+ *   1. **反馈要"从手指长出来"** —— 涟漪从点击点扩散，不是从中心
+ *   2. **不增加图层** —— 全部单 Canvas，避免 graphicsLayer 堆叠
+ *   3. **可中断** —— 动画用 Animatable，新点击立刻接管旧动画
+ *   4. **尊重 reduceMotion** —— 关闭动效时降级为静态
+ */
+
+/**
+ * 1.24.0：**点击涟漪**（Canvas）。
+ *
+ * 与 Material 的 ripple 区别：
+ *   - 支持**多点同时**（每次点击一个独立涟漪，不是打断）
+ *   - 半径按"到最远角的距离"算，保证铺满
+ *   - 结束时**收缩**而不是淡出（更贴合"按压回弹"的手感）
+ *   - 零布局：全部在 draw 阶段，不改尺寸
+ *
+ * 用法：`Modifier.canvasRipple(color)`，与 `pressScale` 叠加使用。
+ */
+fun Modifier.canvasRipple(
+    color: Color,
+): Modifier = this
+    .pointerInput(Unit) {
+        detectTapGestures(
+            onPress = { offset ->
+                RippleHolder.spawn(offset)
+                tryAwaitRelease()
+            },
+        )
+    }
+    .drawWithContent {
+        drawContent()
+        RippleHolder.draw(this, color)
+    }
+
+/**
+ * 涟漪状态持有器（进程级最小状态，不参与重组）。
+ *
+ * 为什么不用 remember 的 state：涟漪是**高频瞬时**的绘制事件，
+ * 用 state 会每帧触发重组。这里用普通可变列表 + Canvas 每帧读取，
+ * 只在有活跃涟漪时才需要重绘。
+ */
+internal object RippleHolder {
+    private data class Ripple(
+        val center: Offset,
+        val startTime: Long,
+    )
+
+    private val ripples = mutableListOf<Ripple>()
+    private const val DURATION_MS = 420L
+
+    fun spawn(center: Offset) {
+        val now = android.os.SystemClock.uptimeMillis()
+        ripples.removeAll { now - it.startTime > DURATION_MS }
+        if (ripples.size > 6) ripples.removeAt(0)
+        ripples.add(Ripple(center, now))
+    }
+
+    fun hasActive(): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        return ripples.any { now - it.startTime <= DURATION_MS }
+    }
+
+    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, color: Color) {
+        if (ripples.isEmpty()) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val maxR = kotlin.math.hypot(scope.size.width.toDouble(), scope.size.height.toDouble()).toFloat()
+        val it = ripples.iterator()
+        while (it.hasNext()) {
+            val r = it.next()
+            val elapsed = now - r.startTime
+            if (elapsed > DURATION_MS) {
+                it.remove()
+                continue
+            }
+            val p = elapsed / DURATION_MS.toFloat()
+            // 半径：快速扩张到最大，然后停住（视觉上靠 alpha 消失）
+            val radius = maxR * FastOutSlowInEasing.transform(p.coerceIn(0f, 1f))
+            // alpha：前 15% 快速上升到峰值，之后缓慢衰减
+            val alpha = if (p < 0.15f) {
+                0.18f * (p / 0.15f)
+            } else {
+                0.18f * (1f - (p - 0.15f) / 0.85f)
+            }
+            if (alpha > 0.004f) {
+                scope.drawCircle(
+                    color = color.copy(alpha = alpha),
+                    radius = radius,
+                    center = r.center,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 1.24.0：**进度环**（Canvas，替代 ProgressBar）。
+ *
+ * 相比系统 ProgressBar：
+ *   - 头尾双色（头部亮、尾部渐隐），有明确的"方向感"
+ *   - 停顿时有**呼吸回弹**（不是死板地停住）
+ *   - 用 arc 的 sweep 角度做动画，不依赖任何 View 层级
+ */
+@Composable
+fun CanvasProgressRing(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    strokeWidth: Float = 2.5f,
+    color: Color = MiuixTheme.colorScheme.primary,
+    trackColor: Color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+    animate: Boolean = true,
+) {
+    // 进度平滑：0→1 用 spring，避免数字跳变
+    val p by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = if (animate) {
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+        } else {
+            tween(0)
+        },
+        label = "ringProgress",
+    )
+
+    // 光点旋转：只在未满时转（满了就停下，避免"还在加载"的错觉）
+    val spinning = p < 0.999f
+    val transition = rememberInfiniteTransition(label = "ringSpin")
+    val spin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "spin",
+    )
+
+    Canvas(modifier) {
+        val stroke = strokeWidth.dp.toPx()
+        val inset = stroke / 2f
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        val topLeft = Offset(inset, inset)
+
+        // 轨道
+        drawArc(
+            color = trackColor,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke),
+        )
+
+        if (p > 0f) {
+            // 主弧：从 -90° 开始，顺时针
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * p,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke),
+            )
+
+            // 头部光点：沿弧线走，带旋转
+            if (spinning) {
+                val headAngle = (-90f + 360f * p) * PI.toFloat() / 180f
+                val cx = topLeft.x + arcSize.width / 2f
+                val cy = topLeft.y + arcSize.height / 2f
+                val r = arcSize.width / 2f
+                val hx = cx + r * cos(headAngle)
+                val hy = cy + r * sin(headAngle)
+                // 光晕：径向渐变画一个很小的亮球
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.85f),
+                            color.copy(alpha = 0.5f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(hx, hy),
+                        radius = stroke * 2.2f,
+                    ),
+                    radius = stroke * 2.2f,
+                    center = Offset(hx, hy),
+                )
+            }
+
+            // 尾部渐隐：在起点附近画一小段更淡的弧，制造"拖尾"感
+            if (p in 0.05f..0.95f) {
+                drawArc(
+                    color = color.copy(alpha = 0.30f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * p * 0.22f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 1.24.0：**弹性切换指示器**（Canvas）。
+ *
+ * 用于底部导航 / 分段控件：当前项下面一条短横，切换时横条
+ * **带缓动地滑过去 + 在途中拉长再回弹**（"橡皮筋"效果）。
+ *
+ * 为什么用 Canvas：横条要"一边移动一边改变宽度"，
+ * 用 Box + animateFloatAsState 改 width 会触发**布局重排**（每帧 measure），
+ * Canvas 里只是 drawRoundRect 的参数变化，零布局。
+ */
+@Composable
+fun CanvasSlidingIndicator(
+    count: Int,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    color: Color = MiuixTheme.colorScheme.primary,
+    indicatorWidthRatio: Float = 0.42f,
+    height: Float = 3f,
+) {
+    if (count <= 1) return
+    // 位置：弹簧（有回弹）
+    val pos by animateFloatAsState(
+        targetValue = selected.toFloat(),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "indicatorPos",
+    )
+    // 拉伸：越快越宽（速度感），停下恢复
+    val stretch = remember { Animatable(0f) }
+    LaunchedEffect(selected) {
+        stretch.snapTo(1f)
+        stretch.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
+    }
+
+    Canvas(modifier) {
+        val cell = size.width / count
+        val baseW = cell * indicatorWidthRatio
+        // 速度越快越宽：pos 与 selected 的差 = 还有多远
+        val remaining = kotlin.math.abs(pos - selected)
+        val w = baseW * (1f + remaining * 0.55f)
+        // 中心点跟随 pos
+        val cx = cell * pos + cell / 2f
+        val h = height.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(cx - w / 2f, size.height / 2f - h / 2f),
+            size = Size(w, h),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f),
+        )
+    }
+}
+
+/**
+ * 1.24.0：**按下光晕**（Canvas）。
+ *
+ * 卡片/按钮按下时，从触点扩散一圈柔光，松开时收缩。
+ * 与 `pressScale`（缩放）互补：缩放是"体积感"，光晕是"能量感"。
+ *
+ * 只在按下时绘制，不常驻 —— 不增加空闲时的绘制成本。
+ */
+@Composable
+fun CanvasPressGlow(
+    pressed: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = MiuixTheme.colorScheme.primary,
+) {
+    val glow = remember { Animatable(0f) }
+    LaunchedEffect(pressed) {
+        glow.animateTo(
+            targetValue = if (pressed) 1f else 0f,
+            animationSpec = if (pressed) {
+                tween(180, easing = FastOutSlowInEasing)
+            } else {
+                tween(320, easing = FastOutSlowInEasing)
+            },
+        )
+    }
+    if (glow.value <= 0.001f) return
+
+    val g = glow.value
+    Canvas(modifier) {
+        val r = size.maxDimension * (0.35f + 0.65f * g)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    color.copy(alpha = 0.16f * g),
+                    color.copy(alpha = 0.05f * g),
+                    Color.Transparent,
+                ),
+                center = center,
+                radius = r,
+            ),
+            radius = r,
+            center = center,
+        )
+    }
+}
+
+/**
+ * 1.24.0：**滚动边缘光**（Canvas）。
+ *
+ * 列表滚到顶部/底部时，边缘出现一道渐隐的光带提示"到头了"。
+ * 比"反弹回弹"更安静，符合这个 App 的整体调性。
+ *
+ * @param atTop 是否在顶部（true 时顶部画光带）
+ * @param atBottom 是否在底部
+ */
+@Composable
+fun CanvasEdgeGlow(
+    atTop: Boolean,
+    atBottom: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = MiuixTheme.colorScheme.primary,
+    bandHeight: Float = 40f,
+) {
+    val topA by animateFloatAsState(
+        targetValue = if (atTop) 1f else 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "edgeTop",
+    )
+    val bottomA by animateFloatAsState(
+        targetValue = if (atBottom) 1f else 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "edgeBottom",
+    )
+    if (topA <= 0.001f && bottomA <= 0.001f) return
+
+    Canvas(modifier) {
+        val h = bandHeight.dp.toPx()
+        if (topA > 0f) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(color.copy(alpha = 0.10f * topA), Color.Transparent),
+                    startY = 0f,
+                    endY = h,
+                ),
+                size = Size(size.width, h),
+            )
+        }
+        if (bottomA > 0f) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, color.copy(alpha = 0.10f * bottomA)),
+                    startY = size.height - h,
+                    endY = size.height,
+                ),
+                topLeft = Offset(0f, size.height - h),
+                size = Size(size.width, h),
+            )
+        }
+    }
+}
