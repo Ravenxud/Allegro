@@ -1046,15 +1046,29 @@ private fun TabCard(
                 )
                 // 1.18.1：**closing 时偏移平滑归零**。
                 //
-                // 左滑松手触发删除后，offsetX 仍是负值（-100dp 左右），
-                // 卡片被移出 LazyGrid 的 item 边界 → **左半被裁掉**（截图里的"半张卡片"）。
-                // 现在按 closingProgress 插值归零：先平滑回位，再缩小淡出。
-                .offset { IntOffset((offsetX * (1f - closingProgress)).roundToInt(), 0) }
+                // 1.20.8：**左滑改用"轻微位移 + 缩小淡出"，不再大幅平移**。
+                //
+                // 原来用 `.offset { translationX = offsetX }` 把卡片整体移出去，
+                // 但 LazyGrid 的 item 有边界裁剪 → 左半被切掉（你截图里的"半张卡片"）。
+                // 现在：最多平移 18dp（仍在 item 内），主要靠**缩小 + 淡出**表达"被拖走"。
+                .graphicsLayer {
+                    // 1.20.8：**位移(≤18dp) + 缩小(≤10%) 一起做**。
+                    // 位移很小不会越界 → 不再被 LazyGrid 的 item 边界裁掉（这是"半张卡片"的根因）；
+                    // 缩小负责表达"被拖走"的感觉。
+                    val p = (-offsetX / dismissWidth).coerceIn(0f, 1f)
+                    val fade = (1f - closingProgress)
+                    translationX = -18.dp.toPx() * p * fade
+                    val sw = 1f - 0.10f * p * fade
+                    scaleX = sw
+                    scaleY = sw
+                }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, amount ->
                             change.consume()
-                            offsetX = (offsetX + amount).coerceIn(-dismissWidth, 0f)
+                            // 1.20.8：**累积不封顶**（滑多远都算，判定更灵敏），
+                            // 但显示时用上面的阻尼（最多移 18dp），不会移出 item 边界。
+                            offsetX = (offsetX + amount).coerceAtMost(0f)
                         },
                         onDragEnd = {
                             if (offsetX < -dismissWidth * 0.6f) onClose()
