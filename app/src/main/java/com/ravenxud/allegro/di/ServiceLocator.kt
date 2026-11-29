@@ -50,7 +50,7 @@ object ServiceLocator {
 
     /** 1.22.0-P2：AI 服务（可插拔，配置变更时实时生效）。 */
     val aiService: com.ravenxud.allegro.ai.AiService by lazy {
-        com.ravenxud.allegro.ai.OpenAiService(
+        com.ravenxud.allegro.ai.MultiProtocolAiService(
             configProvider = { settingsRepository.aiConfig() },
         )
     }

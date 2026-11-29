@@ -1,3 +1,85 @@
+# 1.31.0-beta（AI 多协议 + 自动获取模型 + 按钮反馈）
+
+## ① 兼容 4 类现代协议
+
+| 协议 | 聊天路径 | 列模型路径 |
+|---|---|---|
+| **OpenAI 兼容** | `{base}/chat/completions` | `{base}/models` |
+| **Anthropic**（Claude）| `{base}/messages` | `{base}/models` |
+| **Gemini**（Google）| `{base}/models/{model}:generateContent` | `{base}/models` |
+| **Ollama**（本地）| `{base}/api/chat` | `{base}/api/tags` |
+
+OpenAI 兼容这一档覆盖：OpenAI / DeepSeek / Moonshot / 智谱 / 硅基流动 / vLLM / LM Studio / OneAPI …
+
+**各家请求/响应结构不同，逐项处理**：
+- Anthropic：`system` 是顶层字段（不是 messages 里的一行），Key 走 `x-api-key` + 必须带 `anthropic-version`
+- Gemini：`system_instruction` + `contents[].parts[]`，Key 走 URL 查询串
+- Ollama：需要显式 `stream:false`，正文在 `message.content`
+
+## ② 自动获取模型
+
+点「获取模型」直接列出该账号可用模型，**点一下选中**（横向滚动 chips）。
+
+以前要在别处查模型名再手打，拼错就是 404。
+
+获取时会先把当前输入落盘，避免"改了没保存就测"读到旧配置。
+
+## ③ 接口地址改为「base」
+
+以前填的是完整路径，现在只填到 `/v1` 这一层，路径按协议自动拼。
+
+**老用户自动迁移**：读取时把 `…/v1/chat/completions` 剥成 `…/v1`，
+否则会拼成 `…/chat/completions/chat/completions`。
+
+界面上有提示：`只填到 /v1 这一层，实际请求 /chat/completions`。
+
+## ④ UI：按钮反馈 + 布局不再跳位
+
+### 你反馈的问题
+
+点「测试连接」时，`if (testing) { Row(...) }` **瞬间插入一行**，
+下面的按钮被**硬推**下去——视觉上就是"跳一下"。
+
+### 修法
+
+1. **"正在测试"行改成高度动画**（`expandVertically` / `shrinkVertically`）→
+   按钮**平滑滑到**新位置，而不是瞬移
+2. **测试结果文字**同样用高度动画
+3. **`PillButton` 全 App 加按压反馈**：按键缩放（弹簧回弹）+ 从触点扩散的涟漪 +
+   禁用态降透明度
+
+第 3 条是全局的——AI 结果卡片的「重试 / 去设置」「存相册 / 分享 / 复制」等
+所有用到 `PillButton` 的地方都一起有了反馈。
+
+## ⑤ 其他
+
+- 协议切换时，如果地址还是**旧协议的默认值**，自动换成新协议默认值（手改过的不动）
+- Key 输入框在 Ollama 下显示"该协议通常不需要 Key"
+- 错误信息从各家不同的 JSON 结构里抽一句话（`error.message` / 数组形式 / 裸 message）
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 真机测试 | ⚠️ 无 adb（网络请求无法在此环境验证）|
+
+## 请验收
+
+1. **协议选择** → 切到 Claude / Gemini / Ollama，地址应自动换成对应默认值
+2. **获取模型** → 填好地址和 Key 后点「获取模型」，应列出模型 chips
+   - 如果失败，错误信息应能看出是 401（Key 错）还是 404（路径错）
+3. **点测试连接** → 按钮应有**按压缩放 + 涟漪**；"正在测试"行**平滑展开**，
+   按钮**平滑下滑**而不是跳
+4. **测试失败** → 应能看懂原因（Key 无效 / 路径不对 / 网络不通）
+
+## 已知限制
+
+- **只在能联网的真机上才能验完**：我这边没有 adb，所有网络路径都没实测过
+- 如果你有具体的服务商（比如用 DeepSeek 或本地 Ollama），告诉我，我可以针对性地
+  核对它的响应结构
+
 # 1.30.1-beta（修复标签卡片内容错位）
 
 ## 你看到的现象

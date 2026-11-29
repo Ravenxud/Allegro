@@ -53,6 +53,8 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ravenxud.allegro.ui.motion.headerEnter
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** 卡片变体：Solid 实色 / Glass 玻璃（UI 大改 P1）。 */
 enum class AllegroCardVariant { Solid, Glass }
@@ -356,10 +358,24 @@ fun PillButton(
     primary: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 1.31.0：禁用态（如"测试中"时不可重复点）。 */
+    enabled: Boolean = true,
 ) {
+    // 1.31.0 UI：**按压反馈**。
+    // 原来这个按钮完全没有点击反馈——按下去视觉上没有任何变化，
+    // 用户不确定"到底点上没有"，就会重复点。
+    // 现在：按键式缩放（弹簧回弹）+ 从触点扩散的 Canvas 涟漪 + 禁用态降透明度。
+    val contentAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.55f,
+        animationSpec = androidx.compose.animation.core.tween(
+            com.ravenxud.allegro.ui.theme.Motion.Duration.Quick,
+        ),
+        label = "pillEnabledAlpha",
+    )
     Box(
         modifier = modifier
             .heightIn(min = 36.dp)
+            .graphicsLayer { alpha = contentAlpha }
             .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
             .background(
                 if (primary) {
@@ -368,7 +384,8 @@ fun PillButton(
                     MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                 },
             )
-            .clickable(onClick = onClick)
+            .pressScale(enabled = enabled, ripple = true)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = Spacing.l, vertical = Spacing.s),
         contentAlignment = Alignment.Center,
     ) {

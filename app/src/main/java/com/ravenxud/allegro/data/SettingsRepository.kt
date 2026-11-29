@@ -7,6 +7,8 @@ import com.ravenxud.allegro.data.model.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.ravenxud.allegro.ai.AiProtocol
+import com.ravenxud.allegro.ai.AiEndpoint
 
 /**
  * 轻量设置仓库：主题、搜索引擎。
@@ -131,9 +133,36 @@ class SettingsRepository(context: Context) {
     private val _aiEnabled = MutableStateFlow(prefs.getBoolean(KEY_AI_ENABLED, false))
     val aiEnabled: StateFlow<Boolean> = _aiEnabled.asStateFlow()
 
+    /** 1.31.0：接口协议（OpenAI 兼容 / Anthropic / Gemini / Ollama）。 */
+    private val _aiProtocol = MutableStateFlow(
+        AiProtocol.fromName(prefs.getString(KEY_AI_PROTOCOL, null)),
+    )
+    val aiProtocol: StateFlow<AiProtocol> = _aiProtocol.asStateFlow()
+
+    fun setAiProtocol(value: AiProtocol) {
+        _aiProtocol.value = value
+        prefs.edit().putString(KEY_AI_PROTOCOL, value.name).apply()
+        // 切协议时如果地址还是**上一家的默认值**，自动换成新协议的默认值
+        // （用户手动改过的不动）
+        val cur = _aiEndpoint.value
+        val isDefaultOfSomeProtocol = AiProtocol.entries.any {
+            it.defaultBaseUrl == AiEndpoint.normalizeBase(cur)
+        }
+        if (isDefaultOfSomeProtocol || cur.isBlank()) {
+            setAiEndpoint(value.defaultBaseUrl)
+        }
+    }
+
+    /**
+     * 1.31.0：**base 地址**。
+     *
+     * 老版本存的是完整路径（`…/v1/chat/completions`），读取时归一化成 base，
+     * 否则新逻辑会拼成 `…/chat/completions/chat/completions`。
+     */
     private val _aiEndpoint = MutableStateFlow(
-        prefs.getString(KEY_AI_ENDPOINT, "https://api.openai.com/v1/chat/completions")
-            ?: "https://api.openai.com/v1/chat/completions",
+        AiEndpoint.normalizeBase(
+            prefs.getString(KEY_AI_ENDPOINT, null) ?: AiProtocol.OPENAI.defaultBaseUrl,
+        ),
     )
     val aiEndpoint: StateFlow<String> = _aiEndpoint.asStateFlow()
 
@@ -176,6 +205,7 @@ class SettingsRepository(context: Context) {
 
     fun aiConfig(): com.ravenxud.allegro.ai.AiConfig = com.ravenxud.allegro.ai.AiConfig(
         enabled = _aiEnabled.value,
+        protocol = _aiProtocol.value,
         endpoint = _aiEndpoint.value,
         model = _aiModel.value,
         apiKey = _aiKey.value,
@@ -203,6 +233,7 @@ class SettingsRepository(context: Context) {
         const val KEY_AI_ENABLED = "ai_enabled"
         const val KEY_AI_ENDPOINT = "ai_endpoint"
         const val KEY_AI_MODEL = "ai_model"
+        const val KEY_AI_PROTOCOL = "ai_protocol"
         const val KEY_AI_KEY = "ai_key"
         const val KEY_AI_LANG = "ai_target_lang"
     }
