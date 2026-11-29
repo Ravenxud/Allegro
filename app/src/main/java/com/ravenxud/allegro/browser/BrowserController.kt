@@ -48,10 +48,10 @@ interface BrowserController {
         onDrawn()
     }
 
-    /** 1.20.4：同步从内存 LRU 补齐所有标签预览（面板显示前调用，避免闪白）。 */
+    /** 1.20.5：同步从内存 LRU 补齐预览（面板显示前调用，避免闪白）。 */
     fun primePreviewsSync() {}
 
-    /** 1.20.4：用当前页整窗图兜底所有缺图标签（面板首次显示就有内容）。 */
+    /** 1.20.5：用当前页整窗图兜底缺图标签（面板首次显示就有内容）。 */
     fun fillMissingPreviews(fallback: android.graphics.Bitmap) {}
 
     fun refreshPreview()

@@ -1,3 +1,97 @@
+# 1.20.5-beta
+
+**1.20.4 闪退已回滚；改用零风险方案修闪屏。**
+
+## 一、1.20.4 为什么闪退
+
+1.20.4 我做了两处**结构性改动**：
+
+```kotlin
+// ① HomeScreen 改常驻组合
+Box(Modifier.zIndex(if (isHome) 2f else 0f)
+    .graphicsLayer { alpha = if (isHome) 1f else 0f }) { HomeScreen(...) }
+
+// ② WebView 加配对 zIndex
+.zIndex(if (isHome) 0f else 2f)
+```
+
+问题：
+- `Modifier.zIndex` 作用在 **AndroidView（真实 View）** 上，与 Compose 的层级系统混用不可靠
+- HomeScreen 常驻后，它在非首页状态也在组合 → 内部 `controller` 调用/状态读取可能在网页态异常
+- `layerBackdrop` 与 WebView 的绘制顺序被 zIndex 打乱
+
+**已完整回滚到 1.20.3 的 4 个文件**，重新编译验证通过。
+
+## 二、本版方案：只改动画状态，不动结构
+
+### 真根因回顾（1.20.4 的子代理审查结论仍然成立）
+
+HomeScreen 被 `AnimatedVisibility` 卸载后重建 →
+`StaggeredAppear` 的 `shown`（remember）重置 →
+卡片从 alpha=0 重播 **45ms×index + 320ms** 入场动画 →
+这段窗口内首页几乎是白的 → 面板卸载正好落在里面 → **闪白**。
+
+### 本版修法（零结构风险）
+
+```kotlin
+// HomeScreen.kt —— 进程级标记
+private object HomeAppearState { var alreadyShown = false }
+
+@Composable
+private fun StaggeredAppear(index: Int, content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf(HomeAppearState.alreadyShown) }
+    LaunchedEffect(Unit) {
+        if (HomeAppearState.alreadyShown) { shown = true; return@LaunchedEffect }
+        /* 首次正常播放 */
+        HomeAppearState.alreadyShown = true
+    }
+}
+```
+
+**效果**：
+- 首次启动：正常播放入场动画（体验不变）
+- 之后任何重建（新建标签、返回首页）：**直接显示，无 320ms 白窗**
+
+不碰组合结构、不碰 zIndex、不碰 AndroidView 层级。
+
+## 三、面板侧改动（同样零风险）
+
+| 位置 | 改动 | 作用 |
+|---|---|---|
+| TabGrid 整体 | `alpha = p` → `0.62f + 0.38f * p` | 打开面板首帧不再全透明露白 |
+| 模糊背景 | `0.26f * p` → `0.26f * (0.6f + 0.4f * p)` | 首帧就有模糊底 |
+| 卡片底色 | `surfaceVariant`（≈白）→ `primary 12%` | 缺图时不露白 |
+| 面板打开前 | 新增 `primePreviewsSync()` + `fillMissingPreviews(full)` | 先有图再显示，不闪白 |
+
+`primePreviewsSync()`：同步从内存 LRU 补（零延迟）
+`fillMissingPreviews(full)`：仍缺图的用当前页整窗图缩 480 宽兜底
+
+## 四、验证（这次做得更严）
+
+| 项 | 结果 |
+|---|---|
+| 编译 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| **崩溃风险自查** | zIndex 改动 **0** 处 / HomeScreen 常驻 **0** 处（已全部回滚）|
+| 结构改动 | **无**（只改动画状态与颜色）|
+
+## 五、遗留未做
+
+以下 1.20.4 的改动**已回滚，不再尝试**：
+- HomeScreen 常驻组合（崩溃）
+- WebView zIndex 配对（崩溃嫌疑）
+- `derivedStateOf` 收敛重组（未验证，暂不动）
+
+**每帧重组**的性能问题仍在（日志里 tabcard 4000+ 条），
+下个版本我会单独处理，并先在不动结构的前提下验证。
+
+## 请验收
+
+1. **不再闪退**（结构未改）
+2. **新建标签后闪白明显减轻**（入场动画不再重播）
+3. **打开面板卡片不再闪白**
+4. 首次启动的首页动画保持不变
+
 # 1.20.4-beta
 
 **闪屏：子代理审查后找到真根因，做结构性修复（不再调参数）。**

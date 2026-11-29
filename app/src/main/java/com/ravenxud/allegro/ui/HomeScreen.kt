@@ -382,19 +382,42 @@ private fun SectionHeader(title: String, onAction: (() -> Unit)? = null) {
  * 只给首页的**首屏固定卡片**用；列表里的动态项不要用——
  * 那样滚动时会反复触发入场，观感像卡顿。
  */
+/**
+ * 1.20.5：**首页入场动画的进程级状态**。
+ *
+ * 真问题：HomeScreen 被 AnimatedVisibility 卸载后重建，
+ * `StaggeredAppear` 的 `shown`（remember）重置为 false →
+ * 卡片从 alpha=0 重新播 45ms*index + 320ms 的入场 → 这段时间首页几乎是白的。
+ * 面板卸载正好落在这一窗口内 → "新建标签后闪白"。
+ *
+ * 用进程级标记：**首页完整出现过一次后，重建时直接显示**，不再重播动画。
+ * 不改任何布局结构，只影响动画，风险最低。
+ */
+private object HomeAppearState {
+    var alreadyShown = false
+}
+
 @Composable
 private fun StaggeredAppear(index: Int, content: @Composable () -> Unit) {
     val reduce = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(
         androidx.compose.ui.platform.LocalContext.current,
     )
-    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // 1.20.5：已显示过就直接为 true（重建时不重播）
+    var shown by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(HomeAppearState.alreadyShown)
+    }
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (HomeAppearState.alreadyShown) {
+            shown = true
+            return@LaunchedEffect
+        }
         if (reduce) {
             shown = true
         } else {
             kotlinx.coroutines.delay(index * 45L)
             shown = true
         }
+        HomeAppearState.alreadyShown = true
     }
     val appear by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (shown) 1f else 0f,

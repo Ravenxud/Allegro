@@ -1,5 +1,4 @@
 package com.ravenxud.allegro.ui
-import androidx.compose.ui.zIndex
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.nav.BrowserNavHost
@@ -391,6 +390,9 @@ fun BrowserScreen(
     // （1200 行、含 WebView/底栏/全部覆盖层）——这是"动画生硬又卡"的主因。
     // 改成 State 后，只在 graphicsLayer / 协程里读 `.value`，状态变化只触发**重绘**，不重组。
     // 1.11.2：Dock 尺寸只记一次，用于诊断"搜索框上下间距不一致"
+    var dockLogged = false
+    var rowLogged = false
+    var pillLogged = false
     val chromeAlpha = animateFloatAsState(
         targetValue = if (secondaryVisible) 0f else 1f,
         animationSpec = Motion.color(),
@@ -477,9 +479,6 @@ fun BrowserScreen(
 
     // 1.20.3：首页稳定显示 600ms 后恢复常规入场动画
     LaunchedEffect(isHome, skipHomeEnter) {
-        com.ravenxud.allegro.util.DiagLog.log(
-            "home-enter", "isHome=$isHome skipHomeEnter=$skipHomeEnter contentAlpha=$contentAlpha",
-        )
         if (isHome && skipHomeEnter) {
             kotlinx.coroutines.delay(600)
             skipHomeEnter = false
@@ -876,6 +875,14 @@ fun BrowserScreen(
                                     .fillMaxWidth()
                                     .onGloballyPositioned {
                                         barBounds = it.boundsInWindow()
+                                        // 1.11.2 诊断：Dock 内容层高度（只记一次）
+                                        if (!dockLogged) {
+                                            dockLogged = true
+                                            com.ravenxud.allegro.util.DiagLog.log(
+                                                "dock-size",
+                                                "column=${it.size.height}px",
+                                            )
+                                        }
                                     }
                                     // 磨砂：半透明渐变压在网页快照上，底部几乎不透明保证可读
                                     .background(
@@ -906,6 +913,13 @@ fun BrowserScreen(
                                         }
                                         .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)  // 0.92.0：紧凑+上下一致
                                         .onGloballyPositioned {
+                                            if (!rowLogged) {
+                                                rowLogged = true
+                                                com.ravenxud.allegro.util.DiagLog.log(
+                                                    "dock-size",
+                                                    "row=${it.size.height}px",
+                                                )
+                                            }
                                         },
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -918,6 +932,13 @@ fun BrowserScreen(
                                         Modifier
                                             .weight(1f)
                                             .onGloballyPositioned {
+                                                if (!pillLogged) {
+                                                    pillLogged = true
+                                                    com.ravenxud.allegro.util.DiagLog.log(
+                                                        "dock-size",
+                                                        "pill=${it.size.height}px",
+                                                    )
+                                                }
                                             }
                                             // 1.11.6：**胶囊由我们自己画**。
                                             // 原来 Box 无背景，白底完全靠 TextField 的 chrome 绘制，
@@ -1088,15 +1109,15 @@ fun BrowserScreen(
                                                     tabsFullShotTabId = ownerTab
                                                     // 0.88.13：首页时，所有新标签页共用这张首页图作缩略图
                                                     if (isHome && full != null) controller.setBlankPreviews(full)
-                                                    // 1.20.4：**面板显示前先补齐预览**（防闪白）。
-                                                    // 顺序很关键：必须在 showTabs = true 之前。
-                                                    // ① 内存 LRU 精确补齐
+                                                    // 1.20.5：**面板显示前先补齐预览**（防卡片闪白）。
+                                                    // 顺序关键：必须在 showTabs = true 之前。
                                                     controller.primePreviewsSync()
-                                                    // ② 仍缺图的用当前页整窗图兜底（保证有内容）
                                                     if (full != null) controller.fillMissingPreviews(full)
                                                     tabsMounted = true
                                                     showTabs = true
-                                                    // 异步补齐（磁盘回填 + 抓屏），处理同步没覆盖到的
+                                                    // 1.20.3：**面板打开时补齐所有标签的预览**。
+                                                    // 原来 refreshPreviews() 从未被调用 →
+                                                    // 非活动标签的 preview 永远是 null → 卡片空白。
                                                     controller.refreshPreviews()
                                                 }
                                             }
@@ -1193,10 +1214,6 @@ fun BrowserScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
-                            // 1.20.4：与首页的 zIndex 配对——
-                            // 非首页时 WebView 在上（z=2），首页时在下（z=0）。
-                            // 这样首页常驻组合也不会挡住网页的触摸。
-                            .zIndex(if (isHome) 0f else 2f)
                             .graphicsLayer {
                                 // A1/A2：二级页打开时背景轻微后缩（1 → 0.94），返回时回弹
                                 val p = secondaryProgress.value
@@ -1227,25 +1244,15 @@ fun BrowserScreen(
                     // 注意：二级页期间**不能**把首页移出组合 —— 首页的 backdrop 图层是靠绘制录制的，
                     // 不组合就等于图层失效，返回时玻璃会采到空/旧内容（0.80.6 的 bug）。
                     // 正确做法：保持组合，只跳过绘制。
-                    // 1.20.4：**HomeScreen 常驻组合**（不再用 AnimatedVisibility 卸载）。
-                    //
-                    // 真根因（子代理审查确认）：AnimatedVisibility 退场后会把它从树上移除，
-                    // 下次 isHome=true 时**从零重建** →
-                    //   · 壁纸 bitmap（remember）重置为 null → DefaultBackdrop 白底
-                    //   · StaggeredAppear 的 shown 重置 → 卡片从 alpha 0 重来
-                    //   · layerBackdrop 图层失效
-                    // 卸载面板那一刻，下层不是"已在位的首页"，而是"正在重建、底色为白的首页"
-                    // → 纯白一屏。这才是 10 版调 delay 都不成的真正原因。
-                    //
-                    // 现在：始终组合，只用 zIndex + alpha 控制。
-                    // 非首页时 zIndex=0（在 WebView 下面）+ alpha=0（不绘制），
-                    // 触摸由上层 WebView 接管；首页时 zIndex=2 盖住 WebView。
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .zIndex(if (isHome) 2f else 0f)
-                            .graphicsLayer { alpha = if (isHome) 1f else 0f }
-                            .layerBackdrop(homeBackdrop),
+                    AnimatedVisibility(
+                        visible = isHome,
+                        // 1.20.3：新建标签时直接显示（不淡入），避免面板卸载后看到空白首页
+                        enter = if (skipHomeEnter) {
+                            androidx.compose.animation.EnterTransition.None
+                        } else {
+                            fadeIn(Motion.enter()) + slideInVertically(Motion.slide()) { it / 24 }
+                        },
+                        exit = fadeOut(Motion.exit()),
                     ) {
                         // 注意：这里**不能**在二级页出现时跳过绘制。
                         // 转场期间首页必须一直在下面，否则就是"点下去首页瞬间消失、只剩动画"。
@@ -1444,9 +1451,6 @@ fun BrowserScreen(
         // 0.92 只透 8%，淡入的柔和感保留，但不会有"闪白"。
         contentAlpha = 0.92f
         contentFadeKey++
-        com.ravenxud.allegro.util.DiagLog.log(
-            "tabs-dismiss", "isHome=$isHome skipHomeEnter=$skipHomeEnter alpha=$contentAlpha",
-        )
     }
 
     TabSwitcherOverlay(
@@ -1486,7 +1490,6 @@ fun BrowserScreen(
         onNewPrepare = {
             if (!tabsTransitioning()) {
                 skipHomeEnter = true      // 先置位，让首页直接出现（不淡入）
-                com.ravenxud.allegro.util.DiagLog.log("newtab-prepare", "skipHomeEnter set true")
                 controller.openTab("about:blank")
             }
         },
