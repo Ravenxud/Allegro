@@ -1,3 +1,58 @@
+# 1.21.3-beta（P0 审计修正，完整版）
+
+**子代理独立审计 + 逐项修正。**
+
+## 审计结论
+
+子代理全文审查（含 kyant backdrop、androidx AnimatedVisibility 源码比对）：
+**未发现会引发编译错误的新增残留引用或错误 import**。
+
+## 【必须修】已修
+
+| 问题 | 处理 |
+|---|---|
+| P0-6 漏改 `BrowserScreen.kt:772` 的 `240ms` | ✅ 补改为 `Motion.Duration.Compact` |
+| `DESIGN_RULES.md` 的 EmptyState 示例缺必需 `icon` | ✅ 补真实图标 |
+| 文档让新代码用尚未实现的 `AllegroToast` | ✅ 改为过渡期规则 |
+
+## 【建议修】已修
+
+| 问题 | 处理 |
+|---|---|
+| Motion 总说明"5 档" | ✅ 改为 7 档，按数值排序，明确 Screen/Emphasized/Long 语义 |
+| Dimens.kt 注释"只保留布局令牌"与 TypeScale 矛盾 | ✅ 改为"Dimens 对象只保留布局令牌" |
+| TypeScale 总注释"四档" | ✅ 改为角色清单 |
+| 两套页面边距并存未标迁移状态 | ✅ DESIGN_RULES 区分"新代码/目标规范"与"旧页面现状" |
+| UI_RENEWAL_PLAN 状态漂移 | ✅ 状态改"P0 已落地"、Chip→Micro、Radius 删除说明 |
+| contentUnderBar 文档与实现不一致 | ✅ 删除玻璃采样承诺 |
+| 4 个文件未使用的 `sp` import | ✅ 清理 |
+| 旧文档仍引用已删的 `Radius` | ✅ GLASS_PLAN / UI_REDESIGN 标记"历史快照" |
+
+## 【观察】保留不动
+
+- `CollapsedTitleSize` 别名保留（在使用中）
+- `Dimens.kt` 不改名（51 处引用，改名无收益）
+- Compact/Emphasized/Screen 数值过密：**保留**（为保视觉不变，不顺手合并）
+
+## P0 完成标志（全部核验通过）
+
+```
+Dimens.Spacing 引用：0
+Dimens.Icon 引用：  0
+Radius 对象：      0
+裸 .sp（调用点）：  0
+durationMillis 240/280：0
+```
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 独立审计 | ✅ 子代理全文审查 |
+| 文档与实现一致性 | ✅ 已逐项对齐 |
+
 # 1.21.3-beta（P0 审计修正）
 
 **子代理独立审计后的修正。**
