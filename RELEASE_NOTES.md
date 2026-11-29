@@ -1,3 +1,34 @@
+# 1.21.3-beta（P0 审计修正）
+
+**子代理独立审计后的修正。**
+
+## 审计发现与处理
+
+| 问题 | 处理 |
+|---|---|
+| P0-6 漏改 `BrowserScreen.kt:772` 的 `240ms` | ✅ 已补改为 `Motion.Duration.Compact` |
+| `DESIGN_RULES.md` 的 EmptyState 示例缺必需 `icon` | ✅ 已补（示例不可编译 → 现在正确）|
+| 文档让新代码用尚未实现的 `AllegroToast` | ✅ 改为"当前沿用现有方案，组件落地后再替换"|
+| `Dimens.Spacing*` / `Dimens.Icon` / `Radius` 残留 | ✅ 审计确认 **0** 残留 |
+| `SettingsHeader` 的 `CollapsedTitleSize` 仍在用 | ✅ 确认正常（改用令牌后值不变）|
+
+## P0 完成标志（全部核验）
+
+```
+Dimens.Spacing 引用：  0
+Dimens.Icon 引用：    0
+Radius 对象：         0
+裸 .sp：              0
+durationMillis 240/280：0
+Spacing.page/dialog：  2（新增）
+Motion.Compact/Screen： 2（新增）
+TypeScale.Micro/Collapsed/Field：3（新增）
+```
+
+## 交付
+
+同 1.21.2 的 APK（1.21.3 只是文档与补漏，无视觉变化）。
+
 # 1.21.2-beta
 
 **UI 焕新 P0：令牌收敛（无视觉变化）。**
