@@ -568,7 +568,8 @@ private fun TabGrid(
     // 1.19.0：**新建标签页的圆形扩散**——从"新标签"按钮位置铺开整个面板。
     // revealP = -1 未激活；0..1 扩散进度。
     var revealP by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
-    var revealOrigin by remember { mutableStateOf(Offset.Zero) }
+    // 1.19.1：记录按钮**矩形**（一镜到底要从按钮大小扩展到全屏，不只是中心点）
+    var revealRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val revealScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 必须透明：否则这张不透明面会把下面的"模糊页面背景"整块盖住（观感像白闪/遮罩）
@@ -720,9 +721,9 @@ private fun TabGrid(
                         // 1.19.0：记录按钮中心（扩散起点）
                         .onGloballyPositioned { c ->
                             val pos = c.positionInRoot()
-                            revealOrigin = Offset(
-                                pos.x + c.size.width / 2f,
-                                pos.y + c.size.height / 2f,
+                            revealRect = androidx.compose.ui.geometry.Rect(
+                                pos.x, pos.y,
+                                pos.x + c.size.width, pos.y + c.size.height,
                             )
                         }
                         // 1.19.0：**先播圆形扩散，结束后再真正新建**
@@ -737,8 +738,10 @@ private fun TabGrid(
                                         easing = androidx.compose.animation.core.FastOutSlowInEasing,
                                     ),
                                 ) { v, _ -> revealP = v }
-                                revealP = -1f
+                                // 1.19.1：**先切走再清遮罩**——否则会出现一帧
+                                // "遮罩消失但面板还在"的闪烁
                                 onNew()
+                                revealP = -1f
                             }
                         }
                         .padding(horizontal = 20.dp),
@@ -827,11 +830,22 @@ private fun TabGrid(
         val revealColor = MiuixTheme.colorScheme.surface
         if (revealP >= 0f) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
-                drawCircle(
+                // 1.19.1：**矩形一镜到底**——从"新标签"按钮的矩形扩展到全屏，
+                // 圆角同时从按钮圆角(26dp)收到 0。这才是"从按钮铺开"的连续感。
+                val p = revealP
+                val end = androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)
+                val start = revealRect.takeIf { it.width > 0f } ?: end
+                fun mix(a: Float, b: Float): Float = a + (b - a) * p
+                val l = mix(start.left, end.left)
+                val t = mix(start.top, end.top)
+                val rr = mix(start.right, end.right)
+                val bb = mix(start.bottom, end.bottom)
+                val corner = mix(26.dp.toPx(), 0f)
+                drawRoundRect(
                     color = revealColor,
-                    radius = maxR * revealP,
-                    center = revealOrigin,
+                    topLeft = Offset(l, t),
+                    size = androidx.compose.ui.geometry.Size(rr - l, bb - t),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
                 )
             }
         }

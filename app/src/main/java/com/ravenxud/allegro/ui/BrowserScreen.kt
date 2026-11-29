@@ -1381,6 +1381,24 @@ fun BrowserScreen(
 
     // 0.86.4：管理页移回**上层**（触摸被上层全屏容器拦截是按钮失效的根因），
     // 网页在下层缩放；管理页背景"挖洞"让缩小的网页卡片透出。
+    // 1.19.1：**立即卸载面板**（不播任何转场）。
+    //
+    // 新建标签页的"一镜到底"动画由 TabGrid 自己播完（从按钮矩形铺满全屏），
+    // 播完后必须**直接切走**；如果还走 `showTabs = false` 的常规关闭，
+    // 会再触发一次旧的飞行快照动画（从卡片位置放大），
+    // 就会出现"扩散播完后又被从旧位置弹出一次"。
+    fun dismissTabsInstant() {
+        tabsBusy.value = false
+        tabsProgress.floatValue = 0f      // 立即归零，弹簧动画从 0 到 0（无形变）
+        showTabs = false
+        tabsMounted = false               // 直接卸载覆盖层
+        tabsStub = null
+        tabsThumb = null
+        tabsFullShot = null
+        tabsFullShotTabId = null
+        shotSeq.intValue++
+    }
+
     TabSwitcherOverlay(
         visible = showTabs,
         // 1.13.4：没有标签时不传快照——避免"标签(0)"残留旧网页
@@ -1408,8 +1426,9 @@ fun BrowserScreen(
             }
         },
         onClose = { if (!tabsTransitioning()) controller.closeTab(it) },
-        onNew = { if (!tabsTransitioning()) { controller.openTab("about:blank"); showTabs = false } },
-        onNewIncognito = { if (!tabsTransitioning()) { controller.openTab("about:blank", incognito = true); showTabs = false } },
+        // 1.19.1：新建走"一镜到底 + 立即切换"，不触发旧转场
+        onNew = { if (!tabsTransitioning()) { controller.openTab("about:blank"); dismissTabsInstant() } },
+        onNewIncognito = { if (!tabsTransitioning()) { controller.openTab("about:blank", incognito = true); dismissTabsInstant() } },
         onReopen = { if (!tabsTransitioning()) { controller.restoreLastClosed(); showTabs = false } },
         recentClosed = recentClosed,
         onRestoreClosed = { entity ->

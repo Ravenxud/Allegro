@@ -1,3 +1,85 @@
+# 1.19.1-beta
+
+**新建标签页：矩形一镜到底 + 去掉旧转场。**
+
+## 你说的两个问题
+
+### ① 不是扩散效果，要"从按钮一镜到底"
+
+之前是**圆形扩散**（`drawCircle` 半径变大）。现在改成**矩形扩展**：
+
+```kotlin
+// 从"新标签"按钮的矩形 → 全屏矩形
+val start = revealRect                          // 按钮的位置和大小
+val end = Rect(0f, 0f, size.width, size.height)
+val l = mix(start.left, end.left)               // 四个边同时插值
+val t = mix(start.top, end.top)
+val rr = mix(start.right, end.right)
+val bb = mix(start.bottom, end.bottom)
+val corner = mix(26.dp.toPx(), 0f)              // 圆角同时收到 0
+drawRoundRect(color, topLeft, size, cornerRadius)
+```
+
+这是**从按钮"长"成全屏**的连续形变，不是从中心散开。
+
+### ② 播完后又从旧位置弹出（旧代码没删）
+
+根因：`onNew` 里还写着
+
+```kotlin
+controller.openTab("about:blank"); showTabs = false   // ← 触发旧的飞行快照动画
+```
+
+`showTabs = false` 会让 `tabsProgress` 1→0 播常规关闭动画（飞行图从卡片放大）
+→ 扩散播完 → **又被旧动画弹一次**。
+
+**修法**：新增 `dismissTabsInstant()`，绕过一切转场：
+
+```kotlin
+fun dismissTabsInstant() {
+    tabsBusy.value = false
+    tabsProgress.floatValue = 0f    // 立即归零（弹簧从 0 到 0，无形变）
+    showTabs = false
+    tabsMounted = false             // 直接卸载覆盖层
+    tabsStub = null; tabsThumb = null
+    tabsFullShot = null; tabsFullShotTabId = null
+    shotSeq.intValue++
+}
+```
+
+`onNew` / `onNewIncognito` 都改用它。
+
+### 附带修一个 1 帧闪烁
+
+```kotlin
+// 之前：先清遮罩再切走 → 会闪一帧"遮罩没了但面板还在"
+revealP = -1f
+onNew()
+// 现在：先切走再清
+onNew()
+revealP = -1f
+```
+
+## 现在的流程
+
+1. 点「新标签」→ 记录按钮矩形
+2. 矩形从按钮**扩展成全屏**（420ms，FastOutSlowIn），圆角 26dp→0
+3. 动画完成 → `openTab` + **立即卸载面板**（不播任何旧转场）
+4. 新页面出现
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **从按钮"长"成全屏**（不是圆形散开）
+2. **播完直接切走**，不再有第二次弹出
+3. 隐身标签页同理
+
 # 1.19.0-beta
 
 **三项动画优化：跟手、左滑无限制、新建标签页圆形扩散。**
