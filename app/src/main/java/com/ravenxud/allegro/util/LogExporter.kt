@@ -71,11 +71,7 @@ object LogExporter {
         val file = DiagLog.currentFile()
         if (file == null || !file.exists()) {
             copyToClipboard(context)
-            android.widget.Toast.makeText(
-                context,
-                resources.getString(com.ravenxud.allegro.R.string.settings_diag_empty),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            com.ravenxud.allegro.ui.components.AllegroToast.show(resources.getString(com.ravenxud.allegro.R.string.settings_diag_empty))
             return false
         }
         val ok = runCatching {
@@ -102,11 +98,7 @@ object LogExporter {
 
         if (!ok) {
             copyToClipboard(context)
-            android.widget.Toast.makeText(
-                context,
-                "无法调起分享，已复制日志到剪贴板",
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
+            com.ravenxud.allegro.ui.components.AllegroToast.show("无法调起分享，已复制日志到剪贴板")
         }
         return ok
     }

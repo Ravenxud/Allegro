@@ -735,11 +735,9 @@ class WebViewBrowserController(
                 file.writeBytes(bytes)
             }.onSuccess {
                 scope.launch {
-                    Toast.makeText(
-                        context,
+                    com.ravenxud.allegro.ui.components.AllegroToast.show(
                         context.getString(R.string.download_started, safeName),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                 }
             }
         }

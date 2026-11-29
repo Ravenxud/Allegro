@@ -1,3 +1,44 @@
+# 1.21.11-beta（P2-1 第一批）
+
+**其他二级页学设置页结构（第一批：固定短卡片）。**
+
+## 子代理审查结论
+
+不能把 10 页统一机械套成 `SettingsSection + SettingGroup`——
+**长动态列表必须保留逐条 Lazy 语义**（SettingGroup 内部是普通 Column，
+整组塞一个 Lazy item 会失去逐条懒组合、key、animateItem）。
+
+**可安全复用的是固定短卡片的 `SettingGroup(rows)`**。
+
+## 本批改动（零业务变化）
+
+| 页面 | 改动 |
+|---|---|
+| **SiteSettingsScreen** | 4 个 `SwitchPreference` + 3 条手写分隔线 → `SettingGroup(rows)` |
+| **SiteRulesScreen** | 导入/导出 2 个 `AllegroRow` + 1 条分隔线 → `SettingGroup(rows)` |
+
+两处都是**固定短内容**，没有 Lazy 性能回退；现有分隔线缩进本来就是 16dp，与 `SettingDivider` 一致。
+
+## 不改的（按审查建议）
+
+- **Bookmarks / Offline / UserScripts**：扁平实体列表，没有分组结构，保持独立卡
+- **History / Downloads**：动态长列表，需 Lazy 兼容设计（后续单页试点）
+- **折叠头部 / 搜索**：不属于本批（`SettingsHeader` 没有 actions 插槽，套用会丢功能）
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 业务逻辑 | 原样保留（只换容器）|
+
+## 请验收
+
+1. 站点设置页的 4 个开关正常显示与切换
+2. 站点规则的导入/导出正常
+3. 视觉与之前一致（圆角、描边、分隔线缩进）
+
 # 1.21.9-beta（深色模式修复）
 
 **修深色模式下顶栏标题变白几乎看不见的问题。**

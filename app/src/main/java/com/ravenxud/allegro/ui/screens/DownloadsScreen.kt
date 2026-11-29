@@ -105,11 +105,7 @@ fun DownloadsScreen(
                                 if (intent != null) {
                                     runCatching { context.startActivity(intent) }
                                 } else {
-                                    Toast.makeText(
-                                        context,
-                                        R.string.download_open_failed,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.download_open_failed)
                                 }
                             },
                             onDelete = {
@@ -140,11 +136,7 @@ fun DownloadsScreen(
                                 if (intent != null) {
                                     runCatching { context.startActivity(intent) }
                                 } else {
-                                    Toast.makeText(
-                                        context,
-                                        R.string.download_open_failed,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.download_open_failed)
                                 }
                             },
                             onDelete = { scope.launch { repository.delete(item.id) } },

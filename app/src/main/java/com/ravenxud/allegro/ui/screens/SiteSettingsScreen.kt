@@ -117,39 +117,50 @@ fun SiteSettingsScreen(
                 }
 
                 Spacer(Modifier.height(Spacing.m))
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
-                        checked = current.javaScript,
-                        onCheckedChange = { value -> update { it.copy(javaScript = value) } },
-                        title = stringResource(R.string.site_js),
-                        summary = stringResource(R.string.site_js_summary),
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                    SwitchPreference(
-                        checked = current.images,
-                        onCheckedChange = { value -> update { it.copy(images = value) } },
-                        title = stringResource(R.string.site_images),
-                        summary = stringResource(R.string.site_images_summary),
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                    SwitchPreference(
-                        checked = current.desktopUa,
-                        onCheckedChange = { value -> update { it.copy(desktopUa = value) } },
-                        title = stringResource(R.string.site_desktop),
-                        summary = stringResource(R.string.site_desktop_summary),
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                    SwitchPreference(
-                        checked = !adBlockPaused,
-                        onCheckedChange = { value ->
-                            adBlock.setSiteAllowed(host, !value)
-                            version++
-                            if (host == controller.currentHost()) controller.reload()
+                // 1.21.10-P2-1：**开关组改用 SettingGroup**（设置页模板）。
+                // 原来手写 4 个 SwitchPreference + 3 条 HorizontalDivider →
+                // 现在数据驱动 rows，自动分隔线、统一圆角/描边。
+                com.ravenxud.allegro.ui.screens.settings.SettingGroup(
+                    modifier = Modifier.fillMaxWidth(),
+                    rows = listOf(
+                        {
+                            SwitchPreference(
+                                checked = current.javaScript,
+                                onCheckedChange = { value -> update { it.copy(javaScript = value) } },
+                                title = stringResource(R.string.site_js),
+                                summary = stringResource(R.string.site_js_summary),
+                            )
                         },
-                        title = stringResource(R.string.site_adblock),
-                        summary = stringResource(R.string.site_adblock_summary),
-                    )
-                }
+                        {
+                            SwitchPreference(
+                                checked = current.images,
+                                onCheckedChange = { value -> update { it.copy(images = value) } },
+                                title = stringResource(R.string.site_images),
+                                summary = stringResource(R.string.site_images_summary),
+                            )
+                        },
+                        {
+                            SwitchPreference(
+                                checked = current.desktopUa,
+                                onCheckedChange = { value -> update { it.copy(desktopUa = value) } },
+                                title = stringResource(R.string.site_desktop),
+                                summary = stringResource(R.string.site_desktop_summary),
+                            )
+                        },
+                        {
+                            SwitchPreference(
+                                checked = !adBlockPaused,
+                                onCheckedChange = { value ->
+                                    adBlock.setSiteAllowed(host, !value)
+                                    version++
+                                    if (host == controller.currentHost()) controller.reload()
+                                },
+                                title = stringResource(R.string.site_adblock),
+                                summary = stringResource(R.string.site_adblock_summary),
+                            )
+                        },
+                    ),
+                )
 
                 Spacer(Modifier.height(Spacing.m))
                 Card(modifier = Modifier.fillMaxWidth()) {

@@ -92,19 +92,26 @@ fun SiteRulesScreen(
                 modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
             )
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                AllegroRow(
-                    title = stringResource(R.string.rules_export),
-                    summary = stringResource(R.string.rules_export_summary),
-                    onClick = onExport,
-                )
-                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                AllegroRow(
-                    title = stringResource(R.string.rules_import),
-                    summary = stringResource(R.string.rules_import_summary),
-                    onClick = onImport,
-                )
-            }
+            // 1.21.10-P2-1：导入导出改用 SettingGroup（设置页模板），自动分隔线
+            com.ravenxud.allegro.ui.screens.settings.SettingGroup(
+                modifier = Modifier.fillMaxWidth(),
+                rows = listOf(
+                    {
+                        AllegroRow(
+                            title = stringResource(R.string.rules_export),
+                            summary = stringResource(R.string.rules_export_summary),
+                            onClick = onExport,
+                        )
+                    },
+                    {
+                        AllegroRow(
+                            title = stringResource(R.string.rules_import),
+                            summary = stringResource(R.string.rules_import_summary),
+                            onClick = onImport,
+                        )
+                    },
+                ),
+            )
 
             Spacer(Modifier.height(Spacing.m))
             Text(

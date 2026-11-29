@@ -235,11 +235,7 @@ fun AboutScreen(
                                         if (com.ravenxud.allegro.util.LogExporter.copyToClipboard(context)) {
                                             com.ravenxud.allegro.ui.components.AllegroToast.show("已复制日志")
                                         } else {
-                                            Toast.makeText(
-                                                context,
-                                                R.string.settings_diag_empty,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
+                                            com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.settings_diag_empty)
                                         }
                                     },
                                 )
@@ -249,12 +245,8 @@ fun AboutScreen(
                                     title = "保存日志到「下载」目录",
                                     onClick = {
                                         val name = com.ravenxud.allegro.util.LogExporter.saveToDownloads(context)
-                                        Toast.makeText(
-                                            context,
-                                            if (name != null) "已保存到下载：$name"
-                                            else resources.getString(R.string.settings_diag_empty),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(if (name != null) "已保存到下载：$name"
+                                            else resources.getString(R.string.settings_diag_empty))
                                     },
                                 )
                             },

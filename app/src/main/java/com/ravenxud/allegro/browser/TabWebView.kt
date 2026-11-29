@@ -239,11 +239,7 @@ class TabWebView @JvmOverloads constructor(
                     context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess
                 if (!opened) {
-                    android.widget.Toast.makeText(
-                        context,
-                        com.ravenxud.allegro.R.string.link_open_external_failed,
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
+                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, com.ravenxud.allegro.R.string.link_open_external_failed)
                 }
                 return true
             }
