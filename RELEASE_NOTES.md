@@ -1,3 +1,35 @@
+# 1.21.12-beta（P2-1 第二批）
+
+**其他二级页学设置页结构（第二批：WebDav + TabGroups）。**
+
+## 本批改动
+
+| 页面 | 改动 |
+|---|---|
+| **WebDavScreen** | 表单卡（4 个 `Field` + 3 条分隔线）→ `SettingGroup(rows)` |
+| **TabGroupsScreen** | 创建卡（TextField + 1 条分隔线 + 创建行）→ `SettingGroup(rows)` |
+
+两处都是**固定短内容**，没有 Lazy 性能回退。
+
+## 跳过的（按审查建议）
+
+- **WebDav 操作卡**：嵌套 lambda 复杂（`scope.launch { ... }` 内还有 fold），
+  自动替换会破坏结构，**保持原样**（功能正常）
+- **动态长列表**（History/Downloads）：需 Lazy 兼容设计，后续单页试点
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. WebDAV 的 4 个输入框正常
+2. 标签组的创建卡正常
+3. 视觉与之前一致
+
 # 1.21.11-beta（P2-1 第一批）
 
 **其他二级页学设置页结构（第一批：固定短卡片）。**

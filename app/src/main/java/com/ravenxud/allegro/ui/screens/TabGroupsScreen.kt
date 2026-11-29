@@ -79,37 +79,42 @@ fun TabGroupsScreen(
 
             // 注意：ArrowPreference 是整行的偏好组件，放进 Row 里会被压成 0 宽 → 点了没反应。
             // 这里改成"输入框 + 分隔线 + 整行按钮"的纵向结构。
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    androidx.compose.foundation.layout.Box(Modifier.padding(Spacing.m)) {
-                        TextField(
-                            value = input.value,
-                            onValueChange = { input.value = it },
-                            singleLine = true,
-                            label = stringResource(R.string.groups_name_hint),
-                            useLabelAsPlaceholder = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                    AllegroRow(
-                        title = stringResource(R.string.groups_create),
-                        summary = stringResource(R.string.groups_create_summary),
-                        onClick = {
-                            val name = input.value.trim()
-                            if (name.isEmpty()) {
-                                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.groups_name_required)
-                            } else {
-                                scope.launch {
-                                    controller.createTabGroup(name)
-                                    input.value = ""
-                                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.groups_created)
+            // 1.21.12-P2-1：创建卡改用 SettingGroup（设置页模板），自动分隔线
+            com.ravenxud.allegro.ui.screens.settings.SettingGroup(
+                modifier = Modifier.fillMaxWidth(),
+                rows = listOf(
+                    {
+                        androidx.compose.foundation.layout.Box(Modifier.padding(Spacing.m)) {
+                            TextField(
+                                value = input.value,
+                                onValueChange = { input.value = it },
+                                singleLine = true,
+                                label = stringResource(R.string.groups_name_hint),
+                                useLabelAsPlaceholder = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    },
+                    {
+                        AllegroRow(
+                            title = stringResource(R.string.groups_create),
+                            summary = stringResource(R.string.groups_create_summary),
+                            onClick = {
+                                val name = input.value.trim()
+                                if (name.isEmpty()) {
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.groups_name_required)
+                                } else {
+                                    scope.launch {
+                                        controller.createTabGroup(name)
+                                        input.value = ""
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.groups_created)
+                                    }
                                 }
-                            }
-                        },
-                    )
-                }
-            }
+                            },
+                        )
+                    },
+                ),
+            )
 
             Spacer(Modifier.height(Spacing.m))
             Text(
