@@ -1415,8 +1415,12 @@ fun BrowserScreen(
         tabsFullShot = null
         tabsFullShotTabId = null
         shotSeq.intValue++
-        contentAlpha = 0f    // 与卸载同帧：新页面从透明开始
-        contentFadeKey++     // 触发淡入
+        // 1.20.0：**起始 alpha 从 0 → 0.75**。
+        //
+        // alpha=0 时 WebView 完全透明 → 露出窗口白色背景 → 用户抓到"纯白一屏"。
+        // 0.75 起步：既保留淡入的柔和感，又不会露出空白背景。
+        contentAlpha = 0.75f
+        contentFadeKey++
     }
 
     TabSwitcherOverlay(

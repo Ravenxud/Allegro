@@ -870,7 +870,9 @@ private fun TabGrid(
         //   1) 用面板打开时预渲染好的 newTabPreview 作为背景（"新标签页"的样子）
         //   2) 从按钮矩形 → 全屏的形变（layout 插值，不是缩放）
         //   3) 起点带**模糊 + 暗化 + 轻微下沉**，随进度恢复到清晰、明亮、满屏
-        if (revealP >= 0f && newTabPreview != null) {
+        // 1.20.0：**预览图为 null 时也要有动画**（回退纯色）。
+        // 原来 `&& newTabPreview != null` 会让低内存/无快照场景完全没有扩散效果。
+        if (revealP >= 0f) {
             val p = revealP
             Box(
                 Modifier
@@ -899,15 +901,19 @@ private fun TabGrid(
                         clip = true
                     },
             ) {
-                // 背景：新标签页预览（起点模糊，逐渐清晰）
-                Image(
-                    bitmap = newTabPreview.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur((22.dp * (1f - p)).coerceAtLeast(0.dp)),
-                    contentScale = ContentScale.Crop,
-                )
+                // 背景：新标签页预览（起点模糊，逐渐清晰）；无图时用面板底色兜底
+                if (newTabPreview != null) {
+                    Image(
+                        bitmap = newTabPreview.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur((22.dp * (1f - p)).coerceAtLeast(0.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Box(Modifier.matchParentSize().background(MiuixTheme.colorScheme.surface))
+                }
                 // 暗化下沉：起点压暗，逐渐提亮
                 Box(
                     Modifier
@@ -1088,7 +1094,15 @@ private fun TabCard(
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .graphicsLayer { alpha = (-offsetX / dismissWidth).coerceIn(0f, 1f) }
+                            // 1.20.0：**加 2px 阈值**——回位后 offsetX 的浮点残余会让 alpha 略大于 0，
+                            // 红色底/垃圾桶会"依然在"。现在小于 2px 直接判为 0。
+                            .graphicsLayer {
+                                alpha = if (offsetX < -2f) {
+                                    (-offsetX / dismissWidth).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                            }
                             .background(MiuixTheme.colorScheme.error.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.CenterEnd,
                     ) {

@@ -25,7 +25,14 @@ import java.io.File
 class PreviewCache(context: Context) {
 
     companion object {
-        const val MAX_PREVIEW = 8
+        /**
+         * 1.20.0：**上限 8 → 48**。
+         *
+         * 原来 8 张：标签超过 8 个，或来回切页面时，最早的预览会被 LRU 淘汰，
+         * `onEvicted` 还会清掉 TabState 里的引用 → **卡片变成空白**（用户反馈的现象）。
+         * 48 张足够覆盖正常使用（480 宽 WebP 约 100KB，48 张约 5MB）。
+         */
+        const val MAX_PREVIEW = 48
         private const val MAX_DISK = 30
         private const val DISK_QUALITY = 80
     }
