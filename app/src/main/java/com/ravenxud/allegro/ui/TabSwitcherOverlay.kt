@@ -360,7 +360,18 @@ fun TabSwitcherOverlay(
         //
         // 原来只在 `!visible && dismissed` 时移除，但转场结束时 visible=true、dismissed=false
         // → 快照永远留着。现在：进度到 1 时立即移除。
-        if (flightBmp != null && screenWidth > 0f && progressProvider() < 0.999f) {
+        // 1.18.0：**方向感知的显示条件**。
+        //
+        // 原来 `progressProvider() < 0.999f` 在**关闭时**失效：
+        // 关闭起点 progress = 1.0 → `1.0 < 0.999` 为 false → 飞行图前几帧不渲染
+        // → 直接看到网页，**放大方向没有圆角过渡**（你反馈的问题）。
+        //
+        // 现在：
+        //   - 打开中（visible=true, p<1）   → 显示（缩小 + 圆角 0→20dp）
+        //   - 打开完成（visible=true, p=1） → 移除（让卡片接管，避免快照钉在原位）
+        //   - 关闭中（visible=false）       → 显示（放大 + 圆角 20dp→0，动画完整）
+        //   - 关闭完成（dismissed）         → 整个组件已 return，自然移除
+        if (flightBmp != null && screenWidth > 0f && !(visible && progressProvider() >= 0.999f)) {
             val flightDir = remember { floatArrayOf(0f, 1f) }
             // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
             // 否则 TITLE/SITE 排序时会飞到错卡上。
