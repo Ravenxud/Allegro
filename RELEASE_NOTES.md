@@ -1,3 +1,87 @@
+# 1.30.0-beta（Canvas 形变绘制器泛化）
+
+**把 1.29 的专用 `CanvasFlightImage` 抽象成通用的 `CanvasMorphImage`，两处动画复用。**
+
+## 通用组件 `CanvasMorphImage`
+
+```kotlin
+CanvasMorphImage(
+    image: ImageBitmap?,          // null 时用 fallbackColor 填色
+    progress: () -> Float,        // draw 阶段读，不触发重组
+    from: () -> Rect,             // 起始矩形
+    to: () -> Rect,               // 结束矩形
+    fromCorner: Dp, toCorner: Dp, // 圆角插值
+    cornerCurve: (Float) -> Float,// 圆角缓动曲线
+    mode: MorphScaleMode,         // Crop / Fit / FillBounds
+    blurDp: () -> Float,          // 模糊（draw 阶段读）
+    darkenAlpha: () -> Float,     // 压暗（draw 阶段读）
+    fallbackColor: Color,
+)
+```
+
+### 设计要点
+
+| 设计 | 为什么 |
+|---|---|
+| **所有动态量都是 lambda** | 进度/矩形/模糊/压暗在 draw 阶段才求值 → 动画期间**零重组** |
+| **布局恒定（fillMaxSize）** | 不 measure、不 layout，只有 draw |
+| **缩放模式可配** | `Crop` 等比填满裁切（只裁不拉伸）/ `Fit` / `FillBounds` |
+| **圆角曲线可配** | 飞行转场用 smoothstep，揭示动画用线性——两者原本就不同 |
+| **image 可空 + fallbackColor** | 「没有截图也要有形变动画」的场景 |
+| **模糊半径 0 时不建 RenderEffect** | 避免无意义的整层离屏 |
+
+## 两处落地
+
+### ① 标签页飞行转场（1.29 已有，改为复用通用组件）
+
+| 参数 | 值 |
+|---|---|
+| 矩形 | 全屏 → 卡片矩形（线性插值）|
+| 圆角 | 0 → 20dp（**smoothstep**）|
+| 缩放 | `Crop` |
+| 模糊/压暗 | 无 |
+
+### ② 新建标签揭示动画（本轮新转换）
+
+| 参数 | 值 |
+|---|---|
+| 矩形 | 按钮矩形 → 全屏 |
+| 圆角 | 26dp → 0（**线性**，与原实现一致）|
+| 缩放 | `Crop` |
+| 模糊 | 22dp → 0，**量化到 6dp 一档** |
+| 压暗 | 0.45 → 0 |
+| 无图兜底 | 面板底色（`surface`）|
+
+**这一处原来也用 `Modifier.layout` 每帧改尺寸**（420ms 内 20+ 次 measure/layout），
+现在同样变成「布局恒定 + 只重绘」。
+
+## 顺带的性能修正
+
+揭示动画的 `if (revealP >= 0f)` 原来在**组合期直接读 `revealP`**——
+revealP 在动画期间每帧变化 → 整个揭示块每帧重组。
+现在改用 `derivedStateOf` 只读一个**布尔**，进度在 draw 阶段读。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 视觉变化 | **应该没有**（参数逐项对齐原实现）|
+| 真机测试 | ⚠️ 无 adb |
+
+## 请重点验收
+
+1. **标签面板打开/关闭** —— 与 1.29.1 一致（飞行转场换了实现方式）
+2. **新建标签的扩散动画** —— 从按钮扩散到全屏，起点模糊+压暗，逐渐清晰
+   - **重点**：模糊是否自然（量化到 6dp 一档）
+   - **重点**：圆角是否从 26dp 平滑收到 0
+3. **低内存/无截图时**新建标签 —— 应该是纯色扩散，不能完全没动画
+
+## 回退
+
+`Allegro-1.29.1-beta-debug.apk`
+
 # 1.29.1-beta（Canvas 转场固化 + 标签面板继续优化）
 
 **1.29.0-canary 真机验证通过 → Canvas 成为唯一飞行转场实现，并继续压剩余热点。**

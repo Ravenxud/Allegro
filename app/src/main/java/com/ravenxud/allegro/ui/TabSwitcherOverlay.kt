@@ -358,7 +358,9 @@ fun TabSwitcherOverlay(
                 gridState = gridState,
                 cardWidthPx = cardWidthPx,
                 cardHeightPx = cardHeightPx,
-                onMove = onMove,
+
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,                onMove = onMove,
                 onSelect = onSelect,
                 onClose = { id ->
                     if (!closingIds.contains(id)) {
@@ -470,12 +472,16 @@ fun TabSwitcherOverlay(
             val flightImg = androidx.compose.runtime.remember(flightBmp) {
                 flightBmp.asImageBitmap()
             }
-            com.ravenxud.allegro.ui.motion.CanvasFlightImage(
+            // 1.30.0：改用**通用** CanvasMorphImage（矩形插值 + clipPath + Crop 绘制）
+            com.ravenxud.allegro.ui.motion.CanvasMorphImage(
                 image = flightImg,
                 progress = { pp() },
-                screenWidth = screenWidth,
-                screenHeight = screenHeight,
-                targetRect = { targetRect },
+                from = { androidx.compose.ui.geometry.Rect(0f, 0f, screenWidth, screenHeight) },
+                to = { targetRect },
+                fromCorner = 0.dp,
+                toCorner = 20.dp,
+                // 默认 cornerCurve 就是 smoothStepCurve（与原来圆角缓动一致）
+                mode = com.ravenxud.allegro.ui.motion.MorphScaleMode.Crop,
             )
         }
 
@@ -573,6 +579,9 @@ private fun TabGrid(
     gridState: LazyGridState,
     cardWidthPx: Float,
     cardHeightPx: Float,
+    /** 1.30.0：揭示动画终点需要屏幕尺寸（Canvas 版在 draw 前就要算出终点矩形）。 */
+    screenWidth: Float = 0f,
+    screenHeight: Float = 0f,
     closingIds: List<String> = emptyList(),
     menuTabId: String?,
     onMenuDismiss: () -> Unit,
@@ -902,72 +911,40 @@ private fun TabGrid(
         //   3) 起点带**模糊 + 暗化 + 轻微下沉**，随进度恢复到清晰、明亮、满屏
         // 1.20.0：**预览图为 null 时也要有动画**（回退纯色）。
         // 原来 `&& newTabPreview != null` 会让低内存/无快照场景完全没有扩散效果。
-        if (revealP >= 0f) {
-            val p = revealP
-            Box(
-                Modifier
-                    .layout { measurable, constraints ->
-                        val W = constraints.maxWidth.toFloat()
-                        val H = constraints.maxHeight.toFloat()
-                        val end = androidx.compose.ui.geometry.Rect(0f, 0f, W, H)
-                        val start = revealRect.takeIf { it.width > 0f } ?: end
-                        fun mix(a: Float, b: Float): Float = a + (b - a) * p
-                        val l = mix(start.left, end.left)
-                        val t = mix(start.top, end.top)
-                        val r = mix(start.right, end.right)
-                        val b = mix(start.bottom, end.bottom)
-                        val iw = (r - l).toInt().coerceAtLeast(1)
-                        val ih = (b - t).toInt().coerceAtLeast(1)
-                        layout(iw, ih) {
-                            measurable.measure(
-                                androidx.compose.ui.unit.Constraints.fixed(iw, ih),
-                            ).place(l.toInt(), t.toInt())
-                        }
-                    }
-                    .graphicsLayer {
-                        // 圆角：按钮的 26dp → 全屏 0
-                        val corner = (26f + (0f - 26f) * p) * density
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
-                        clip = true
-                    },
-            ) {
-                // 背景：新标签页预览（起点模糊，逐渐清晰）；无图时用面板底色兜底
-                if (newTabPreview != null) {
-                    // 1.29.1 性能：**模糊半径量化到 6dp 一档**。
-                    // `Modifier.blur` 在 Android 12+ 是 RenderEffect，
-                    // 半径每变一点都要**重建整个 RenderEffect**；
-                    // 420ms 的揭示动画按帧变化 = 20+ 次重建，是这一段最贵的开销。
-                    // 量化后只重建 4 次，视觉上分辨不出（相邻档位差 6dp 模糊）。
-                    val blurDp = (((22f * (1f - p)) / 6f).toInt() * 6).toFloat()
-                    Image(
-                        bitmap = androidx.compose.runtime.remember(newTabPreview) {
-                            newTabPreview.asImageBitmap()
-                        },
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (blurDp > 0.5f) Modifier.blur(blurDp.dp) else Modifier,
-                            ),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Box(Modifier.matchParentSize().background(MiuixTheme.colorScheme.surface))
-                }
-                // 暗化下沉：起点压暗，逐渐提亮
-                // 1.29.1：改用 drawBehind——alpha 在**绘制阶段**算，不再每帧重组这一层
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .drawBehind {
-                            drawRect(
-                                androidx.compose.ui.graphics.Color.Black.copy(
-                                    alpha = 0.45f * (1f - p),
-                                ),
-                            )
-                        },
-                )
+        // 1.30.0：**揭示动画改用通用 CanvasMorphImage**（原来用 Modifier.layout 每帧改尺寸）。
+        //
+        // 组合期只读一个**布尔**（是否在揭示中），进度在 draw 阶段读 →
+        // 420ms 的动画期间**不重组、不 measure**，只有重绘。
+        val revealVisible by androidx.compose.runtime.remember {
+            androidx.compose.runtime.derivedStateOf { revealP >= 0f }
+        }
+        if (revealVisible) {
+            // 起始矩形：按钮位置（拿不到就退化成全屏，等价"没有形变"）
+            val fromRect = revealRect.takeIf { it.width > 0f }
+                ?: androidx.compose.ui.geometry.Rect(0f, 0f, screenWidth, screenHeight)
+            val previewImg = androidx.compose.runtime.remember(newTabPreview) {
+                newTabPreview?.asImageBitmap()
             }
+            com.ravenxud.allegro.ui.motion.CanvasMorphImage(
+                image = previewImg,
+                progress = { revealP },
+                from = { fromRect },
+                to = {
+                    androidx.compose.ui.geometry.Rect(0f, 0f, screenWidth, screenHeight)
+                },
+                // 原实现是**线性**从 26dp 收到 0（不是 smoothstep），保持一致
+                fromCorner = 26.dp,
+                toCorner = 0.dp,
+                cornerCurve = { it },
+                mode = com.ravenxud.allegro.ui.motion.MorphScaleMode.Crop,
+                // 模糊：量化到 6dp 一档（RenderEffect 每变一次都要重建）
+                blurDp = {
+                    (((22f * (1f - revealP)) / 6f).toInt() * 6).toFloat()
+                },
+                // 压暗：0.45 → 0
+                darkenAlpha = { 0.45f * (1f - revealP) },
+                fallbackColor = MiuixTheme.colorScheme.surface,
+            )
         }
       }
     }
