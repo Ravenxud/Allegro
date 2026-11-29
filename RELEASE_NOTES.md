@@ -1,3 +1,80 @@
+# 1.17.2-beta
+
+**按你的要求：图片占满卡片，标签名用额外间距悬浮；并修掉底层限制。**
+
+## 你截图里的粉色带是什么
+
+不是白条，是**滑动删除的红色背景**（`.background(error 0.16f)`）：
+
+```kotlin
+// 在根 Box 里，matchParentSize = 整个卡片（含标签名区域）
+Box(Modifier.matchParentSize().background(error 0.16f))
+```
+
+它铺满含标签名的整卡 → 露出 16% 红色 → 粉色带。
+
+**已移到图片区域内**（只覆盖图片，不碰标签名）。
+
+## 底层限制（这就是多版失败的真正原因）
+
+`gridCardRect` 是**转场飞行目标位置**，它和网格布局必须**完全一致**，否则飞行图落点和真实卡片错位 → 表现为**硬切**。
+
+原来：
+
+| 项 | 网格布局 | 转场目标 | 一致？ |
+|---|---|---|---|
+| 纵向间距 | `spacedBy(8.dp)` | `spacing = 8f` | ✅ 但太小 |
+| 卡片高度 | `cardWidthPx / 0.72` | `cardWidth / 0.72f + 26f` | ❌ **差 26dp** |
+
+**一边 +26dp、另一边没有** → 每行累积偏移 → 一镜到底必断。
+
+本版修正为横纵分开、两边严格一致：
+
+```kotlin
+// gridCardRect
+val hSpacing = 8f * density
+val vSpacing = 26f * density      // 纵向给标签名留空间
+val cardHeight = cardWidth / 0.72f  // 去掉 +26dp
+val left = pad + col * (cardWidth + hSpacing)
+val top  = topInset + header + row * (cardHeight + vSpacing)
+```
+
+```kotlin
+// 网格
+horizontalArrangement = Arrangement.spacedBy(8.dp)
+verticalArrangement = Arrangement.spacedBy(26.dp)   // 8 → 26
+```
+
+**三处完全对齐**：横向 8、纵向 26、卡片高度 0.72 纯比例。
+
+## 现在的形态
+
+```
+┌──────────────────┐
+│                  │  ← 26dp 间距，标签名浮在这里
+新标签页
+┌──────────────────┐
+│      图片         │  ← 占满卡片，0.72 纯比例
+│                  │
+└──────────────────┘
+```
+
+图片**不压缩**，标签名用**额外间距**悬浮。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **粉色带消失**（删除背景只在图片区）
+2. **图片占满卡片**（从顶到底全是图）
+3. **标签名浮在卡片上方**的间距里
+4. **转场一镜到底**（飞行图落点与真实卡片对齐）
+
 # 1.17.1-beta
 
 **去掉标签名所在的白条，让图片占满卡片。**

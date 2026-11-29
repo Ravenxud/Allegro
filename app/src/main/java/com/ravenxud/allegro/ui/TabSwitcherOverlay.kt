@@ -207,7 +207,8 @@ fun TabSwitcherOverlay(
         // 1.14.4 把卡片比例改成屏幕比例（0.46）导致卡片过高、一行占大半屏——方向错了。
         // 正确做法：卡片保持 0.72（大小合适），让**截图按 0.72 裁剪**去匹配卡片。
         val cardRatio = 0.72f
-        val cardHeightPx = cardWidthPx / cardRatio + 26f * density.density
+        // 1.17.2：去掉 +26dp（卡片本体只有图片，标签名浮在间距里）
+        val cardHeightPx = cardWidthPx / cardRatio
 
         // 1) 背景：主题底色 + 淡模糊截图（0.88.1 恢复可靠结构，不挖洞）
         Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
@@ -473,17 +474,19 @@ internal fun gridCardRect(
 ): Rect {
     if (width <= 0) return Rect.Zero
     val pad = 12f * density
-    val spacing = 8f * density
+    // 1.17.2：**横纵间距分开**——纵向 26dp 给悬浮标签名留空间，横向仍 8dp。
+    // 这两处必须与网格的 Arrangement.spacedBy 完全一致，否则转场目标位置错误
+    // → 一镜到底会错位、表现为硬切。这是之前多版失败的底层限制之一。
+    val hSpacing = 8f * density
+    val vSpacing = 26f * density
     val header = (56f + 12f) * density
-    val cardWidth = (width - pad * 2 - spacing) / 2f
-    // 目标矩形只取「预览框」：标题在卡外，若把标题算进来，飞行图会盖住下面的标题
-    // 1.14.9：**加上标题高度 26dp**——cardHeightPx 那边也加了，
-    // 这边不加会让第 2 行起每行偏 26dp（审查发现的不一致）。
-    val cardHeight = cardWidth / 0.72f + 26f * density
+    val cardWidth = (width - pad * 2 - hSpacing) / 2f
+    // 1.17.2：去掉 +26dp——卡片本体只有图片（标签名浮在纵向间距里）
+    val cardHeight = cardWidth / 0.72f
     val row = index / 2
     val col = index % 2
-    val left = pad + col * (cardWidth + spacing)
-    val top = topInset + header + row * (cardHeight + spacing)
+    val left = pad + col * (cardWidth + hSpacing)
+    val top = topInset + header + row * (cardHeight + vSpacing)
     return Rect(left, top, left + cardWidth, top + cardHeight)
 }
 
@@ -621,7 +624,8 @@ private fun TabGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // 1.17.2：纵向 8 → 26dp，给卡片上方的悬浮标签名留空间（不压缩图片）
+                    verticalArrangement = Arrangement.spacedBy(26.dp),
                 ) {
                     val shown = state.tabs.bySort(sort)
                     itemsIndexed(shown, key = { _, it -> it.id }) { index, item ->
@@ -844,21 +848,6 @@ private fun TabCard(
                 )
             },
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(shape)
-                .background(MiuixTheme.colorScheme.error.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Icon(
-                AllegroIcons.Delete,
-                contentDescription = stringResource(R.string.cd_close),
-                modifier = Modifier.padding(end = 20.dp),
-                tint = MiuixTheme.colorScheme.error,
-            )
-        }
-
         // 不用 Surface/Card：它们的默认 elevation 会在卡片外画一圈阴影（截图里的"诡异描边"），
         // 且 Miuix Surface 不吃 shape 参数，圆角会与缩略图不一致。
         Box(
@@ -953,6 +942,23 @@ private fun TabCard(
                         .clipToBounds()
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
+                    // 1.17.2：删除背景放在**图片区域内**（原来在根 Box，matchParentSize 会铺满
+                    // 含标签名的整卡，露出 16% 红色 → 你看到的粉色带）
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(MiuixTheme.colorScheme.error.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Icon(
+                            AllegroIcons.Delete,
+                            contentDescription = stringResource(R.string.cd_close),
+                            modifier = Modifier.padding(end = 20.dp),
+                            tint = MiuixTheme.colorScheme.error,
+                        )
+                    }
+
+
                     // 1.15.5：**选中态淡罩移到最底层**（在 Image 之前）。
                     //
                     // 你反馈"只有蓝框那张（active）完全没 X" → 锁定是 active 分支造成的。
