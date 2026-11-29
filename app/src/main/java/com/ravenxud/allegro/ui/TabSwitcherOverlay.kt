@@ -1065,15 +1065,23 @@ private fun TabCard(
                 // → 标签名画到 item 边界外 → 被 LazyGrid 裁掉（"顶部标题被挡住"）。
                 // 加 20dp 顶部内边距后，标签名落在 item 内，不再被裁。
                 .padding(top = 20.dp)
-                .graphicsLayer {
-                    // 1.20.8：**位移(≤40dp) + 缩小(≤10%) 一起做**。
-                    // 位移很小不会越界 → 不再被 LazyGrid 的 item 边界裁掉（这是"半张卡片"的根因）；
-                    // 缩小负责表达"被拖走"的感觉。
+                // 1.21.0：**位移改用 `offset`，不用 `graphicsLayer`**。
+                //
+                // 真正原因：`graphicsLayer` 会把内容渲染到**离屏图层**，
+                // 图层大小 = 组件大小 → 平移超出图层边界的内容**被裁**
+                // （这就是"卡片左边缘平直、圆角消失"的边界线，与 item 边界无关）。
+                //
+                // 而 `offset` 是布局修饰符，内容在父容器内平移、不建图层、不裁剪。
+                // 位移上限取网格左右 padding（12dp）——正好到达 viewport 边缘，不会越界。
+                .offset {
                     val p = (-offsetX / dismissWidth).coerceIn(0f, 1f)
                     val fade = (1f - closingProgress)
-                    // 1.20.9：位移 18→40dp，更跟手（标签名已不会溢出，多移一点更安全）
-                    translationX = -40.dp.toPx() * p * fade
-                    val sw = 1f - 0.10f * p * fade
+                    IntOffset((-12.dp.toPx() * p * fade).roundToInt(), 0)
+                }
+                .graphicsLayer {
+                    // 缩放仍在 graphicsLayer（缩小不会超出图层边界，不会被裁）
+                    val p = (-offsetX / dismissWidth).coerceIn(0f, 1f)
+                    val sw = 1f - 0.14f * p * (1f - closingProgress)
                     scaleX = sw
                     scaleY = sw
                 }
