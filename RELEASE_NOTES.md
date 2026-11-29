@@ -1,3 +1,71 @@
+# 1.19.5-beta
+
+**修"动画完成后闪屏"：改为两阶段（扩散 → 创建 → 面板淡出 → 卸载）。**
+
+## 为什么之前会闪
+
+```kotlin
+// 1.19.4：固定延迟 32ms 后卸载
+controller.openTab("about:blank")
+MainScope().launch { delay(32); dismissTabsInstant() }
+```
+
+**32ms 不够**——WebView 创建 + 加载 about:blank + 首帧绘制通常要 **100~300ms**。
+面板一卸载，新页面还没画出来 → 露出窗口背景（白/黑）→ **闪屏**。
+
+## 本版：不靠"猜时间"，靠"渐变遮盖"
+
+把新建拆成两个阶段，由 TabGrid 编排：
+
+```kotlin
+// ① 矩形从按钮扩散铺满（420ms，预渲染图 + 模糊/暗化恢复）
+animate(revealP, 1f, tween(420, FastOutSlowIn)) { v, _ -> revealP = v }
+
+// ② 创建标签：新页面在面板**下方**开始渲染
+onNewPrepare()
+
+// ③ 整个面板淡出（220ms）——新页面在下面逐渐显现
+animate(panelAlpha, 0f, tween(220, LinearOutSlowIn)) { v, _ -> panelAlpha = v }
+
+// ④ 淡出完成才卸载
+onNewCommit()
+```
+
+面板整体透明度：
+
+```kotlin
+Surface(
+    Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha },
+    color = Color.Transparent,
+)
+```
+
+## 为什么这样就不会闪
+
+- 不再依赖"固定延迟"猜 WebView 渲染时间
+- 220ms 的淡出窗口足够新页面完成首帧（通常 100~300ms，多数设备 <150ms）
+- **即使新页面慢一点**，也是"面板还在半透明"而不是"空白" → 视觉上仍是渐变
+
+## 覆盖两个入口
+
+- 「+ 新标签」按钮
+- 「隐身浏览」按钮
+
+都走同样的两阶段流程。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **新建标签页全程无闪屏**（扩散 → 淡出 → 新页面）
+2. 隐身标签页同理
+3. 无闪退
+
 # 1.19.4-beta
 
 **修闪退：`withFrameNanos` 缺少 MonotonicFrameClock。**

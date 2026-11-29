@@ -145,8 +145,12 @@ fun TabSwitcherOverlay(
     state: BrowserState,
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
-    onNew: () -> Unit,
-    onNewIncognito: () -> Unit,
+    /** 1.19.5：只创建标签（新页面在面板下方开始渲染），不卸载面板。 */
+    onNewPrepare: () -> Unit,
+    /** 1.19.5：面板淡出完成后卸载。 */
+    onNewCommit: () -> Unit,
+    onNewPrepareIncognito: () -> Unit,
+    onNewCommitIncognito: () -> Unit,
     onReopen: () -> Unit,
     recentClosed: List<com.ravenxud.allegro.data.entity.ClosedTabEntity> = emptyList(),
     onRestoreClosed: (com.ravenxud.allegro.data.entity.ClosedTabEntity) -> Unit = {},
@@ -297,6 +301,10 @@ fun TabSwitcherOverlay(
                 newTabPreview = state.tabs.firstOrNull { it.url == "about:blank" }?.preview
                     ?: fullShot ?: thumb ?: stub,
                 progressProvider = pp,
+                onNewPrepare = onNewPrepare,
+                onNewCommit = onNewCommit,
+                onNewPrepareIncognito = onNewPrepareIncognito,
+                onNewCommitIncognito = onNewCommitIncognito,
                 sort = sort,
                 onOpenRecent = { showRecent = true },
                 onCycleSort = {
@@ -329,8 +337,6 @@ fun TabSwitcherOverlay(
                 onMenuMoveToGroup = { menuTab?.let { onMoveToGroup(it.id) }; menuTab = null },
                 onMenuCopyLink = { keepOpen -> menuTab?.let { onCopyLink(it.url) }; if (!keepOpen) menuTab = null },
                 onMenuClose = { menuTab?.let { onClose(it.id) }; menuTab = null },
-                onNew = onNew,
-                onNewIncognito = onNewIncognito,
                 onReopen = onReopen,
                 onDismiss = onDismiss,
                 onLongPress = { tab ->
@@ -561,8 +567,12 @@ private fun TabGrid(
     onMove: (Int, Int) -> Unit,
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
-    onNew: () -> Unit,
-    onNewIncognito: () -> Unit,
+    /** 1.19.5：只创建标签，不卸载面板（新页面在下方开始渲染）。 */
+    onNewPrepare: () -> Unit,
+    /** 1.19.5：面板淡出完成后卸载。 */
+    onNewCommit: () -> Unit,
+    onNewPrepareIncognito: () -> Unit,
+    onNewCommitIncognito: () -> Unit,
     onReopen: () -> Unit,
     onOpenRecent: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -575,12 +585,19 @@ private fun TabGrid(
     // 1.19.0：**新建标签页的圆形扩散**——从"新标签"按钮位置铺开整个面板。
     // revealP = -1 未激活；0..1 扩散进度。
     var revealP by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
+    // 1.19.5：面板整体透明度——新建时先扩散铺满，再整体淡出，让新页面平滑显现。
+    var panelAlpha by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     // 1.19.1：记录按钮**矩形**（一镜到底要从按钮大小扩展到全屏，不只是中心点）
     var revealRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val revealScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 必须透明：否则这张不透明面会把下面的"模糊页面背景"整块盖住（观感像白闪/遮罩）
-    Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
+    Surface(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = panelAlpha },
+        color = Color.Transparent,
+    ) {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 12.dp)) {
             // 0.87.2：顶栏轻玻璃化——半透明浮层（下面是已有预模糊 stub，不接新 Backdrop），
@@ -738,6 +755,7 @@ private fun TabGrid(
                             if (revealP >= 0f) return@clickable
                             revealP = 0f
                             revealScope.launch {
+                                // ① 矩形从按钮扩散铺满（预渲染图 + 模糊/暗化恢复）
                                 animate(
                                     revealP, 1f,
                                     animationSpec = tween(
@@ -745,13 +763,18 @@ private fun TabGrid(
                                         easing = androidx.compose.animation.core.FastOutSlowInEasing,
                                     ),
                                 ) { v, _ -> revealP = v }
-                                // 1.19.3：**保持遮罩铺满，不清 revealP**。
-                                //
-                                // 之前这里 `revealP = -1f` 会立刻揭掉遮罩，
-                                // 但面板卸载是延迟 2 帧的 → 中间露出面板内容 → 闪屏。
-                                // 现在遮罩保持铺满（盖住面板），
-                                // 等 dismissTabsInstant 卸载整个面板时一起消失，全程无闪。
-                                onNew()
+                                // ② 创建标签：新页面在面板**下方**开始渲染
+                                onNewPrepare()
+                                // ③ 面板整体淡出（220ms）——新页面在下面逐渐显现
+                                animate(
+                                    panelAlpha, 0f,
+                                    animationSpec = tween(
+                                        220,
+                                        easing = androidx.compose.animation.core.LinearOutSlowInEasing,
+                                    ),
+                                ) { v, _ -> panelAlpha = v }
+                                // ④ 淡出完成才卸载，全程渐变、无硬切、无闪
+                                onNewCommit()
                             }
                         }
                         .padding(horizontal = 20.dp),
@@ -781,7 +804,29 @@ private fun TabGrid(
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                         .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.86f))
                         .pressScale()
-                        .clickable(onClick = onNewIncognito)
+                        // 1.19.5：与"新标签"同样的两阶段——扩散 → 创建 → 面板淡出 → 卸载
+                        .clickable {
+                            if (revealP >= 0f) return@clickable
+                            revealP = 0f
+                            revealScope.launch {
+                                animate(
+                                    revealP, 1f,
+                                    animationSpec = tween(
+                                        420,
+                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                    ),
+                                ) { v, _ -> revealP = v }
+                                onNewPrepareIncognito()
+                                animate(
+                                    panelAlpha, 0f,
+                                    animationSpec = tween(
+                                        220,
+                                        easing = androidx.compose.animation.core.LinearOutSlowInEasing,
+                                    ),
+                                ) { v, _ -> panelAlpha = v }
+                                onNewCommitIncognito()
+                            }
+                        }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {

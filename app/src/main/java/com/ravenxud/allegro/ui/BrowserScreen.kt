@@ -1426,31 +1426,19 @@ fun BrowserScreen(
             }
         },
         onClose = { if (!tabsTransitioning()) controller.closeTab(it) },
-        // 1.19.4：新建走"一镜到底 + 延迟卸载"，**修闪退**。
+        // 1.19.5：新建拆成两阶段（由 TabGrid 编排）。
         //
-        // 1.19.3 用了 `withFrameNanos` —— 它需要 MonotonicFrameClock，
-        // 而 `MainScope()`（Dispatchers.Main）没有帧时钟 → **IllegalStateException 闪退**。
-        // 只有 Compose 的 rememberCoroutineScope 才带帧时钟。
+        // 阶段 ①：只创建标签——新页面在面板**下方**开始渲染
+        // 阶段 ②：面板已淡出 → 卸载
         //
-        // 现在改用 `delay`（不依赖帧时钟），等 ~32ms（约 2 帧）让新页面渲染完成再卸载。
-        onNew = {
-            if (!tabsTransitioning()) {
-                controller.openTab("about:blank")
-                kotlinx.coroutines.MainScope().launch {
-                    kotlinx.coroutines.delay(32)   // 约 2 帧，让新 WebView 完成渲染
-                    dismissTabsInstant()
-                }
-            }
+        // 这样即使 WebView 首帧慢（100ms+），也是在面板淡出的 220ms 内完成，
+        // 全程渐变、无空白帧、无闪屏。
+        onNewPrepare = { if (!tabsTransitioning()) controller.openTab("about:blank") },
+        onNewCommit = { dismissTabsInstant() },
+        onNewPrepareIncognito = {
+            if (!tabsTransitioning()) controller.openTab("about:blank", incognito = true)
         },
-        onNewIncognito = {
-            if (!tabsTransitioning()) {
-                controller.openTab("about:blank", incognito = true)
-                kotlinx.coroutines.MainScope().launch {
-                    kotlinx.coroutines.delay(32)
-                    dismissTabsInstant()
-                }
-            }
-        },
+        onNewCommitIncognito = { dismissTabsInstant() },
         onReopen = { if (!tabsTransitioning()) { controller.restoreLastClosed(); showTabs = false } },
         recentClosed = recentClosed,
         onRestoreClosed = { entity ->
