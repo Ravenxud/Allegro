@@ -13,7 +13,14 @@ object Dimens {
     // 1.0.0-P0：间距令牌已统一到 Tokens.kt 的 Spacing（4/8/12/16/24/32）。
     // 本文件只保留布局令牌（PagePadding / TopBar 等）。
 
-    /** 页面左右边距。 */
+    /**
+     * 页面左右边距（12dp）。
+     *
+     * 1.21.2 自查：与 Tokens.kt 新增的 `Spacing.page = 16.dp` 语义重复。
+     * 本值（12dp）是**实际使用中的值**（Settings/About/NavPilot 等 10+ 处引用），
+     * 而 Spacing.page = 16 是计划中的统一目标（HomeScreen 现用 16）。
+     * 两者并存是为了后续 P1 阶段把页面边距统一到 16 时做映射，不要现在删。
+     */
     val PagePadding = 12.dp
 
     /** 分组卡片之间的间距。 */
