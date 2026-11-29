@@ -33,6 +33,17 @@ import kotlin.math.sin
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import com.ravenxud.allegro.ui.theme.Shapes
+import com.ravenxud.allegro.ui.theme.TypeScale
+import top.yukonga.miuix.kmp.basic.Text
 
 /**
  * 1.24.0：**Canvas 交互反馈体系**。
@@ -499,6 +510,210 @@ fun CanvasProgressBar(
                     radius = barH * 2f,
                     center = Offset(fillW, cy),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 1.26.0：**选中态弹簧缩放**。
+ *
+ * 用于 Chip / 标签 / 分段控件：选中时轻微放大并变色，切换时**弹簧过渡**
+ * （不是颜色硬切）。这是最轻的"选中反馈"——不改尺寸、不推布局。
+ *
+ * 返回值：1.0 = 未选中，`selectedScale` = 选中。调用方用于 graphicsLayer。
+ */
+@Composable
+fun rememberSelectScale(
+    selected: Boolean,
+    selectedScale: Float = 1.06f,
+): Float {
+    val s by animateFloatAsState(
+        targetValue = if (selected) selectedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "selectScale",
+    )
+    return s
+}
+
+/**
+ * 1.26.0：**页面头部入场**（标题 + 可选副标题）。
+ *
+ * 二级页打开时，顶栏标题从"下方 8dp + 透明"淡入到位。
+ * 比整页 fadeIn 更精准——只有标题在动，内容交给 [staggerEnter]。
+ */
+@Composable
+fun Modifier.headerEnter(delayMs: Int = 0): Modifier {
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0) kotlinx.coroutines.delay(delayMs.toLong())
+        anim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(320, easing = FastOutSlowInEasing),
+        )
+    }
+    val v = anim.value
+    return this.graphicsLayer {
+        alpha = v
+        translationY = (1f - v) * 8f * density
+    }
+}
+
+/**
+ * 1.26.0：**删除消失动画**（收缩 + 淡出 + 左移）。
+ *
+ * 列表项被删除时，该项先"吸一口气"再收起：
+ *   - 横向缩到 0.92（离场感）
+ *   - 透明度降为 0
+ *   - 高度收拢由 LazyColumn 的 animateItem 负责
+ *
+ * @param removing 是否正在离场（由调用方在 delete 前先置 true，延迟一帧再真删）
+ */
+@Composable
+fun Modifier.removalEffect(removing: Boolean): Modifier {
+    val v by animateFloatAsState(
+        targetValue = if (removing) 1f else 0f,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "removalEffect",
+    )
+    return this.graphicsLayer {
+        alpha = 1f - v
+        scaleX = 1f - 0.08f * v
+        scaleY = 1f - 0.08f * v
+        translationX = -16f * density * v
+    }
+}
+
+/**
+ * 1.26.0：**呼吸强调**（可选中的边框/背景轻微脉动）。
+ *
+ * 用于"当前激活"的卡片：边框透明度在 0.20↔0.42 之间缓慢起伏，
+ * 让用户一眼知道"就是这个"。幅度很小，不抢内容。
+ *
+ * 返回 alpha 值（0..1），调用方用于边框/背景。
+ */
+@Composable
+fun rememberBreathingAlpha(
+    active: Boolean,
+    min: Float = 0.20f,
+    max: Float = 0.42f,
+    periodMs: Int = 2200,
+): Float {
+    val transition = rememberInfiniteTransition(label = "breathing")
+    val raw by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(periodMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "breathingRaw",
+    )
+    return if (active) min + (max - min) * raw else 0f
+}
+
+/**
+ * 1.26.0：**分段控件**（Canvas 弹性滑块）。
+ *
+ * 用于少量互斥选项（语言、模式、排序…）：一个**实体滑块**在选项之间弹性移动，
+ * 选中项文字颜色同步过渡（不是两套样式硬切）。
+ *
+ * 为什么用 Canvas 画滑块：
+ *   - 滑块要"移动中变宽、停下回弹"（橡皮筋），用 Box + width 动画会每帧 measure
+ *   - Canvas 里只是 drawRoundRect 的参数变化，零布局
+ *
+ * @param selected 当前选中索引
+ * @param labels 选项文案
+ */
+@Composable
+fun CanvasSegmentedControl(
+    selected: Int,
+    labels: List<String>,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Float = 36f,
+) {
+    if (labels.isEmpty()) return
+    val n = labels.size
+    // 弹性位置
+    val pos by animateFloatAsState(
+        targetValue = selected.toFloat(),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "segPos",
+    )
+    val sliderColor = MiuixTheme.colorScheme.primary
+    val trackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val activeTextColor = MiuixTheme.colorScheme.onPrimary
+    val inactiveTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val h = height.dp
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val hPx = with(density) { h.toPx() }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(h)
+            .clip(Shapes.Capsule)
+            .background(trackColor),
+    ) {
+        // 滑块（Canvas 画在底层）
+        Canvas(Modifier.matchParentSize()) {
+            val cell = size.width / n
+            // 移动中变宽：离目标越远越宽（速度感）
+            val remaining = kotlin.math.abs(pos - selected)
+            val baseW = cell - 4.dp.toPx()
+            val w = baseW * (1f - remaining * 0.18f)
+            val cx = cell * pos + cell / 2f
+            val top = (size.height - hPx + 8.dp.toPx()) / 2f
+            drawRoundRect(
+                color = sliderColor,
+                topLeft = Offset(cx - w / 2f, top),
+                size = Size(w, hPx - 8.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(hPx / 2f),
+            )
+        }
+        // 文字层（等宽铺满）
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(h)) {
+            labels.forEachIndexed { i, label ->
+                val active = i == selected
+                // 文字颜色弹簧过渡
+                val textAlpha by animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = tween(180),
+                    label = "segText$i",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        ) { onSelect(i) },
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    // 两层文字叠着，用 alpha 交叉淡入（避免颜色硬切）
+                    Text(
+                        text = label,
+                        fontSize = TypeScale.Caption,
+                        fontWeight = TypeScale.RowWeight,
+                        color = inactiveTextColor,
+                    )
+                    if (textAlpha > 0.01f) {
+                        Text(
+                            text = label,
+                            fontSize = TypeScale.Caption,
+                            fontWeight = TypeScale.RowWeight,
+                            color = activeTextColor.copy(alpha = textAlpha),
+                        )
+                    }
+                }
             }
         }
     }

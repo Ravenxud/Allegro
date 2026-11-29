@@ -40,6 +40,8 @@ import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ravenxud.allegro.ui.motion.staggerEnter
 
 /**
  * 隐私报告：本机拦截总数 + 按域名 Top 榜 + 本地隐藏规则管理。
@@ -122,8 +124,14 @@ fun PrivacyReportScreen(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                items(stats, key = { it.first }) { (host, count) ->
-                    Card(modifier = Modifier.fillMaxWidth().animateItem()) {
+                // 1.26.0：逐项错峰入场
+                itemsIndexed(stats, key = { _, it -> it.first }) { idx, (host, count) ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                            .staggerEnter(idx, stats.size),
+                    ) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
                             verticalAlignment = Alignment.CenterVertically,

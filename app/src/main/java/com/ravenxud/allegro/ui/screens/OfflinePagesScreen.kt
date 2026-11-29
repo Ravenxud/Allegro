@@ -41,6 +41,11 @@ import java.util.Date
 import java.util.Locale
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ravenxud.allegro.ui.motion.staggerEnter
+import com.ravenxud.allegro.ui.motion.removalEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 /** 离线页面列表。 */
 @Composable
@@ -53,6 +58,9 @@ fun OfflinePagesScreen(
     var version by remember { mutableStateOf(0) }
     val items = remember(version) { load() }
     val formatter = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    // 1.26.0：**删除消失动画**——先标记"正在离场"，260ms 后再真删
+    val removingIds = remember { mutableStateOf<Set<String>>(emptySet()) }
+    val scope = rememberCoroutineScope()
 
     ScreenScaffold(contentUnderBar = true, title = stringResource(R.string.offline_title), onBack = onBack) { modifier ->
         if (items.isEmpty()) {
@@ -67,11 +75,14 @@ fun OfflinePagesScreen(
                 modifier = modifier.padding(horizontal = Spacing.page),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
-                items(items, key = { it.id }) { entry ->
+                // 1.26.0：逐项错峰入场
+                itemsIndexed(items, key = { _, it -> it.id }) { idx, entry ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateItem()
+                            .staggerEnter(idx, items.size)
+                            .removalEffect(entry.id in removingIds.value)
                             .pressScale()
                             .clickable { onOpen(entry.fileName) },
                     ) {
@@ -94,8 +105,14 @@ fun OfflinePagesScreen(
                                 )
                             }
                             IconButton(onClick = {
-                                onDelete(entry.id)
-                                version++
+                                // 1.26.0：先播消失动画，再真删
+                                removingIds.value = removingIds.value + entry.id
+                                scope.launch {
+                                    kotlinx.coroutines.delay(260)
+                                    onDelete(entry.id)
+                                    removingIds.value = removingIds.value - entry.id
+                                    version++
+                                }
                             }) {
                                 Icon(AllegroIcons.Close, null)
                             }

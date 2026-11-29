@@ -1180,10 +1180,17 @@ private fun TabCard(
                     // 虽然很淡，但它确实是 active 独有的额外一层。
                     // 现在拆开：淡罩放在最底层（绝不遮挡），描边仍留在最上层。
                     if (active) {
+                        // 1.26.0：**呼吸强调**——当前标签的淡罩透明度缓慢起伏，
+                        // 让"哪张是当前的"一眼可见（原来静态 6% 太弱）
+                        val breatheAlpha = com.ravenxud.allegro.ui.motion.rememberBreathingAlpha(
+                            active = true,
+                            min = 0.05f,
+                            max = 0.11f,
+                        )
                         Box(
                             Modifier
                                 .matchParentSize()
-                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.06f)),
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = breatheAlpha)),
                         )
                     }
 

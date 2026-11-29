@@ -51,6 +51,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ravenxud.allegro.ui.motion.staggerEnter
 
 /** 用户脚本管理：安装（URL / 粘贴）、启用开关、删除。 */
 @Composable
@@ -88,10 +90,13 @@ fun UserScriptsScreen(
                 modifier = modifier.padding(horizontal = Spacing.page),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
-                items(scripts, key = { it.id }) { script ->
+                // 1.26.0：逐项错峰入场
+                itemsIndexed(scripts, key = { _, it -> it.id }) { idx, script ->
                     ScriptRow(
                         script = script,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier
+                            .animateItem()
+                            .staggerEnter(idx, scripts.size),
                         onToggle = { enabled ->
                             store.setEnabled(script.id, enabled)
                             version++

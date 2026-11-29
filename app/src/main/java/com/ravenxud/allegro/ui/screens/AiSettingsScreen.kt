@@ -177,20 +177,14 @@ fun AiSettingsScreen(
                                 stringResource(R.string.ai_target_lang),
                                 fontSize = TypeScale.Caption,
                             )
-                            androidx.compose.foundation.layout.Row(
-                                Modifier.fillMaxWidth().padding(top = Spacing.xs),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                            ) {
-                                listOf("zh" to "中文", "en" to "English", "ja" to "日本語", "ko" to "한국어")
-                                    .forEach { (code, label) ->
-                                        val active = targetLang == code
-                                        com.ravenxud.allegro.ui.design.PillButton(
-                                            text = label,
-                                            primary = active,
-                                            onClick = { settings.setAiTargetLang(code) },
-                                        )
-                                    }
-                            }
+                            // 1.26.0：**Canvas 分段控件**（弹性滑块 + 文字交叉淡入）
+                            val langCodes = listOf("zh", "en", "ja", "ko")
+                            com.ravenxud.allegro.ui.motion.CanvasSegmentedControl(
+                                selected = langCodes.indexOf(targetLang).coerceAtLeast(0),
+                                labels = listOf("中文", "English", "日本語", "한국어"),
+                                onSelect = { idx -> settings.setAiTargetLang(langCodes[idx]) },
+                                modifier = Modifier.padding(top = Spacing.xs),
+                            )
                         }
                     },
                 ),

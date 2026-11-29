@@ -38,6 +38,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.size
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import androidx.compose.runtime.setValue
+import com.ravenxud.allegro.ui.motion.staggerEnter
+import androidx.compose.foundation.lazy.itemsIndexed
 
 /**
  * 1.22.0-P1：**阅读列表**。
@@ -87,7 +89,14 @@ fun ReadingListScreen(
                 contentPadding = PaddingValues(top = Dimens.TopBar, bottom = Spacing.xl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
-                items(items, key = { it.url }) { entry ->
+                // 1.26.0：逐项错峰入场
+                itemsIndexed(
+                    items,
+                    key = { _, it -> it.url },
+                ) { idx, entry ->
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.staggerEnter(idx, items.size),
+                    ) {
                     ReadingRow(
                         entry = entry,
                         onOpen = {
@@ -98,6 +107,7 @@ fun ReadingListScreen(
                         onToggleRead = { scope.launch { repository.setRead(entry.url, !entry.read) } },
                         onDelete = { scope.launch { repository.remove(entry.url) } },
                     )
+                    }
                 }
             }
         }

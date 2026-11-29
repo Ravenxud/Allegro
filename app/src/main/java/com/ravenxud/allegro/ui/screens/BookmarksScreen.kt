@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.ravenxud.allegro.ui.motion.staggerEnter
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** 书签页：文件夹筛选 + 移动/删除 + 导入导出入口（由外层提供）。 */
 @Composable
@@ -249,9 +250,16 @@ private fun FolderChips(
 
 @Composable
 private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
+    // 1.26.0：**选中弹簧**——切换时轻微放大，不是颜色硬切
+    val scale = com.ravenxud.allegro.ui.motion.rememberSelectScale(active)
     Button(
         onClick = onClick,
-        modifier = Modifier.height(36.dp),
+        modifier = Modifier
+            .height(36.dp)
+            .graphicsLayer(
+                scaleX = scale,
+                scaleY = scale,
+            ),
         cornerRadius = 18.dp,
     ) {
         Text(

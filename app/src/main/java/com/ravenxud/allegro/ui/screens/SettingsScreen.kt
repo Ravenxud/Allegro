@@ -59,6 +59,7 @@ import com.ravenxud.allegro.ui.screens.settings.SettingsEmptyHint
 import com.ravenxud.allegro.ui.screens.settings.SettingsHeader
 import com.ravenxud.allegro.ui.screens.settings.SettingsSectionHeader
 import com.ravenxud.allegro.ui.screens.settings.buildSettingsSections
+import com.ravenxud.allegro.ui.motion.staggerEnter
 
 /**
  * 设置页：SmallTopAppBar + Card(BasicComponent) 组件组，
@@ -204,13 +205,15 @@ fun SettingsScreen(
                     }
                 }
 
-                visibleSections.forEach { section ->
+                // 1.26.0：分组**错峰入场**（打开设置页时一组组浮现，不是整片出现）
+                visibleSections.forEachIndexed { sectionIdx, section ->
                     // 1.3.2：加 animateItem——搜索过滤时分组淡入淡出并平滑位移，
                     // 不再"一整片瞬间消失/出现"
                     item(key = "h-${section.title}") {
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .animateItem()
+                                .staggerEnter(sectionIdx, visibleSections.size)
                                 .padding(horizontal = Spacing.page),
                         ) { SettingsSectionHeader(section) }
                     }
@@ -218,6 +221,7 @@ fun SettingsScreen(
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .animateItem()
+                                .staggerEnter(sectionIdx, visibleSections.size, maxDelayMs = 200)
                                 .padding(horizontal = Spacing.page),
                         ) {
                             SettingGroup(

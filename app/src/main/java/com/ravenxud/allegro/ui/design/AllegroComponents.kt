@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.ravenxud.allegro.ui.motion.headerEnter
 
 /** 卡片变体：Solid 实色 / Glass 玻璃（UI 大改 P1）。 */
 enum class AllegroCardVariant { Solid, Glass }
@@ -122,6 +123,8 @@ fun AllegroTopBar(
             Text(
                 text = title,
                 modifier = Modifier
+                    // 1.26.0：标题入场（从下方 8dp 淡入）
+                    .headerEnter()
                     .align(Alignment.Center)
                     .fillMaxWidth()
                     .padding(horizontal = Dimens.CircleButton + Dimens.PagePadding),
