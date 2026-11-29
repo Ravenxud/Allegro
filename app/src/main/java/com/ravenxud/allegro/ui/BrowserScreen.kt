@@ -263,6 +263,17 @@ fun BrowserScreen(
         onDispose { controller.setFindResultListener(null) }
     }
 
+    // 1.22.0 修 S12：**切标签时查找栏重置**（否则计数是旧标签的，且高亮已失效）
+    androidx.compose.runtime.LaunchedEffect(state.activeTabId) {
+        if (findOpen) {
+            findQuery = ""
+            findTotal = 0
+            findActive = 0
+            findPending = false
+            controller.clearFind()
+        }
+    }
+
     // 输入去抖（180ms）：直接 findAllAsync 每个字符都打一次太频繁
     androidx.compose.runtime.LaunchedEffect(findQuery, findOpen) {
         if (!findOpen) return@LaunchedEffect
@@ -1546,6 +1557,13 @@ fun BrowserScreen(
                             // 1.22.0-P2：AI 翻译
                             onAiTranslate = {
                                 showAppMenu = false
+                                // 1.22.0 修 M4：**无痕页不发正文到第三方 AI**
+                                if (controller.state.value.activeTab?.incognito == true) {
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                        context, R.string.ai_incognito_blocked,
+                                    )
+                                    return@AppMenu
+                                }
                                 val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
                                 val sess = com.ravenxud.allegro.di.ServiceLocator.aiSession
                                 if (!ai.isConfigured) {
@@ -1575,6 +1593,13 @@ fun BrowserScreen(
                             // 1.22.0-P2：AI 摘要（结果走二级页）
                             onAiSummary = {
                                 showAppMenu = false
+                                // 1.22.0 修 M4：**无痕页不发正文到第三方 AI**
+                                if (controller.state.value.activeTab?.incognito == true) {
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                        context, R.string.ai_incognito_blocked,
+                                    )
+                                    return@AppMenu
+                                }
                                 val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
                                 val sess = com.ravenxud.allegro.di.ServiceLocator.aiSession
                                 if (!ai.isConfigured) {
@@ -1767,7 +1792,8 @@ fun BrowserScreen(
                 bitmap = captureShot,
                 onDismiss = { captureShot = null },
                 onSave = {
-                    captureShot?.let { bmp ->
+                    val bmp = captureShot ?: return@CapturePreviewSheet
+                    scope.launch {
                         val ok = com.ravenxud.allegro.util.ScreenshotSaver.saveToGallery(context, bmp)
                         com.ravenxud.allegro.ui.components.AllegroToast.show(
                             context,
@@ -1777,10 +1803,14 @@ fun BrowserScreen(
                     }
                 },
                 onShare = {
-                    captureShot?.let { com.ravenxud.allegro.util.ScreenshotSaver.share(context, it) }
+                    val bmp = captureShot ?: return@CapturePreviewSheet
+                    scope.launch {
+                        com.ravenxud.allegro.util.ScreenshotSaver.share(context, bmp)
+                    }
                 },
                 onCopy = {
-                    captureShot?.let { bmp ->
+                    val bmp = captureShot ?: return@CapturePreviewSheet
+                    scope.launch {
                         val ok = com.ravenxud.allegro.util.ScreenshotSaver.copy(context, bmp)
                         com.ravenxud.allegro.ui.components.AllegroToast.show(
                             context,

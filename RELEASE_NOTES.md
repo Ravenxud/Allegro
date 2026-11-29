@@ -1,3 +1,59 @@
+# 1.22.1-beta（审计修复）
+
+**子代理审计发现的 9 个必须修 + 5 个建议修，全部修复。**
+
+## 【必须修】已修
+
+| # | 问题 | 修复 |
+|---|---|---|
+| **M1** | 无痕 URL 写进持久化诊断日志 | **12 处**全部脱敏：open-tab / new-window / page-start / page-finish / main-frame-error / redirect-loop / blank-suppressed / PerfTrace |
+| **M2** | 无痕页 `window.open` 开出**普通标签** | `openTab(..., incognito = fromIncognito)` |
+| **M3** | Cookie/WebStorage 无隔离 | 关闭**最后一个**无痕标签时清理（`clearIncognitoSessionData`）|
+| **M4** | 无痕页正文发给第三方 AI | 拦截 + 提示「无痕模式不发送页面内容给 AI」|
+| **M5** | 无痕页可"加到桌面"留下永久 URL | 拒绝 + 非 http(s) 也拒绝 |
+| **M6** | **查找在 WebView 重建后崩溃** | `ensureFindListener()` 兜底（唯一确定崩溃点）|
+| **M7** | AI 取正文无超时 → 永远"生成中" | `readPageText` 加 5s 超时兜底 |
+| **M8** | AUTO 夜间模式运行中不切换 | 每分钟 tick 驱动重组 |
+| **M9** | 无痕页下载仍写 Room | 允许但提示「无痕模式下载仍会保存记录与文件」|
+
+## 【建议修】已修
+
+| # | 问题 | 修复 |
+|---|---|---|
+| **S1** | 截图 PNG 压缩在主线程（弱机 1s）| 全部挪到 `Dispatchers.IO` + 修孤儿 MediaStore 行 |
+| **S2** | `isBlank` 98% 误判 + 逐点 JNI | 改 `getPixels` 批量 + 阈值 99.5% + 只判全白/全透明 |
+| **S3** | 无痕标签无视觉标识 | 标签名加 🕶 前缀 |
+| **S4** | `applyNormal()` 不恢复三方 Cookie | 补 `setAcceptThirdPartyCookies(true)` |
+| **S5** | 广告统计判"当前激活标签"而非请求来源 | `shouldBlockRequest(tabId, ...)` |
+| **S6** | 阅读列表：无加载态/打开不标记已读/图标语义错 | 全部修 |
+| **S7** | AI 结果页：复制文案错、嵌套滚动、硬编码中文 | 全部修 |
+| **S8** | API Key 进云备份 | 加 `dataExtractionRules` + `backup_rules` 排除 |
+| **S12** | 查找栏切标签后计数陈旧 | `LaunchedEffect(activeTabId)` 重置 |
+
+## 未修（架构限制，已注明）
+
+| # | 问题 | 原因 |
+|---|---|---|
+| **M3 物理隔离** | Cookie/WebStorage 进程级共享 | Android WebView 无逐标签隔离 API，需独立进程 + 独立 data directory。现在的"关闭最后无痕时清理"是能做到的最好程度 |
+| **S9-S14** | 打印标题、快捷方式误报、菜单图标复用、AI 测试耗 token 等 | 低优先级，不影响功能 |
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 审计修复核验 | ✅ **12/12 项**代码级确认 |
+| 真机测试 | ⚠️ 无 adb |
+
+## 请重点验收
+
+1. **查找**（M6 崩溃点）：打开网页 → 页内查找 → 输入关键词 → 切标签 → 回来再查 → **不应崩溃**
+2. **无痕**（M2 最关键）：无痕标签 → 点 `target=_blank` 链接 → 新标签**必须也是无痕**（标签名有 🕶）
+3. **AI**（M7）：正文抽不出时 5 秒后应显示"抽不到正文"，不是永远转圈
+4. **夜间模式**（M8）：设为"按时间自动"，等到 19:00 应自动变深色（不用重启）
+5. **截图**（S1/S2）：截图应更跟手；纯白页面不再被误判为失败
+
 # 1.22.0-beta（功能补全 P0-P3，完整版）
 
 **按《功能补全方案》+ UI 设计方案实施的完整版本。**

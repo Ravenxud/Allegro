@@ -123,10 +123,11 @@ fun AiResultCard(
     }
 }
 
+@Composable
 private fun AiKind.label(): String = when (this) {
-    AiKind.SUMMARY -> "AI 摘要"
-    AiKind.TRANSLATE -> "AI 翻译"
-    AiKind.ANSWER -> "AI 问答"
+    AiKind.SUMMARY -> stringResource(R.string.ai_summary_title)
+    AiKind.TRANSLATE -> stringResource(R.string.menu_ai_translate)
+    AiKind.ANSWER -> stringResource(R.string.ai_kind_answer)
 }
 
 @Composable
@@ -165,10 +166,9 @@ private fun AiContentBody(text: String, truncated: Boolean, modelLabel: String) 
         text = text,
         fontSize = TypeScale.Body,
         lineHeight = TypeScale.Body * 1.5f,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 420.dp)
-            .verticalScroll(rememberScrollState()),
+        // 1.22.0 修 S7：**去掉内层 verticalScroll**。
+        // 外层 AiResultScreen 已经是整页滚动，嵌套滚动会抢手势。
+        modifier = Modifier.fillMaxWidth(),
     )
     if (truncated) {
         Text(

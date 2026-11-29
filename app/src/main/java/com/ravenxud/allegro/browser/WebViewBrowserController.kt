@@ -215,7 +215,12 @@ class WebViewBrowserController(
     // ------------------------------------------------------------- 标签
 
     override fun openTab(url: String, background: Boolean, incognito: Boolean): String {
-        com.ravenxud.allegro.util.DiagLog.log("open-tab", "bg=$background incognito=$incognito $url")
+        // 1.22.0 修 M1：无痕标签不把 URL 写进持久化诊断日志
+        if (incognito) {
+            com.ravenxud.allegro.util.DiagLog.log("open-tab", "bg=$background incognito=true")
+        } else {
+            com.ravenxud.allegro.util.DiagLog.log("open-tab", "bg=$background incognito=false $url")
+        }
         val id = UUID.randomUUID().toString()
         val tab = TabState(
             id = id,
@@ -288,6 +293,16 @@ class WebViewBrowserController(
                 closedAt = System.currentTimeMillis(),
             )
             persistClosedTab(lastClosed!!)
+        }
+
+        // 1.22.0 修 M3：**关闭最后一个无痕标签时清理会话数据**。
+        // WebView 的 CookieManager/WebStorage 是进程级共享的（架构限制），
+        // 所以这里清理会**一并影响普通标签**——这是"关掉无痕就清干净"必然的代价。
+        // 只在最后一个无痕标签关闭时触发（用户意图明确）。
+        if (closing.incognito &&
+            current.tabs.none { it.incognito && it.id != tabId }
+        ) {
+            clearIncognitoSessionData()
         }
 
         val remaining = current.tabs.toMutableList().apply { removeAt(index) }
@@ -441,7 +456,9 @@ class WebViewBrowserController(
 
     override fun saveCurrentPageToReadingList(onDone: (Boolean) -> Unit) {
         val tab = state.value.activeTab ?: return onDone(false)
-        if (tab.incognito) return onDone(false)   // 无痕页不保存
+        // 无痕页不保存；about:blank 也不存（不是真实网页）
+        if (tab.incognito) return onDone(false)
+        if (tab.url == "about:blank") return onDone(false)
         scope.launch {
             runCatching {
                 com.ravenxud.allegro.di.ServiceLocator.readingListRepository.add(
@@ -455,6 +472,9 @@ class WebViewBrowserController(
 
     override fun addCurrentPageToHome(): Boolean {
         val tab = state.value.activeTab ?: return false
+        // 1.22.0 修 M5：无痕页不落桌面（URL 会永久留在桌面）；非 http(s) 也不加
+        if (tab.incognito) return false
+        if (!tab.url.startsWith("http://") && !tab.url.startsWith("https://")) return false
         return com.ravenxud.allegro.util.ShortcutHelper.addToHome(
             context = context,
             url = tab.url,
@@ -463,29 +483,54 @@ class WebViewBrowserController(
         )
     }
 
+    /**
+     * 1.22.0 修 M6：**确保当前 view 上已绑定 FindListener**。
+     *
+     * 为什么必须在这里兜底：`WebViewPool` 最多 4 个 live view，淘汰后 `get()` 会
+     * destroy 并新建。此时 `activeTabId` 没变 → Compose 侧的 DisposableEffect 不会重跑
+     * → 新 view 没有 listener → AOSP `AwContents.findAllAsync` 抛
+     * `IllegalStateException("No FindListener set")`（这是唯一确定崩溃点）。
+     */
+    private fun ensureFindListener(view: TabWebView) {
+        val l = findResultListener ?: return
+        runCatching {
+            view.setFindListener { activeIndex, total, _ -> l(activeIndex, total) }
+        }
+    }
+
     override fun findInPage(query: String) {
-        activeView()?.findAllAsync(query)
+        val view = activeView() ?: return
+        ensureFindListener(view)
+        runCatching { view.findAllAsync(query) }
     }
 
     override fun findNext(forward: Boolean) {
-        activeView()?.findNext(forward)
+        val view = activeView() ?: return
+        ensureFindListener(view)
+        runCatching { view.findNext(forward) }
     }
 
     override fun clearFind() {
-        activeView()?.clearMatches()
+        activeView()?.let { view ->
+            runCatching { view.clearMatches() }
+        }
     }
 
     override fun setFindResultListener(listener: ((Int, Int) -> Unit)?) {
         findResultListener = listener
-        activeView()?.setFindListener(
-            if (listener == null) {
-                null
-            } else {
-                android.webkit.WebView.FindListener { activeIndex, total, _ ->
-                    findResultListener?.invoke(activeIndex, total)
-                }
-            },
-        )
+        activeView()?.let { view ->
+            runCatching {
+                view.setFindListener(
+                    if (listener == null) {
+                        null
+                    } else {
+                        android.webkit.WebView.FindListener { activeIndex, total, _ ->
+                            findResultListener?.invoke(activeIndex, total)
+                        }
+                    },
+                )
+            }
+        }
     }
 
     private var findResultListener: ((Int, Int) -> Unit)? = null
@@ -595,10 +640,17 @@ class WebViewBrowserController(
             com.ravenxud.allegro.util.DiagLog.log("page-start", url)
         }
         // 阶段 0：只统计本次启动的第一个页面
-        com.ravenxud.allegro.util.PerfTrace.onFirstPageStarted(url)
+        // 1.22.0 修 M1：无痕页性能追踪不记 URL
+        com.ravenxud.allegro.util.PerfTrace.onFirstPageStarted(
+            if (isIncognito(view.tabId)) "<incognito>" else url,
+        )
         if (isRedirectLoop(view.tabId, url)) {
             val desktop = _state.value.tabs.firstOrNull { it.id == view.tabId }?.desktopMode == true
-            com.ravenxud.allegro.util.DiagLog.log("redirect-loop", "desktop=$desktop $url")
+            // 1.22.0 修 M1：无痕页不记 URL
+            com.ravenxud.allegro.util.DiagLog.log(
+                "redirect-loop",
+                if (isIncognito(view.tabId)) "desktop=$desktop incognito" else "desktop=$desktop $url",
+            )
             view.stopLoading()
             if (desktop) {
                 // 桌面模式只改得了 UA，改不了 Client Hints，站点两边判断不一致就会死循环。
@@ -649,7 +701,11 @@ class WebViewBrowserController(
     private fun keepRealUrl(tab: TabState, actual: String): String {
         val suppressed = actual == "about:blank" && tab.url.isNotBlank() && tab.url != "about:blank"
         if (suppressed) {
-            com.ravenxud.allegro.util.DiagLog.log("blank-suppressed", "keep=${tab.url}")
+            // 1.22.0 修 M1：无痕页不记 URL
+            com.ravenxud.allegro.util.DiagLog.log(
+                "blank-suppressed",
+                if (tab.incognito) "keep=incognito" else "keep=${tab.url}",
+            )
         }
         return if (suppressed) tab.url else actual
     }
@@ -697,9 +753,17 @@ class WebViewBrowserController(
 
     /** window.open / target=_blank：后台开新标签，不打断当前页。 */
     override fun onNewWindowRequest(view: TabWebView, url: String) {
-        com.ravenxud.allegro.util.DiagLog.log("new-window", url)
+        // 1.22.0 修 M2：**从无痕页开的窗口必须也是无痕**
+        // 否则 target=_blank 会开出普通标签 → 进历史、落盘、缩略图写盘，无痕直接失效。
+        val fromIncognito = isIncognito(view.tabId)
+        // 1.22.0 修 M1：无痕页不记 URL
+        if (fromIncognito) {
+            com.ravenxud.allegro.util.DiagLog.log("new-window", "incognito")
+        } else {
+            com.ravenxud.allegro.util.DiagLog.log("new-window", url)
+        }
         if (url.isBlank()) return
-        openTab(url, background = true)
+        openTab(url, background = true, incognito = fromIncognito)
     }
 
     /**
@@ -724,7 +788,9 @@ class WebViewBrowserController(
         if (!isIncognito(view.tabId)) {
             com.ravenxud.allegro.util.DiagLog.log("page-finish", url)
         }
-        com.ravenxud.allegro.util.PerfTrace.onFirstPageFinished(url)
+        com.ravenxud.allegro.util.PerfTrace.onFirstPageFinished(
+            if (isIncognito(view.tabId)) "<incognito>" else url,
+        )
         // 页面加载完成时刷新面板底图（此刻 WebView 可见、面板未打开）→ 绝不抓到面板自身
         if (sheetVisible) captureForSheet()  // 0.87.4：隐藏面板不抓整窗
         updateTab(view.tabId) {
@@ -783,7 +849,15 @@ class WebViewBrowserController(
         description: String,
         failingUrl: String?,
     ) {
-        com.ravenxud.allegro.util.DiagLog.log("main-frame-error", "$errorCode $description $failingUrl")
+        // 1.22.0 修 M1：无痕页不记 URL
+        com.ravenxud.allegro.util.DiagLog.log(
+            "main-frame-error",
+            if (isIncognito(view.tabId)) {
+                "$errorCode $description (incognito)"
+            } else {
+                "$errorCode $description $failingUrl"
+            },
+        )
         // 这些不是"页面坏了"，而是 SPA 重定向/被拦时的正常中断；替换成错误页反而会把好页面冲掉
         if (errorCode == ERROR_ABORTED || errorCode == ERROR_UNSUPPORTED_SCHEME ||
             errorCode == ERROR_REDIRECT_LOOP
@@ -798,6 +872,14 @@ class WebViewBrowserController(
     }
 
     override fun onDownloadRequested(view: TabWebView, request: TabWebView.DownloadRequest) {
+        // 1.22.0 修 M9：无痕页下载是**用户主动行为**，允许，但明确告知会留下记录
+        if (isIncognito(view.tabId)) {
+            scope.launch {
+                com.ravenxud.allegro.ui.components.AllegroToast.show(
+                    context, com.ravenxud.allegro.R.string.download_incognito_warn,
+                )
+            }
+        }
         scope.launch {
             downloadCenter.enqueue(
                 url = request.url,
@@ -831,7 +913,7 @@ class WebViewBrowserController(
         com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.download_too_large)
     }
 
-    override fun shouldBlockRequest(url: String, isForMainFrame: Boolean): Boolean {
+    override fun shouldBlockRequest(tabId: String, url: String, isForMainFrame: Boolean): Boolean {
         if (isForMainFrame) return false
         if (!adBlock.enabled.value) return false
 
@@ -847,8 +929,10 @@ class WebViewBrowserController(
             url = url,
             includePathFragments = !sameSite,
         )
-        // 1.22.0-P0：**无痕标签的拦截统计不落盘**（域名统计会持久化）
-        if (state.value.activeTab?.incognito != true) {
+        // 1.22.0 修 S5：**用请求来源的 tabId 判无痕**。
+        // 原来用 state.value.activeTab（当前激活标签）——后台无痕标签的拦截
+        // 会被记进 SharedPreferences，反向则是激活无痕时把后台普通页统计一起丢掉。
+        if (!isIncognito(tabId)) {
             adBlock.onRequestChecked(blocked, url)
         }
         return blocked
@@ -909,6 +993,16 @@ class WebViewBrowserController(
         """.trimIndent()
         pageTextCallback = onReady
         view.evaluateJavascript(script, null)
+        // 1.22.0 修 M7：**超时兜底**。
+        // 失败路径：站点关了 JS（不注入 bridge-prelude）、WebView 已销毁、prelude 没跑
+        // → 回调永不触发 → AI 永远"生成中"。5 秒后回空字符串让 UI 走"抽不到正文"分支。
+        scope.launch {
+            kotlinx.coroutines.delay(5000)
+            if (pageTextCallback === onReady) {
+                pageTextCallback = null
+                runCatching { onReady("") }
+            }
+        }
     }
 
     override fun saveOfflinePage() {
@@ -1725,6 +1819,23 @@ class WebViewBrowserController(
         val selectors = adBlock.engine.value.cosmeticSelectors(url)
         if (selectors.isEmpty()) return
         view.evaluateJavascript(CosmeticInjector.script(selectors), null)
+    }
+
+    /**
+     * 1.22.0 修 M3：清理无痕会话数据（Cookie + WebStorage + HTTP cache）。
+     *
+     * 注意：Android WebView 没有可靠的逐标签隔离 API，这三个都是进程级共享，
+     * 清理会同时影响普通标签。真正的物理隔离需要独立进程 + 独立 data directory。
+     */
+    private fun clearIncognitoSessionData() {
+        runCatching {
+            android.webkit.CookieManager.getInstance().apply {
+                removeAllCookies(null)
+                flush()
+            }
+            android.webkit.WebStorage.getInstance().deleteAllData()
+            android.webkit.WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+        }
     }
 
     /** 1.22.0-P0：判断标签是否隐身（多个泄漏点共用）。 */

@@ -40,12 +40,14 @@ fun AiResultScreen(
 ) {
     val context = LocalContext.current
     val state = session.state
+    // 1.22.0 修 S7：stringResource 不能在 onClick lambda 里调，提前取
+    val shareLabel = stringResource(R.string.capture_share)
 
     ScreenScaffold(
         title = when (session.kind) {
             com.ravenxud.allegro.ai.AiKind.SUMMARY -> stringResource(R.string.ai_summary_title)
-            com.ravenxud.allegro.ai.AiKind.TRANSLATE -> "AI 翻译"
-            com.ravenxud.allegro.ai.AiKind.ANSWER -> "AI 问答"
+            com.ravenxud.allegro.ai.AiKind.TRANSLATE -> stringResource(R.string.menu_ai_translate)
+            com.ravenxud.allegro.ai.AiKind.ANSWER -> stringResource(R.string.ai_kind_answer)
         },
         onBack = onBack,
         actions = {
@@ -56,11 +58,11 @@ fun AiResultScreen(
                     cm.setPrimaryClip(
                         android.content.ClipData.newPlainText("AI", state.text),
                     )
-                    AllegroToast.show(context, R.string.reading_list_saved)
+                    AllegroToast.show(context, R.string.ai_copied)
                 }) {
                     Icon(
                         AllegroIcons.Copy,
-                        contentDescription = "复制",
+                        contentDescription = stringResource(R.string.ai_copy),
                     )
                 }
                 IconButton(onClick = {
@@ -71,13 +73,13 @@ fun AiResultScreen(
                             "${session.title}\n\n${state.text}",
                         )
                     context.startActivity(
-                        android.content.Intent.createChooser(intent, "分享")
+                        android.content.Intent.createChooser(intent, shareLabel)
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }) {
                     Icon(
                         AllegroIcons.Share,
-                        contentDescription = "分享",
+                        contentDescription = stringResource(R.string.capture_share),
                     )
                 }
             }

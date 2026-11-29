@@ -99,7 +99,12 @@ fun FindBar(
                 pending -> "…"
                 total == 0 && query.isNotBlank() -> stringResource(R.string.find_no_result)
                 total == 0 -> ""
-                else -> stringResource(R.string.find_result, active + 1, total)
+                else -> stringResource(
+                    R.string.find_result,
+                    // 修 S12：activeIndex 可能是 -1，不能直接 +1
+                    if (active < 0) 0 else active + 1,
+                    total,
+                )
             },
             fontSize = TypeScale.Caption,
             color = if (total == 0 && query.isNotBlank()) {

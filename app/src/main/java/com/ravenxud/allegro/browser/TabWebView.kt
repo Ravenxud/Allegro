@@ -37,7 +37,7 @@ class TabWebView @JvmOverloads constructor(
         fun onLongPress(view: TabWebView, hit: WebView.HitTestResult)
 
         /** @return true 表示拦截该请求。[isForMainFrame] 为主文档时不拦。 */
-        fun shouldBlockRequest(url: String, isForMainFrame: Boolean): Boolean
+        fun shouldBlockRequest(tabId: String, url: String, isForMainFrame: Boolean): Boolean
         fun onBlobDownload(view: TabWebView, fileName: String, mimeType: String, base64: String)
         fun onScrollState(view: TabWebView, atTop: Boolean, allowPull: Boolean, scrollY: Int)
 
@@ -141,6 +141,11 @@ class TabWebView @JvmOverloads constructor(
             saveFormData = true
             @Suppress("DEPRECATION")
             savePassword = true
+        }
+        // 1.22.0 修 S4：**必须一并恢复三方 Cookie**，否则普通标签会永久失去它
+        runCatching {
+            android.webkit.CookieManager.getInstance()
+                .setAcceptThirdPartyCookies(this, true)
         }
     }
 
@@ -262,7 +267,7 @@ class TabWebView @JvmOverloads constructor(
                 }
                 return null
             }
-            if (!callbacks.shouldBlockRequest(request.url.toString(), false)) return null
+            if (!callbacks.shouldBlockRequest(tabId, request.url.toString(), false)) return null
             return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
         }
 

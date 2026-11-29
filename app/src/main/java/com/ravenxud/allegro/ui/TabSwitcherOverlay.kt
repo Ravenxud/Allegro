@@ -1251,9 +1251,16 @@ private fun TabCard(
                 }
 
                 // 1.17.5：标签名浮在卡片**上方外侧**（负 offset，不占卡片高度）
+                // 1.22.0 修 S3：**无痕标签加标识**（原来和普通标签完全一样，用户分不清）
                 Text(
-                    text = if (tab.url == "about:blank") stringResource(R.string.tab_new_page)
-                    else tab.title.ifBlank { tab.url },
+                    text = buildString {
+                        if (tab.incognito) append("🕶 ")
+                        if (tab.url == "about:blank") {
+                            append(stringResource(R.string.tab_new_page))
+                        } else {
+                            append(tab.title.ifBlank { tab.url })
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset(y = (-20).dp)

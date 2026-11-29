@@ -37,6 +37,7 @@ import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.size
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import androidx.compose.runtime.setValue
 
 /**
  * 1.22.0-P1：**阅读列表**。
@@ -50,6 +51,11 @@ fun ReadingListScreen(
     onBack: () -> Unit,
 ) {
     val items by repository.observeAll().collectAsState(initial = emptyList())
+    // 1.22.0 修 S6：首帧加载态（Room 还没发射时不要直接闪"空"）
+    var loaded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(items) {
+        if (items.isNotEmpty()) loaded = true
+    }
     val scope = rememberCoroutineScope()
 
     ScreenScaffold(
@@ -57,7 +63,11 @@ fun ReadingListScreen(
         onBack = onBack,
         contentUnderBar = true,
     ) { modifier ->
-        if (items.isEmpty()) {
+        if (!loaded && items.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(top = Dimens.TopBar)) {
+                com.ravenxud.allegro.ui.components.LoadingState()
+            }
+        } else if (items.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(top = Dimens.TopBar)) {
                 Column(
                     Modifier.fillMaxSize(),
@@ -80,7 +90,11 @@ fun ReadingListScreen(
                 items(items, key = { it.url }) { entry ->
                     ReadingRow(
                         entry = entry,
-                        onOpen = { onOpen(entry.url) },
+                        onOpen = {
+                            // 1.22.0 修 S6：打开时标记已读（原实现漏了）
+                            scope.launch { repository.setRead(entry.url, true) }
+                            onOpen(entry.url)
+                        },
                         onToggleRead = { scope.launch { repository.setRead(entry.url, !entry.read) } },
                         onDelete = { scope.launch { repository.remove(entry.url) } },
                     )
@@ -124,7 +138,8 @@ private fun ReadingRow(
             }
             IconButton(onClick = onToggleRead, modifier = Modifier.size(Dimens.CircleButton)) {
                 Icon(
-                    AllegroIcons.Refresh,
+                    // 1.22.0 修 S6：Refresh 语义不符，改用 Ok
+                    AllegroIcons.Ok,
                     contentDescription = stringResource(R.string.reading_list_toggle_read),
                     tint = if (entry.read) MiuixTheme.colorScheme.primary
                     else MiuixTheme.colorScheme.onSurfaceVariantSummary,

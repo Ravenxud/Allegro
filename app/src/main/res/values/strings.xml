@@ -377,4 +377,9 @@
     <string name="capture_size_hint">仅可见区域 · %1$d×%2$d</string>
     <string name="capture_blank">截图失败，页面可能还没准备好</string>
     <string name="menu_ai_translate">AI 翻译</string>
+    <string name="ai_incognito_blocked">无痕模式不发送页面内容给 AI</string>
+    <string name="ai_copied">已复制</string>
+    <string name="download_incognito_warn">无痕模式下载仍会保存记录与文件</string>
+    <string name="ai_kind_answer">AI 问答</string>
+    <string name="ai_copy">复制</string>
 </resources>

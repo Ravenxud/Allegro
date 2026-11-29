@@ -27,9 +27,21 @@ fun ThemeMode.resolveDark(): Boolean = when (this) {
     ThemeMode.DARK -> true
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
     // 1.22.0-P3：按时间自动（19:00–07:00 视为夜间）
+    //
+    // 1.22.0 修 M8：`LocalTime.now()` **不是可观察状态**，只在重组时求值。
+    // 原来没有 ticker → 18:50 打开 App 不退出，19:00 仍是浅色，只有重启才生效。
+    // 现在用每分钟 tick 驱动重组（一天只有 1440 次，代价可忽略）。
     ThemeMode.AUTO -> {
-        val hour = java.time.LocalTime.now().hour
-        hour >= 19 || hour < 7
+        val hour = androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableIntStateOf(java.time.LocalTime.now().hour)
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                hour.intValue = java.time.LocalTime.now().hour
+            }
+        }
+        hour.intValue >= 19 || hour.intValue < 7
     }
 }
 
