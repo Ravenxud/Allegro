@@ -102,20 +102,28 @@ fun BookmarksScreen(
                 onCreate = { createFolderDialog = true },
             )
 
+            // 1.21.13-P2-4：三态——未加载 / 空 / 有内容
             androidx.compose.animation.Crossfade(
-                targetState = filtered.isEmpty(),
+                targetState = when {
+                    !loaded -> "loading"
+                    filtered.isEmpty() -> "empty"
+                    else -> "content"
+                },
                 animationSpec = androidx.compose.animation.core.tween(
                     com.ravenxud.allegro.ui.theme.Motion.Duration.Standard,
                 ),
                 label = "bookmarksEmpty",
-            ) { isEmpty ->
-            if (isEmpty) {
+            ) { state ->
+            when (state) {
+                "loading" -> com.ravenxud.allegro.ui.components.LoadingState()
+                "empty" -> {
                 EmptyState(
                     icon = AllegroIcons.Folder,
                     title = stringResource(R.string.empty_bookmarks),
                     subtitle = stringResource(R.string.empty_bookmarks_hint),
                 )
-            } else {
+                }
+                "content" -> {
                 LazyColumn(
                     contentPadding = PaddingValues(top = Dimens.TopBar),
                     modifier = Modifier.padding(horizontal = Spacing.page),
@@ -133,6 +141,7 @@ fun BookmarksScreen(
                     }
                     item { Spacer(Modifier.height(Spacing.l)) }
                 }
+                }   // content 分支闭合
             }
             }
         }

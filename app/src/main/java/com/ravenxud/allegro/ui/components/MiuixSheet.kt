@@ -1,5 +1,7 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.R
+import androidx.compose.ui.res.stringResource
 import com.ravenxud.allegro.ui.theme.Dimens
 import com.ravenxud.allegro.ui.theme.IconSize
 import com.ravenxud.allegro.ui.theme.Spacing
@@ -271,7 +273,7 @@ private fun SheetCard(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     ) {
                         if (showClose) {
-                            SheetCircleButton(icon = AllegroIcons.Close, onClick = onDismiss)
+                            SheetCircleButton(icon = AllegroIcons.Close, onClick = onDismiss, contentDescription = stringResource(R.string.cd_close))
                         }
                         title?.let {
                             Text(
@@ -352,7 +354,12 @@ fun MiuixSheet(
 
 /** 顶部圆形按钮（关闭、单个动作）。 */
 @Composable
-fun SheetCircleButton(icon: ImageVector, onClick: () -> Unit) {
+/** 1.21.13-P2-8：功能性图标按钮必须传描述（读屏）。 */
+fun SheetCircleButton(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    contentDescription: String,
+) {
     Box(
         Modifier
             .size(Dimens.PillHeight)
@@ -361,7 +368,7 @@ fun SheetCircleButton(icon: ImageVector, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(IconSize.small))
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(IconSize.small))
     }
 }
 

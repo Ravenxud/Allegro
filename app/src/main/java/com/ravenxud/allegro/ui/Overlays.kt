@@ -144,7 +144,11 @@ fun AppMenu(
     scrollOffsetPx: () -> Int = { 0 },
 ) {
     val barActions: @Composable RowScope.() -> Unit = {
-        SheetCircleButton(AllegroIcons.Settings) { onNavigate(SecondaryScreen.SETTINGS) }
+        SheetCircleButton(
+            AllegroIcons.Settings,
+            onClick = { onNavigate(SecondaryScreen.SETTINGS) },
+            contentDescription = stringResource(R.string.screen_settings),
+        )
     }
     val body: @Composable ColumnScope.() -> Unit = {
         SheetPagedGrid(

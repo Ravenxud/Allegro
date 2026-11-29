@@ -78,20 +78,28 @@ fun HistoryScreen(
             }
         },
     ) { modifier ->
+        // 1.21.13-P2-4：三态——未加载 / 空 / 有内容
         androidx.compose.animation.Crossfade(
-            targetState = items.isEmpty(),
+            targetState = when {
+                !loaded -> "loading"
+                items.isEmpty() -> "empty"
+                else -> "content"
+            },
             animationSpec = androidx.compose.animation.core.tween(
                 com.ravenxud.allegro.ui.theme.Motion.Duration.Standard,
             ),
             label = "historyEmpty",
-        ) { empty ->
-        if (empty) {
+        ) { state ->
+        when (state) {
+            "loading" -> com.ravenxud.allegro.ui.components.LoadingState()
+            "empty" -> {
             EmptyState(
                 icon = AllegroIcons.Refresh,
                 title = stringResource(R.string.empty_history),
                 subtitle = stringResource(R.string.empty_history_hint),
             )
-        } else {
+            }
+            "content" -> {
             LazyColumn(
                 contentPadding = PaddingValues(top = Dimens.TopBar),
                 modifier = modifier.padding(horizontal = Spacing.page),
@@ -119,6 +127,7 @@ fun HistoryScreen(
                 }
                 item(key = "bottom") { Spacer(Modifier.height(Spacing.l)) }
             }
+            }   // content 分支闭合
         }
         }
     }

@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
 import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.ui.theme.Motion
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -164,7 +165,8 @@ fun SettingsHeader(
                 CircleIconButton(
                     icon = AllegroIcons.Back,
                     onClick = onBack,
-                    contentDescription = null,
+                    // 1.21.13-P2-8：功能性图标补描述（读屏）
+                    contentDescription = stringResource(com.ravenxud.allegro.R.string.cd_back),
                 )
                 // 折叠态标题：紧贴返回箭头右侧，随折叠淡入
                 Text(
