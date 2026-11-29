@@ -1415,11 +1415,11 @@ fun BrowserScreen(
         tabsFullShot = null
         tabsFullShotTabId = null
         shotSeq.intValue++
-        // 1.20.0：**起始 alpha 从 0 → 0.75**。
+        // 1.20.1：**起始 alpha 0.75 → 0.92**。
         //
-        // alpha=0 时 WebView 完全透明 → 露出窗口白色背景 → 用户抓到"纯白一屏"。
-        // 0.75 起步：既保留淡入的柔和感，又不会露出空白背景。
-        contentAlpha = 0.75f
+        // 0.75 仍会透出 25% 的窗口白色 → 深色页面切换时肉眼可见泛白。
+        // 0.92 只透 8%，淡入的柔和感保留，但不会有"闪白"。
+        contentAlpha = 0.92f
         contentFadeKey++
     }
 

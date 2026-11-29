@@ -761,7 +761,10 @@ private fun TabGrid(
                                 // ③ **保持遮罩铺满**（显示的是"新标签页"预渲染图），
                                 //    等 ~160ms 让新 WebView 完成首帧，然后直接切走。
                                 //    不做淡出——淡出会让面板和新页面叠成重影（你截图里的糊状）。
-                                kotlinx.coroutines.delay(120)
+                                // 1.20.1：**120 → 320ms**。
+                                // WebView 是新建的（openTab），创建 + about:blank 首帧
+                                // 通常要 150~300ms；120ms 就卸载 → 页面还没画出来 → 纯白闪屏。
+                                kotlinx.coroutines.delay(320)
                                 // ④ 直接卸载：遮罩内容 ≈ 新页面，切换在视觉上是连续的
                                 onNewCommit()
                             }
@@ -1138,7 +1141,12 @@ private fun TabCard(
                     //
                     // 代价：active 预览清晰度略低（480px），但缩略图本来就够用。
                     // 转场飞行图仍用整窗大图（那是另一层，不受影响）。
-                    val preview = tab.preview
+                    // 1.20.1：**active 卡片优先用 activeShot**。
+                    //
+                    // 之前统一用 `tab.preview`，但它只在"切换标签/刷新面板"时才生成；
+                    // 刚打开网站就点管理页 → preview 还是 null → **卡片全空白**（你截图二）。
+                    // activeShot 是面板打开时抓的整窗图，一定有。
+                    val preview = if (active) (activeShot ?: tab.preview) else tab.preview
                     if (preview != null) {
                         // 1.14.8：**回到 Crop**（填满卡片，不留白边）。
                         // 1.14.7 误改成 Fit，导致左右出现白边。
