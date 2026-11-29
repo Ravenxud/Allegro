@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens.settings
 
+import com.ravenxud.allegro.ui.theme.Motion
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -71,7 +72,7 @@ fun SettingsHeader(
     // 曲线平滑：目标值来自滚动，实际值走缓动曲线
     val p by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = Motion.Duration.Compact, easing = FastOutSlowInEasing),
         label = "settingsCollapse",
     )
 
@@ -187,7 +188,8 @@ fun SettingsHeader(
 }
 
 /** 折叠态标题字号（展开态是 20sp）。 */
-private val CollapsedTitleSize = 17.sp
+// 1.0.0-P0：改用令牌（原来是野生的 17.sp，不在任何档位）
+private val CollapsedTitleSize = TypeScale.Collapsed
 
 /**
  * 头底渐隐：实体背景 + 5 段渐变下沿。

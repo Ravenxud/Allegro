@@ -1259,7 +1259,7 @@ private fun TabCard(
                         .padding(start = 6.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.Micro,
                     fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Medium else null,
                     color = if (active) MiuixTheme.colorScheme.primary
                     else MiuixTheme.colorScheme.onSurfaceVariantSummary,

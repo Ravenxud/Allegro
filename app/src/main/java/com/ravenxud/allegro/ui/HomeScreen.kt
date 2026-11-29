@@ -425,7 +425,8 @@ private fun StaggeredAppear(index: Int, content: @Composable () -> Unit) {
             androidx.compose.animation.core.tween(0)
         } else {
             androidx.compose.animation.core.tween(
-                durationMillis = 320,
+                // 1.0.0-P0：改用令牌（320ms = Motion.Duration.Long）
+                durationMillis = com.ravenxud.allegro.ui.theme.Motion.Duration.Long,
                 easing = androidx.compose.animation.core.FastOutSlowInEasing,
             )
         },

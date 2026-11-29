@@ -1044,7 +1044,7 @@ fun BrowserScreen(
                                             // 1.11.5：地址栏字号 17sp 偏大（几乎顶满胶囊），收到 15sp
                                             textStyle = androidx.compose.ui.text.TextStyle(
                                                 // 1.11.7：15sp 仍偏大（截图反馈），降到 14sp
-                                                fontSize = 14.sp,
+                                                fontSize = TypeScale.Field,
                                             ),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = { submit() }),

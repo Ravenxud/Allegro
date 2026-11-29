@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.Motion
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -122,7 +123,7 @@ fun ScreenScaffold(
             androidx.compose.animation.core.tween(0)
         } else {
             androidx.compose.animation.core.tween(
-                durationMillis = 280,
+                durationMillis = Motion.Duration.Screen,
                 easing = androidx.compose.animation.core.FastOutSlowInEasing,
             )
         },

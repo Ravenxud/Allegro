@@ -10,6 +10,9 @@ import androidx.compose.ui.unit.sp
  * 页面边距 12、分组间距 12、行高 60、圆形按钮 44、胶囊高 40。
  */
 object Dimens {
+    // 1.0.0-P0：间距令牌已统一到 Tokens.kt 的 Spacing（4/8/12/16/24/32）。
+    // 本文件只保留布局令牌（PagePadding / TopBar 等）。
+
     /** 页面左右边距。 */
     val PagePadding = 12.dp
 
@@ -31,15 +34,8 @@ object Dimens {
     /** 卡片内的行尾缩进（让 chevron 贴边）。 */
     val RowEnd = 14.dp
 
-    /** 图标标准尺寸。 */
-    val Icon = 24.dp
+    // 1.0.0-P0：图标尺寸统一到 Tokens.kt 的 IconSize（row=24）。
 
-    /** 间距令牌（四档起步）：4 / 8 / 12 / 16。 */
-    val SpacingXS = 4.dp
-    val SpacingS = 8.dp
-    val SpacingM = 12.dp
-    val SpacingL = 16.dp
-    val SpacingXL = 20.dp
 
     /** 悬浮顶栏高度。 */
     val TopBar = 56.dp
@@ -64,6 +60,15 @@ object TypeScale {
 
     /** 网格标签、极小说明。 */
     val Caption = 12.sp
+
+    /** 1.0.0-P0：卡片外侧悬浮标签名（极小）。 */
+    val Micro = 11.sp
+
+    /** 1.0.0-P0：折叠后顶栏标题（介于 Title 20 与 Body 16 之间）。 */
+    val Collapsed = 17.sp
+
+    /** 1.0.0-P0：地址栏输入文字。 */
+    val Field = 14.sp
 
     // ---- 字重（1.10.0）----
     //

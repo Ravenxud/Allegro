@@ -1,3 +1,37 @@
+# 1.21.2-beta
+
+**UI 焕新 P0：令牌收敛（无视觉变化）。**
+
+## 改动（7 项）
+
+| # | 项 | 结果 |
+|---|---|---|
+| P0-1 | 删除 `Dimens.SpacingXS/S/M/L/XL`，引用改 `Spacing` | ✅ 2 处 |
+| P0-2 | 删除 `Tokens.kt` 的 `Radius`（零引用死代码）| ✅ |
+| P0-3 | 图标令牌统一 `IconSize`（`Dimens.Icon` 删除）| ✅ 2 处 |
+| P0-4 | 新增 `Spacing.page = 16.dp` / `Spacing.dialog = 24.dp` | ✅ |
+| P0-5 | 裸字号改 `TypeScale`：补 `Micro(11)`/`Collapsed(17)`/`Field(14)` | ✅ 3 处 |
+| P0-6 | `Motion.Duration` 补 `Compact(240)`/`Screen(280)`，替换 3 处硬编码 | ✅ |
+| P0-7 | 新增 **docs/DESIGN_RULES.md**（滚动容器/反馈/无障碍/组件优先级规范）| ✅ |
+
+## 方案调整
+
+**设置页作为模板，不动**。其他二级页面后续逐步学它的结构：
+`SettingGroup`（自动分隔线 + 描边 + 数据驱动 rows）。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 视觉变化 | **无**（纯令牌收敛）|
+
+## 附带
+
+- 派子代理做独立审计（检查是否引入新问题）
+- 已更新 `docs/reviews/UI_RENEWAL_PLAN.md`（设置页为模板）
+
 # 1.21.1-beta
 
 **新建标签页预渲染：首页可见时缓存一张，之后跨页面复用。**

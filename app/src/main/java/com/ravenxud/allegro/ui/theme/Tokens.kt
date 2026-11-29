@@ -10,16 +10,12 @@ object Spacing {
     val l = 16.dp
     val xl = 24.dp
     val xxl = 32.dp
-}
 
-/** 圆角令牌：与 MIUIX 组件默认值对齐。 */
-object Radius {
-    // 0.44 起与 Shapes 对齐：首页搜索卡 24 / 卡片 24 / 面板 28 / 标签预览 20
-    val field = 24.dp
-    val card = 24.dp
-    val sheet = 28.dp
-    val chip = 12.dp
-    val preview = 20.dp
+    /** 1.0.0-P0：所有页面的左右边距（HomeScreen 现用 16，作为统一基准）。 */
+    val page = 16.dp
+
+    /** 对话框内边距。 */
+    val dialog = 24.dp
 }
 
 /** 图标尺寸令牌。 */

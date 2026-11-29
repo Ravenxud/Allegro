@@ -29,6 +29,12 @@ object Motion {
         /** 标准进出：面板、菜单、颜色过渡。 */
         const val Standard = 200
 
+        /** 1.0.0-P0：折叠/展开、紧凑过渡（SettingsHeader 折叠头部等）。 */
+        const val Compact = 240
+
+        /** 1.0.0-P0：页面级过渡（ScreenScaffold 内容渐显）。 */
+        const val Screen = 280
+
         /** 较大位移：整页滑入、sheet 进出。 */
         const val Emphasized = 260
 

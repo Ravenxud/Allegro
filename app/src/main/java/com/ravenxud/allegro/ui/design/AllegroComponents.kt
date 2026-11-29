@@ -44,6 +44,8 @@ import com.ravenxud.allegro.ui.components.pressScale
 import com.ravenxud.allegro.ui.glass.appGlass
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import com.ravenxud.allegro.ui.theme.Dimens
+import com.ravenxud.allegro.ui.theme.Spacing
+import com.ravenxud.allegro.ui.theme.IconSize
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import top.yukonga.miuix.kmp.basic.Icon
@@ -283,18 +285,18 @@ fun AllegroRow(
     Row(
         modifier = base,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.SpacingS),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         leadingIcon?.let {
             Icon(
                 imageVector = it,
                 contentDescription = null,
-                modifier = Modifier.size(Dimens.Icon),
+                modifier = Modifier.size(IconSize.row),
                 // 1.11.0 主色点缀：行首图标用主题色（85%），
                 // 让列表有稳定的色彩锚点，而不是一排同样的黑图标
                 tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.85f),
             )
-            Spacer(Modifier.width(Dimens.SpacingXS))
+            Spacer(Modifier.width(Spacing.xs))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
