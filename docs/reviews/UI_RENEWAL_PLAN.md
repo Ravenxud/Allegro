@@ -348,12 +348,12 @@ theme/
 
 | # | 动作 | 风险 |
 |---|---|---|
-| P2-1 | SettingsScreen 重构回 `ScreenScaffold` | 中（设置页有折叠分组等自定义逻辑）|
+| P2-1 | **其他二级页学设置页的结构**（设置页是模板，不动）| 中（逐页改造）|
 | P2-2 | 删除 `ScreenScaffold.floating` A/B 开关 | 低 |
 | P2-3 | 4 个页面补 `EmptyState` | 低 |
 | P2-4 | 所有列表页接入 `LoadingState` | 中（需要加 loading 状态源）|
 | P2-5 | 移除 `SHADER_SMOKE` / `NAV_PILOT` + 删除 `ShaderSmokeScreen.kt` | 低（但会删 474 行）|
-| P2-6 | 评估 `SettingsKit.SettingGroup` 与 `GroupedCard` 归一 | **高**（设置页是数据驱动，合并需要设计）|
+| P2-6 | `GroupedCard`（15 页用）学 `SettingGroup` 的能力：自动分隔线 + 描边 + 数据驱动 rows | 中 |
 | P2-7 | 统一提示反馈：抽 `AllegroToast()`（跟主题、不被 WebView 遮挡），替换 22 处 `Toast.makeText` + 6 处自绘 | 中 | 中 |
 | P2-8 | 24 个 `contentDescription = null` 逐个确认，功能性图标补描述 | 中 | 低 |
 | P2-9 | 删除 `ShaderSmokeScreen` 后，裸色值自然从 21 → 13 处 | 低 | 低 |
@@ -384,9 +384,10 @@ theme/
 建议先只改 **3 个最常访问的页面**（设置、书签、历史），让用户看效果，
 确认后再推广到全部。
 
-**P2-1（SettingsScreen 回壳）风险最高、收益最低**：
-设置页是唯一重写过的页面，功能正常。为了"结构统一"去动它，
-很可能重蹈之前转场那类的覆辙。**建议不做，或最后做**。
+**P2-1（其他页面学设置页）**：
+设置页是唯一重写过的页面（数据驱动 `SettingsSection` + `SettingGroup` + 折叠头部 + 搜索），
+**它作为模板，不要动它**。其他二级页面逐步学它的结构：
+`SettingGroup`（自动分隔线 + 描边 + 数据驱动 rows）→ 取代各页手写的 LazyColumn 分组。
 
 **P2-5（删实验页）可以作为顺手清理**：
 474 行 + 2 个枚举值，删了不影响任何真实功能，还能减少编译体积。
@@ -403,10 +404,10 @@ theme/
 **风险最高的三处**：
 1. `TabSwitcherOverlay.kt`（38 处硬编码，但它是转场核心，改错会重现之前 20 版的翻车）
 2. `BrowserScreen.kt`（25 处，同样是核心）
-3. `SettingsScreen` 重构（数据驱动结构，动一处牵全身）
+3. `SettingsScreen` —— **作为模板，不动**
 
 **建议**：前两个只做"换令牌不改数值"（P0 级，零视觉变化），
-第三个不做。
+设置页保持现状、其他页面向它学。
 
 ---
 
