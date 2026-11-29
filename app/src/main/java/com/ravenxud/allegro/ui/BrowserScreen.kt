@@ -187,6 +187,22 @@ fun BrowserScreen(
     var field by remember { mutableStateOf(TextFieldValue("")) }
     var focused by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
+
+    // 1.19.7：新建标签时**新页面淡入**——掩盖"直接切换"可能带来的首帧卡顿。
+    var contentAlpha by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    var contentFadeKey by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(contentFadeKey) {
+        if (contentFadeKey > 0) {
+            androidx.compose.animation.core.animate(
+                initialValue = contentAlpha,
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    240,
+                    easing = androidx.compose.animation.core.LinearOutSlowInEasing,
+                ),
+            ) { v, _ -> contentAlpha = v }
+        }
+    }
     var tabsMounted by remember { mutableStateOf(false) }
     // 最近关闭：打开标签面板时读取一次
     // C6：页内提示（替代系统 Toast）
@@ -1179,6 +1195,8 @@ fun BrowserScreen(
                                 val s2 = 1f - 0.06f * p
                                 scaleX = s2
                                 scaleY = s2
+                                // 1.19.7：新建标签时淡入，掩盖首帧卡顿
+                                alpha = contentAlpha
                             },
                     )
 
@@ -1397,6 +1415,8 @@ fun BrowserScreen(
         tabsFullShot = null
         tabsFullShotTabId = null
         shotSeq.intValue++
+        contentAlpha = 0f    // 与卸载同帧：新页面从透明开始
+        contentFadeKey++     // 触发淡入
     }
 
     TabSwitcherOverlay(

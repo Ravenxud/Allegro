@@ -1,3 +1,75 @@
+# 1.19.7-beta
+
+**新页面淡入（240ms），掩盖直接切换的首帧卡顿。**
+
+## 改动
+
+### ① 内容透明度状态
+
+```kotlin
+var contentAlpha by remember { mutableFloatStateOf(1f) }
+var contentFadeKey by remember { mutableIntStateOf(0) }
+
+LaunchedEffect(contentFadeKey) {
+    if (contentFadeKey > 0) {
+        animate(contentAlpha, 1f, tween(240, LinearOutSlowIn)) { v, _ -> contentAlpha = v }
+    }
+}
+```
+
+### ② 卸载面板的同一帧，把新页面设为透明
+
+```kotlin
+fun dismissTabsInstant() {
+    ...
+    contentAlpha = 0f    // 与面板卸载同帧：新页面从透明开始
+    contentFadeKey++     // 触发 240ms 淡入
+}
+```
+
+### ③ WebView 宿主应用透明度
+
+```kotlin
+.graphicsLayer {
+    // ... 二级页缩放
+    alpha = contentAlpha
+}
+```
+
+### ④ 等待缩短
+
+```kotlin
+// 1.19.6：delay(200)
+// 1.19.7：delay(120)  ← 淡入会承担过渡，不必等太久
+delay(120)
+```
+
+## 现在的完整时序
+
+```
+0ms      点「+ 新标签」
+0-420ms  矩形从按钮扩散铺满（预渲染图 + 模糊/暗化恢复）
+420ms    openTab（新页面在下面开始渲染）
+540ms    面板卸载 + 新页面 alpha=0
+540-780ms 新页面淡入（240ms）
+```
+
+即使 WebView 首帧有轻微卡顿，也会被 240ms 的淡入掩盖。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 请验收
+
+1. **新页面淡入**（不是硬切）
+2. 切换无明显卡顿
+3. 无重影、无闪屏
+4. 隐身标签页同理
+
 # 1.19.6-beta
 
 **取消淡出，改为"保持遮罩 → 直接切换"。**

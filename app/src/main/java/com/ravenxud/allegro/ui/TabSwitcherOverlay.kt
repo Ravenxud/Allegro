@@ -324,7 +324,7 @@ fun TabSwitcherOverlay(
                     if (!closingIds.contains(id)) {
                         closingIds.add(id)
                         scope.launch {
-                            kotlinx.coroutines.delay(200)
+                            kotlinx.coroutines.delay(120)
                             onClose(id)
                             closingIds.remove(id)
                         }
@@ -761,7 +761,7 @@ private fun TabGrid(
                                 // ③ **保持遮罩铺满**（显示的是"新标签页"预渲染图），
                                 //    等 ~160ms 让新 WebView 完成首帧，然后直接切走。
                                 //    不做淡出——淡出会让面板和新页面叠成重影（你截图里的糊状）。
-                                kotlinx.coroutines.delay(200)
+                                kotlinx.coroutines.delay(120)
                                 // ④ 直接卸载：遮罩内容 ≈ 新页面，切换在视觉上是连续的
                                 onNewCommit()
                             }
@@ -807,7 +807,7 @@ private fun TabGrid(
                                 ) { v, _ -> revealP = v }
                                 onNewPrepareIncognito()
                                 // 1.19.6：同样保持遮罩铺满 + 等待，不做淡出（避免重影）
-                                kotlinx.coroutines.delay(200)
+                                kotlinx.coroutines.delay(120)
                                 onNewCommitIncognito()
                             }
                         }
