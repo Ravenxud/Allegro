@@ -382,4 +382,5 @@
     <string name="download_incognito_warn">无痕模式下载仍会保存记录与文件</string>
     <string name="ai_kind_answer">AI 问答</string>
     <string name="ai_copy">复制</string>
+    <string name="ai_testing">正在测试连接…</string>
 </resources>

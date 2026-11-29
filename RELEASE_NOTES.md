@@ -1,3 +1,69 @@
+# 1.23.0-beta（AI 页面 Canvas 动画重做）
+
+**AI 相关页面全部重做动画层，核心用 Canvas 绘制。**
+
+## 5 个 Canvas 动画组件（新增 `ui/components/AiCanvas.kt`）
+
+| 组件 | 用途 | 绘制技术 |
+|---|---|---|
+| **`AiThinkingOrb`** | AI 思考光球 | 3 层：外光晕（`radialGradient` 呼吸）+ 双轨粒子（`rotate` 正/反向）+ 波纹（2 圈错相位扩散环）|
+| **`AiShimmerBars`** | 流光骨架屏 | `horizontalGradient` 斜向高光扫过，替代原"整块 alpha 呼吸"|
+| **`StreamingText`** | 流式逐字显现 | `animateFloat 0→1` 描述显现比例，按字数裁切（不逐字触发重组）|
+| **`shakeOnAppear`** | 错误抖动 | `keyframes` 衰减正弦，3 个来回 |
+| **`CompletionSweep`** | 完成辉光扫过 | `verticalGradient` 覆盖层，Loading→Content 那一刻播一次 |
+
+## 为什么用 Canvas（不是多个 Box）
+
+**`AiThinkingOrb`**：
+1. 连续形变（半径脉动 + 双轨反向旋转 + 波纹扩散）—— 用多个 Box 要开 **5-8 个离屏图层**，每帧重建 RenderNode
+2. 单 Canvas 一次 `drawScope` 画完，**只有 1 个图层**，且能用径向渐变做真正的高斯感
+3. 粒子位置是极坐标计算，**不走布局测量**
+
+**`AiShimmerBars`**：
+- 一次 `drawScope` 把所有骨架画完，只需 **1 个 transition 值驱动**，条目再多也不增加重组成本
+
+**`CompletionSweep`**：
+- 高光带是斜向渐变矩形，Box + graphicsLayer 做不出来（需要 rotation + gradient + 裁剪）
+
+## AI 结果卡片（重写 `AiResultCard.kt`）
+
+| 状态 | 动画 |
+|---|---|
+| **入场** | spring 缩放 `0.92→1` + 淡入（弹簧 `MediumBouncy`）|
+| **加载中** | 头部显示 Canvas 思考光球 + 内容区 Canvas 流光骨架 + 三态 `AnimatedVisibility` 过渡 |
+| **内容** | 流式逐字显现 + 完成辉光扫过 |
+| **错误** | 横向衰减抖动（吸引注意、不改布局、不影响读屏）|
+| **详情展开** | `AnimatedVisibility` 淡入 |
+
+## AI 配置页（增强 `AiSettingsScreen.kt`）
+
+| 改动 | 说明 |
+|---|---|
+| **顶部状态区** | Canvas 光球（已就绪=脉动 / 未就绪=灰圆）+ 状态文案 |
+| **测试连接** | 测试中显示光球（替代"正在测试…"文字）|
+| **结果反馈** | 淡入动画 |
+
+## AI 结果页（增强 `AiResultScreen.kt`）
+
+- 标题淡入 + 上滑（延迟 80ms，让卡片先出场）
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| Canvas 绘制 | 3 处 `Canvas{}`、2 处 `radialGradient`、1 处 `verticalGradient`、1 处 `horizontalGradient`、2 处 `rotate()`、5 处 `drawCircle`、2 处 `drawRoundRect` |
+| 真机测试 | ⚠️ 无 adb |
+
+## 请验收
+
+1. **打开 AI 摘要** → 应看到：卡片弹簧弹入 → 头部光球（粒子双轨旋转 + 波纹扩散）→ 骨架流光扫过
+2. **生成完成** → 内容流式逐字显现 + 一道辉光从上扫下
+3. **AI 配置页** → 填好 Key 后顶部应有脉动光球，显示"AI 已就绪"
+4. **测试连接** → 应显示光球在转，而不是纯文字
+5. **失败时** → 错误块横向抖动 3 次
+
 # 1.22.1-beta（审计修复）
 
 **子代理审计发现的 9 个必须修 + 5 个建议修，全部修复。**

@@ -24,6 +24,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * 1.22.0-P2：**AI 结果二级页**。
@@ -92,13 +94,28 @@ fun AiResultScreen(
                 .padding(horizontal = Spacing.page, vertical = Spacing.m),
         ) {
             if (session.title.isNotBlank()) {
+                // 1.23.0：标题淡入 + 轻微上滑（延迟一点，让卡片先出场）
+                val titleEnter by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = 1f,
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 360,
+                        delayMillis = 80,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                    ),
+                    label = "titleEnter",
+                )
                 Text(
                     text = session.title,
                     fontSize = TypeScale.Secondary,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = Spacing.m),
+                    modifier = Modifier
+                        .padding(bottom = Spacing.m)
+                        .graphicsLayer(
+                            alpha = titleEnter,
+                            translationY = (1f - titleEnter) * 12f,
+                        ),
                 )
             }
             AiResultCard(

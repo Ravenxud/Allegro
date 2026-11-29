@@ -27,6 +27,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * 1.22.0-P2：**AI 配置页**。
@@ -64,6 +71,37 @@ fun AiSettingsScreen(
                 .padding(horizontal = Spacing.page),
             verticalArrangement = Arrangement.spacedBy(Spacing.l),
         ) {
+            // 1.23.0：顶部状态区（Canvas 光球 + 配置摘要）
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().padding(vertical = Spacing.m),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                if (enabled && keyInput.isNotBlank()) {
+                    com.ravenxud.allegro.ui.components.AiThinkingOrb(
+                        diameter = 32.dp,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                } else {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                    )
+                }
+                Spacer(Modifier.width(Spacing.m))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (enabled && keyInput.isNotBlank()) "AI 已就绪" else "AI 未就绪",
+                        fontSize = TypeScale.Body,
+                        fontWeight = TypeScale.RowWeight,
+                    )
+                    Text(
+                        text = if (enabled && keyInput.isNotBlank()) modelInput else "填好 Key 后即可使用",
+                        fontSize = TypeScale.Caption,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+
             SettingGroup(
                 rows = listOf(
                     {
@@ -163,8 +201,24 @@ fun AiSettingsScreen(
                 rows = listOf(
                     {
                         Column(Modifier.padding(Spacing.m)) {
+                            if (testing) {
+                                // 1.23.0：测试中显示思考光球（比"正在测试…"文字更有反馈感）
+                                androidx.compose.foundation.layout.Row(
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
+                                    com.ravenxud.allegro.ui.components.AiThinkingOrb(
+                                        diameter = 24.dp,
+                                    )
+                                    Spacer(Modifier.width(Spacing.s))
+                                    Text(
+                                        stringResource(R.string.ai_testing),
+                                        fontSize = TypeScale.Caption,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
                             com.ravenxud.allegro.ui.design.PillButton(
-                                text = if (testing) "正在测试…" else stringResource(R.string.ai_test_conn),
+                                text = if (testing) "测试中" else stringResource(R.string.ai_test_conn),
                                 primary = true,
                                 onClick = {
                                     if (testing) return@PillButton
@@ -187,15 +241,25 @@ fun AiSettingsScreen(
                                 },
                             )
                             testResult?.let {
+                                val resEnter by androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = 1f,
+                                    animationSpec = androidx.compose.animation.core.tween(
+                                        com.ravenxud.allegro.ui.theme.Motion.Duration.Standard,
+                                    ),
+                                    label = "testResult",
+                                )
+                                val ok = it.startsWith("连接正常")
                                 Text(
-                                    it,
+                                    text = it,
                                     fontSize = TypeScale.Caption,
-                                    color = if (it.startsWith("连接正常")) {
+                                    color = if (ok) {
                                         MiuixTheme.colorScheme.primary
                                     } else {
                                         MiuixTheme.colorScheme.error
                                     },
-                                    modifier = Modifier.padding(top = Spacing.xs),
+                                    modifier = Modifier
+                                        .padding(top = Spacing.xs)
+                                        .graphicsLayer(alpha = resEnter),
                                 )
                             }
                         }
