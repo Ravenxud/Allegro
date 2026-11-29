@@ -337,7 +337,12 @@ fun TabSwitcherOverlay(
         //    统一 spring 进度（e=p，与全局同曲线）；窗口层仅卡片大小裁剪 + 内容等比补偿；
         //    进出末端交叉淡出到真实页面。
         val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
-        val flightBmp = fullShot ?: activePreview ?: thumb ?: stub
+        // 1.17.3：**飞行图优先用 preview**（与卡片显示的是同一张）。
+        //
+        // 原来优先用 fullShot（整窗大图），而卡片用的是 tab.preview（缩略图）——
+        // 转场期间两张**内容不同**的图重叠，看起来像"两个标签页图片同时出现"。
+        // 现在同源：飞行图 = 卡片图，重叠也看不出接缝。
+        val flightBmp = activePreview ?: fullShot ?: thumb ?: stub
         // 1.14.9：**条件里不读 progress**（审查发现的两个问题）：
         //   1) 组合期读 progressProvider() → 每帧重组整个覆盖层
         //   2) 关闭时 progress 从 1 起跳（1.0 < 0.999 = false）→ 飞行节点前几帧消失 → **闪一下**
@@ -942,11 +947,12 @@ private fun TabCard(
                         .clipToBounds()
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
-                    // 1.17.2：删除背景放在**图片区域内**（原来在根 Box，matchParentSize 会铺满
-                    // 含标签名的整卡，露出 16% 红色 → 你看到的粉色带）
+                    // 1.17.3：删除背景**只在滑动时显示**（offsetX < 0）。
+                    // 原来无条件画 16% 红色 → 卡片内侧一圈粉红底（你看到的边框）。
                     Box(
                         modifier = Modifier
                             .matchParentSize()
+                            .graphicsLayer { alpha = (-offsetX / dismissWidth).coerceIn(0f, 1f) }
                             .background(MiuixTheme.colorScheme.error.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.CenterEnd,
                     ) {
@@ -986,34 +992,17 @@ private fun TabCard(
                     if (preview != null) {
                         // 1.14.8：**回到 Crop**（填满卡片，不留白边）。
                         // 1.14.7 误改成 Fit，导致左右出现白边。
-                        // 1.16.0：**Image → Canvas.drawImage**（彻底根治）。
+                        // 1.17.3：**Canvas.drawImage → Image + ContentScale.Crop**。
                         //
-                        // 试过 fillMaxSize / matchParentSize / 固定高度 / 移进 Box，
-                        // active 卡片的图片始终比非 active 高约 75px —— 说明
-                        // `Image` 组件仍在参考 Bitmap 的 intrinsic 尺寸/density
-                        // （activeShot 是整窗大图 1080×2400，tab.preview 是小缩略图）。
-                        //
-                        // `drawImage(dstSize=...)` 直接按目标尺寸绘制，**完全不参与布局**，
-                        // 无论 Bitmap 多大都不会改变卡片高度。
-                        androidx.compose.foundation.Canvas(
-                            // 1.16.1: 圆角裁剪下放到 Canvas，图片仍有圆角，但标题行不受影响
-                            modifier = Modifier
-                                .matchParentSize()
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
-                        ) {
-                            val img = preview.asImageBitmap()
-                            drawImage(
-                                image = img,
-                                srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                                srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
-                                dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                                dstSize = androidx.compose.ui.unit.IntSize(
-                                    size.width.toInt().coerceAtLeast(1),
-                                    size.height.toInt().coerceAtLeast(1),
-                                ),
-                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
-                            )
-                        }
+                        // Canvas.drawImage(dstSize = 画布尺寸) 会**强制拉伸填满**、不保持比例
+                        // → 就是你看到的"画面被压缩"。
+                        // Image + Crop 会自动等比缩放并裁切多余部分，比例正确。
+                        Image(
+                            bitmap = preview.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.matchParentSize(),
+                            contentScale = ContentScale.Crop,
+                        )
                     } else {
                         // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）
                         Box(
