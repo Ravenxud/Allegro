@@ -1,5 +1,8 @@
 # Allegro UI 设计大改方案
 
+> **历史快照**（2026-11）：本文记录当时的方案。其中 `Radius` 对象已在 P0 删除，圆角现统一走 `Shapes.*`（见 theme/Shapes.kt）。
+
+
 > 依据：`LUNA_DEEP_ANALYSIS.md`、`ANIMATION_RULES.md`、`DESIGN_SYSTEM.md`，以及当前 `ui/theme/`、`ui/design/AllegroComponents.kt`、`HomeScreen.kt`、`BrowserScreen.kt` 和内嵌 miuix 材质栈。
 > 本文是目标方案，不是已落地说明；本次没有修改产品代码，也没有真机画面。所有“预期看到什么”都需用户真机验收。
 > 核心判断：**SDF 连续圆角、Downsample4x/2x 多级模糊、8 轴 GlassStyle 已经存在于当前工程**。大改的重点是统一设计语言和入口，而不是再写一套渲染器。

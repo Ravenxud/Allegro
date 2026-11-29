@@ -1,6 +1,6 @@
 # Allegro UI 焕新方案（审计 + 规划）
 
-> 状态：**仅方案，未落地**
+> 状态：**P0 已落地**（令牌收敛），P1/P2 待执行
 > 方法：全量静态扫描 `app/src/main/java/com/ravenxud/allegro/ui/`（28 个文件 / 11,921 行）
 > 数据均来自 `grep` 实测，可复现
 
@@ -274,7 +274,7 @@ theme/
 └── Motion.kt        ← 动画令牌（保持不变）
 ```
 
-**验收**：全项目 `Dimens.Spacing*` 引用 = 0；`Radius` 引用 > 0；裸 `RoundedCornerShape` = 0。
+**验收**：全项目 `Dimens.Spacing*` 引用 = 0；`Radius` 已删除（零引用死代码）；裸 `RoundedCornerShape` = 0。
 
 ### 目标 2：统一页面边距
 
@@ -319,7 +319,7 @@ theme/
 | P0-2 | 删除 `Radius` 对象（0 引用）| Tokens.kt | 无 |
 | P0-3 | `Dimens.Icon` / `IconSize` 二选一，统一为 `IconSize.row` | 2 处 | 极低 |
 | P0-4 | 新增 `Spacing.page = 16.dp` / `Spacing.dialog = 24.dp` | Tokens.kt | 无 |
-| P0-5 | 7 处裸 `.sp` 改 `TypeScale`（新增 `TypeScale.Chip = 11.sp` 等）| 3~4 个 | 低 |
+| P0-5 | 7 处裸 `.sp` 改 `TypeScale`（新增 `TypeScale.Micro = 11.sp` 等）| 3~4 个 | 低 |
 | P0-6 | `Motion.Duration` 补两档：`Compact = 240ms` / `Screen = 280ms`，替换 4 处裸值 | 3 个 | 极低 |
 | P0-7 | 写 `docs/DESIGN_RULES.md`：滚动容器选型、反馈方式选型、图标描述规范 | 新文档 | 无 |
 

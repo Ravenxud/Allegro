@@ -61,7 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ravenxud.allegro.R
 import com.ravenxud.allegro.browser.BrowserController
 import com.ravenxud.allegro.data.BingWallpaper

@@ -9,10 +9,10 @@
 
 ### 页面边距
 
-| 场景 | 令牌 | 值 |
-|---|---|---|
-| **所有页面的左右边距** | `Spacing.page` | **16.dp** |
-| 对话框内边距 | `Spacing.dialog` | 24.dp |
+| 场景 | 令牌 | 值 | 状态 |
+|---|---|---|---|
+| **所有页面的左右边距**（目标规范）| `Spacing.page` | **16.dp** | 新代码用；旧页面仍是 `Dimens.PagePadding = 12`，由 P1 迁移 |
+| 对话框内边距 | `Spacing.dialog` | 24.dp | 新代码用；旧调用点待接入 |
 | 卡片内行首缩进 | `Dimens.RowStart` | 18.dp |
 | 卡片内行尾缩进（chevron 贴边）| `Dimens.RowEnd` | 14.dp |
 
@@ -96,7 +96,8 @@ ScreenScaffold(
 
 - **不要**自己写 `Scaffold` + `SmallTopAppBar`
 - **不要**自己处理返回键
-- `contentUnderBar` 只在需要"内容滚到栏下玻璃采样"时才 true
+- `contentUnderBar` 表示**内容延伸到顶栏下、页面自管顶部 padding**（滚动穿透）。
+  当前二级页**不录制玻璃**（性能原因，见 ScreenScaffold.kt 的说明），不要再按玻璃采样理解。
 
 ### 设置页是模板（不动）
 

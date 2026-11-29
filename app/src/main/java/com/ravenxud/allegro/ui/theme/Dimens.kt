@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.sp
  */
 object Dimens {
     // 1.0.0-P0：间距令牌已统一到 Tokens.kt 的 Spacing（4/8/12/16/24/32）。
-    // 本文件只保留布局令牌（PagePadding / TopBar 等）。
+    // Dimens 对象只保留布局令牌（PagePadding / TopBar 等）；TypeScale 也在本文件。
 
     /**
      * 页面左右边距（12dp）。

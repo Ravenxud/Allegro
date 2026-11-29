@@ -13,7 +13,7 @@ import androidx.compose.animation.core.tween
  * 需要动效就调这里的工厂方法，不要在调用点拼参数。
  *
  * 时长档位说明：现有界面里的历史取值是 120/140/150/160/180/200/220/250/260/320 十种，
- * 这里收敛成 5 档；个别位置最多有 ±20ms 的微调（肉眼不可辨），换取"参数只有一处"。
+ * 这里收敛成 7 档（Instant120/Quick160/Standard200/Compact240/Emphasized260/Screen280/Long320）；个别位置最多有 ±20ms 的微调（肉眼不可辨），换取"参数只有一处"。
  * 若以后觉得某处手感变了，**给那一处加具名令牌**，不要退回去写裸数字。
  */
 object Motion {
@@ -29,17 +29,19 @@ object Motion {
         /** 标准进出：面板、菜单、颜色过渡。 */
         const val Standard = 200
 
-        /** 1.0.0-P0：折叠/展开、紧凑过渡（SettingsHeader 折叠头部等）。 */
-        const val Compact = 240
-
-        /** 1.0.0-P0：页面级过渡（ScreenScaffold 内容渐显）。 */
-        const val Screen = 280
-
         /** 较大位移：整页滑入、sheet 进出。 */
         const val Emphasized = 260
 
-        /** 全屏级转场：二级页、首页入场。 */
+        /** 1.0.0-P0：页面内容入场（ScreenScaffold 内容渐显）。 */
+        const val Screen = 280
+
+        /** 全屏级转场：导航级切换（首页卡片入场）。 */
         const val Long = 320
+
+        // 注：Compact(240) 在 Standard(200) 与 Emphasized(260) 之间，数值上不是递增顺序——
+        // 为保持历史观感不变而保留近值（审计建议：不要在本次为"好看"合并数值）。
+        /** 1.0.0-P0：折叠/展开、紧凑过渡（SettingsHeader 折叠头部等）。 */
+        const val Compact = 240
     }
 
     /** 缓动曲线。 */
