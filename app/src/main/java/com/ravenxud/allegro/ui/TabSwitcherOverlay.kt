@@ -217,15 +217,18 @@ fun TabSwitcherOverlay(
         val cardHeightPx = cardWidthPx / cardRatio
 
         // 1) 背景：主题底色 + 淡模糊截图（0.88.1 恢复可靠结构，不挖洞）
-        Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+        // 1.20.6：底色改用 surfaceVariant + 不透明模糊图覆盖。
+        // 原来纯 surface（浅色主题≈白），而网格 scale 从 0.94 放大到 1，
+        // 缩小状态四周会露出这层白 → "屏幕一圈闪白"。
+        Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surfaceVariant)) {
             if (stub != null && screenWidth > 0f) {
                 Image(
                     bitmap = stub.asImageBitmap(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        // 1.20.5：模糊背景也从 0.6 起步，避免首帧露白
-                        alpha = 0.26f * (0.6f + 0.4f * pp())
+                        // 方向感知：打开从 0.5 起、关闭降到 0
+                        alpha = 0.5f * (if (visible) 0.75f + 0.25f * pp() else pp())
                         val bs = 0.99f + 0.01f * pp()
                         scaleX = bs
                         scaleY = bs
@@ -287,10 +290,14 @@ fun TabSwitcherOverlay(
                     // 原来按"有没有截图"切换 0.86 / 0.92 两套基准——
                     // 切换瞬间两套不同步，就是"缩放割裂"的来源之一。
                     val p = pp()
-                    // 1.20.5：**alpha 不从 0 起**（0.62 起步）。原来 p=0 时整层透明，
-                    // 只剩 surface 底色（浅色主题下≈纯白）→ 打开面板"闪白一瞬"。
-                    alpha = 0.62f + 0.38f * p
-                    val scale = if (simplify) 1f else (0.94f + 0.06f * p)
+                    // 1.20.6：**方向感知 alpha**。
+                    //   打开（visible=true） ：0.62 → 1（不从 0 起，避免首帧露白）
+                    //   关闭（visible=false）：1 → 0（必须归零，否则面板"啪"一下消失）
+                    val base = if (visible) 0.62f else 0f
+                    alpha = base + (1f - base) * p
+                    // 1.20.6：**缩放从 0.98 起**（原来 0.94）。
+                    // 0.94 时四周会露出背景层；0.98 露出极少且配合背景加深后不可见。
+                    val scale = if (simplify) 1f else (0.98f + 0.02f * p)
                     scaleX = scale
                     scaleY = scale
                     translationY = dragOffset
@@ -349,122 +356,16 @@ fun TabSwitcherOverlay(
             )
         }
 
-        // 4) 飞行快照（0.88.1 恢复可靠结构）：整屏 → 当前卡片，全分辨率清晰。
-        //    统一 spring 进度（e=p，与全局同曲线）；窗口层仅卡片大小裁剪 + 内容等比补偿；
-        //    进出末端交叉淡出到真实页面。
-        val activePreview = state.tabs.firstOrNull { it.id == state.activeTabId }?.preview
-        // 1.17.3：**飞行图优先用 preview**（与卡片显示的是同一张）。
+        // 1.20.6：**移除飞行快照层**（0.88 时代遗留）。
         //
-        // 原来优先用 fullShot（整窗大图），而卡片用的是 tab.preview（缩略图）——
-        // 转场期间两张**内容不同**的图重叠，看起来像"两个标签页图片同时出现"。
-        // 现在同源：飞行图 = 卡片图，重叠也看不出接缝。
-        val flightBmp = activePreview ?: fullShot ?: thumb ?: stub
-        // 1.14.9：**条件里不读 progress**（审查发现的两个问题）：
-        //   1) 组合期读 progressProvider() → 每帧重组整个覆盖层
-        //   2) 关闭时 progress 从 1 起跳（1.0 < 0.999 = false）→ 飞行节点前几帧消失 → **闪一下**
+        // 它反复造成三个问题，均已确认：
+        //   ① "两个标签页图片同时出现"——快照与真实卡片叠在一起
+        //   ② "缩略图钉在原位"——快照不随网格滚动
+        //   ③ **打开面板时盖上白色方块**——快照引用的 bitmap 被回收/尺寸异常时渲染成纯白
+        //     （截图里第三张卡片的白色矩形就是它）
         //
-        // 现在：只由"面板是否仍在渲染"决定（本函数开头 `if (!visible && dismissed) return`
-        // 保证了收尾完成后整棵树消失），所以：
-        //   - 打开全程有快照
-        //   - 关闭全程有快照（直到 dismissed）
-        //   - 不读 progress，不触发重组
-        // 1.16.4：**转场结束后立即移除飞行快照**。
-        //
-        // 用户观察："缩略图缩小后钉在那个地方，就算动下面对控件也不会被覆盖"——
-        // 这就是飞行快照：它钉在 active 卡片的位置，不随网格滚动，
-        // 把真实卡片的标题和按钮盖住了。
-        //
-        // 原来只在 `!visible && dismissed` 时移除，但转场结束时 visible=true、dismissed=false
-        // → 快照永远留着。现在：进度到 1 时立即移除。
-        // 1.18.0：**方向感知的显示条件**。
-        //
-        // 原来 `progressProvider() < 0.999f` 在**关闭时**失效：
-        // 关闭起点 progress = 1.0 → `1.0 < 0.999` 为 false → 飞行图前几帧不渲染
-        // → 直接看到网页，**放大方向没有圆角过渡**（你反馈的问题）。
-        //
-        // 现在：
-        //   - 打开中（visible=true, p<1）   → 显示（缩小 + 圆角 0→20dp）
-        //   - 打开完成（visible=true, p=1） → 移除（让卡片接管，避免快照钉在原位）
-        //   - 关闭中（visible=false）       → 显示（放大 + 圆角 20dp→0，动画完整）
-        //   - 关闭完成（dismissed）         → 整个组件已 return，自然移除
-        if (flightBmp != null && screenWidth > 0f && !(visible && progressProvider() >= 0.999f)) {
-            val flightDir = remember { floatArrayOf(0f, 1f) }
-            // 1.14.9：下标必须来自**排序后**的列表（网格按 bySort 显示），
-            // 否则 TITLE/SITE 排序时会飞到错卡上。
-            val activeIdx2 = state.tabs.bySort(sort)
-                .indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0)
-            // 1.14.3：**布局缩放**——用 `layout` 改变窗口大小，内容用 Crop 保持比例。
-            //
-            // 原来用 `graphicsLayer` 缩放（scaleX/scaleY）——窗口在变形，图片被拉伸。
-            // 现在：窗口大小随进度变化（lerpRect），内容用 Crop 裁切填充，
-            // "缩小"是窗口变小、内容被裁剪，**不是内容被拉伸**。
-            // 1.14.6：**等比缩放 + 裁剪窗口**，绝不放大内容。
-            //
-            // 之前的问题：
-            //   - 图片裁成 0.72 比例(1080×1500)，转场起点框是全屏 0.45(1080×2400)
-            //   - `ContentScale.Crop` 要填满高度 → 放大 1.6 倍 + 裁左右
-            //   - 所以看到"字变大、左边被裁"（像拉伸）
-            //
-            // 现在：图片按**原始全屏尺寸**绘制，只用 graphicsLayer **等比缩放**（scaleX=scaleY），
-            // 外面的 Box 做裁剪窗口。内容尺寸恒定，只有窗口在变 → 真正的"只裁剪不拉伸"。
-            Box(
-                Modifier.layout { measurable, _ ->
-                    val e = pp().coerceIn(0f, 1f)
-                    val lastP = flightDir[0]
-                    if (e != lastP) { flightDir[1] = if (e > lastP) 1f else -1f; flightDir[0] = e }
-                    val start = Rect(0f, 0f, screenWidth, screenHeight)
-                    val target = gridCardRect(
-                        screenWidth.toInt(), screenHeight.toInt(), activeIdx2,
-                        density.density, statusTop,
-                    )
-                    val rect = lerpRect(start, target, e)
-                    val w = rect.width.toInt().coerceAtLeast(1)
-                    val h = rect.height.toInt().coerceAtLeast(1)
-                    layout(w, h) {
-                        measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                            .place(rect.left.toInt(), rect.top.toInt())
-                    }
-                }
-                    .clipToBounds()
-                    .graphicsLayer {
-                        val e = pp().coerceIn(0f, 1f)
-                        alpha = 1f
-                        clip = true
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp * smoothstep(e))
-                    },
-            ) {
-                // 内层：始终是**全屏尺寸的原图**，只用等比缩放适配当前窗口宽度
-                Box(
-                    Modifier
-                        .layout { measurable, constraints ->
-                            val e = pp().coerceIn(0f, 1f)
-                            val start = Rect(0f, 0f, screenWidth, screenHeight)
-                            val target = gridCardRect(
-                                screenWidth.toInt(), screenHeight.toInt(), activeIdx2,
-                                density.density, statusTop,
-                            )
-                            val rect = lerpRect(start, target, e)
-                            // 等比缩放：图片现在就是屏幕比例（整窗），按宽度等比缩 → 永不变形
-                            val scale = rect.width / screenWidth.coerceAtLeast(1f)
-                            val scaledW = (screenWidth * scale).toInt()
-                            val scaledH = (screenHeight * scale).toInt()
-                            layout(constraints.maxWidth, constraints.maxHeight) {
-                                measurable.measure(
-                                    androidx.compose.ui.unit.Constraints.fixed(scaledW, scaledH),
-                                ).place(0, 0)
-                            }
-                        },
-                ) {
-                    Image(
-                        bitmap = flightBmp.asImageBitmap(),
-                        contentDescription = null,
-                        // 原始全屏图按缩放后的尺寸绘制 → 内容比例恒定，不变形
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
+        // 现在卡片本身就在网格里，打开面板时网格整体 0.98→1 放大 + 0.62→1 淡入，
+        // "从全屏缩成卡片"的观感由这个整体缩放承担，不需要单独的飞行图。
 
 
 

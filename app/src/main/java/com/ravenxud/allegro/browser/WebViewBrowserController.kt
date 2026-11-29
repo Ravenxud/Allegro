@@ -1512,13 +1512,17 @@ class WebViewBrowserController(
         val missing = _state.value.tabs.filter { it.preview == null }
         if (missing.isEmpty()) return
         val maxW = 480
-        val shared = if (fallback.width > maxW) {
-            val h = (fallback.height * (maxW.toFloat() / fallback.width)).toInt().coerceAtLeast(1)
-            runCatching { android.graphics.Bitmap.createScaledBitmap(fallback, maxW, h, true) }
-                .getOrDefault(fallback)
-        } else {
-            fallback
-        }
+        // 1.20.6：**总是复制一份独立 bitmap**。
+        // 原来 fallback.width <= 480 时直接用 fallback 原引用 → 与 tabsFullShot 共用，
+        // 一旦某处 recycle 它，卡片就渲染成纯白（用户截图里的第三张白卡）。
+        val shared = runCatching {
+            if (fallback.width > maxW) {
+                val h = (fallback.height * (maxW.toFloat() / fallback.width)).toInt().coerceAtLeast(1)
+                android.graphics.Bitmap.createScaledBitmap(fallback, maxW, h, true)
+            } else {
+                fallback.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            }
+        }.getOrNull() ?: return
         missing.forEach { tab ->
             previewCache.put(tab.id, shared, persist = false)
             updateTab(tab.id) { it.copy(preview = shared) }
