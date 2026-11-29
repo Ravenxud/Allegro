@@ -1,4 +1,5 @@
 package com.ravenxud.allegro.ui.screens
+import com.ravenxud.allegro.ui.theme.Spacing
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.content.Intent
@@ -210,14 +211,14 @@ fun SettingsScreen(
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .animateItem()
-                                .padding(horizontal = Dimens.PagePadding),
+                                .padding(horizontal = Spacing.page),
                         ) { SettingsSectionHeader(section) }
                     }
                     item(key = "g-${section.title}") {
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .animateItem()
-                                .padding(horizontal = Dimens.PagePadding),
+                                .padding(horizontal = Spacing.page),
                         ) {
                             SettingGroup(
                                 // 壁纸选「自定义」时该组会多出两行，需要高度过渡

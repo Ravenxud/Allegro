@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens.settings
 
+import com.ravenxud.allegro.ui.theme.Spacing
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -150,7 +151,7 @@ fun SettingsEmptyHint(query: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.PagePadding, vertical = 48.dp),
+            .padding(horizontal = Spacing.page, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

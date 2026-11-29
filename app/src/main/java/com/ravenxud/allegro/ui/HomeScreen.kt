@@ -242,7 +242,7 @@ fun HomeScreen(
                                 modifier = Modifier.height(28.dp).width(28.dp),
                                 tint = ink(),
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(Spacing.m))
                             Text(
                                 // 1.5.0：拦截计数滚动过渡
                                 text = stringResource(
@@ -469,7 +469,7 @@ private fun SiteRow(title: String, subtitle: String, onClick: () -> Unit) {
             .padding(horizontal = Spacing.page, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs / 2)) {
             Text(
                 text = title,
                 fontSize = TypeScale.Body,
@@ -506,7 +506,7 @@ private fun PlaceholderRow(text: String, icon: ImageVector) {
             modifier = Modifier.height(20.dp).width(20.dp),
             tint = inkFaint(),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(text = text, fontSize = TypeScale.Secondary, color = inkDim())
     }
 }

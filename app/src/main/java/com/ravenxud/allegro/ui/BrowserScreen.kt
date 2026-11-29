@@ -1,4 +1,7 @@
 package com.ravenxud.allegro.ui
+import com.ravenxud.allegro.ui.theme.Dimens
+import com.ravenxud.allegro.ui.theme.IconSize
+import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.nav.BrowserNavHost
@@ -705,6 +708,8 @@ fun BrowserScreen(
                     }
                 },
                 bottomBar = {
+                    // 1.21.4-P1-6：进度环颜色跟随主题（原来是裸白色，深色主题下不跟随）
+                    val ringColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f)
                     val barColor by animateColorAsState(
                         targetValue = MiuixTheme.colorScheme.surface,
                         animationSpec = Motion.color(),
@@ -850,7 +855,7 @@ fun BrowserScreen(
                             // 原来 imePadding/navigationBarsPadding 加在 Dock 内部，
                             // 手势条高度变成了 Dock 的内部底边距 → 内容被顶上去、
                             // 下方空出一大块（截图可见的"上下间距不一致"）。
-                            .padding(start = 12.dp, end = 12.dp)
+                            .padding(start = Spacing.m, end = Spacing.m)
                             .imePadding()
                             .navigationBarsPadding()
                             .padding(bottom = 20.dp)   // Dock 整体上抬（视觉间距，与 insets 无关）
@@ -915,7 +920,7 @@ fun BrowserScreen(
                                                 },
                                             )
                                         }
-                                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)  // 0.92.0：紧凑+上下一致
+                                        .padding(start = Spacing.m, end = Spacing.s, top = Spacing.xs, bottom = Spacing.xs)  // 0.92.0：紧凑+上下一致
                                         .onGloballyPositioned {
                                             if (!rowLogged) {
                                                 rowLogged = true
@@ -925,7 +930,7 @@ fun BrowserScreen(
                                                 )
                                             }
                                         },
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     // 1.11.7：胶囊形状只定义一次——clip 与进度环共用同一个 Shape，
@@ -1014,7 +1019,7 @@ fun BrowserScreen(
                                                             arc(
                                                                 from = start + (span - hl) * t,
                                                                 len = hl,
-                                                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.62f),
+                                                                color = ringColor,
                                                             )
                                                         }
                                                     }
@@ -1069,7 +1074,7 @@ fun BrowserScreen(
                                         // 首页没有「后退」语义，这个位置给书签
                                         IconButton(
                                             onClick = { pushSecondary(SecondaryScreen.BOOKMARKS) },
-                                            modifier = Modifier.height(40.dp).width(btnWidth).graphicsLayer { alpha = btnAlpha },
+                                            modifier = Modifier.height(Dimens.PillHeight).width(btnWidth).graphicsLayer { alpha = btnAlpha },
                                         ) {
                                             Icon(AllegroIcons.Favorites, stringResource(R.string.home_section_bookmarks))
                                         }
@@ -1082,7 +1087,7 @@ fun BrowserScreen(
                                                     pageToast = "已经是第一页"
                                                 }
                                             },
-                                            modifier = Modifier.height(40.dp).width(btnWidth).graphicsLayer { alpha = btnAlpha },
+                                            modifier = Modifier.height(Dimens.PillHeight).width(btnWidth).graphicsLayer { alpha = btnAlpha },
                                         ) {
                                             Icon(AllegroIcons.Back, stringResource(R.string.cd_back))
                                         }
@@ -1090,7 +1095,7 @@ fun BrowserScreen(
                                     if (!layout.isLarge) {
                                         TabCountButton(
                                             count = state.tabs.size,
-                                            modifier = Modifier.height(40.dp).width(btnWidth).graphicsLayer { alpha = btnAlpha },
+                                            modifier = Modifier.height(Dimens.PillHeight).width(btnWidth).graphicsLayer { alpha = btnAlpha },
                                         ) {
                                             // 0.87.4：转场前不再抓 preview（不抢主线程）；
                                             // 一次整窗抓帧同时产出模糊 stub 与清晰 fullShot（首页/网页统一）
@@ -1141,7 +1146,7 @@ fun BrowserScreen(
                                                 controller.captureForSheet { showAppMenu = true }
                                             }
                                         },
-                                        modifier = Modifier.height(40.dp).width(btnWidth).graphicsLayer { alpha = btnAlpha },
+                                        modifier = Modifier.height(Dimens.PillHeight).width(btnWidth).graphicsLayer { alpha = btnAlpha },
                                     ) {
                                         Icon(AllegroIcons.More, stringResource(R.string.app_menu))
                                     }
@@ -1580,7 +1585,7 @@ private fun TabCountButton(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onClick, modifier = Modifier.size(IconSize.handle)) {
             Box(
                 modifier = Modifier
                     .size(22.dp)

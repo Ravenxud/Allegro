@@ -1,5 +1,8 @@
 package com.ravenxud.allegro.ui
 
+import com.ravenxud.allegro.ui.theme.Spacing
+import com.ravenxud.allegro.ui.theme.IconSize
+import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -492,7 +495,7 @@ fun TabSwitcherOverlay(
             solid = true,
         ) {
             if (recentClosed.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(Spacing.page), contentAlignment = Alignment.Center) {
                     Text("没有最近关闭的标签", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             } else {
@@ -617,13 +620,13 @@ private fun TabGrid(
     // 必须透明：否则这张不透明面会把下面的"模糊页面背景"整块盖住（观感像白闪/遮罩）
     Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
       Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = Spacing.m)) {
             // 0.87.2：顶栏轻玻璃化——半透明浮层（下面是已有预模糊 stub，不接新 Backdrop），
             // 28dp 圆角 + 1dp 细描边；按钮改透明底；总高仍 68dp（垂直 12 + 内容 44 不变）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = Spacing.m)
                     .clip(Shapes.FloatingPanel)
                     .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.78f))
                     .border(
@@ -631,7 +634,7 @@ private fun TabGrid(
                         MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                         Shapes.FloatingPanel,
                     )
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = Spacing.m),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -645,7 +648,7 @@ private fun TabGrid(
                 // 透明底 44dp 圆钮：更多
                 Box(
                     Modifier
-                        .size(44.dp)
+                        .size(Dimens.CircleButton)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .pressScale()
                         .clickable { showHeaderMenu = true },
@@ -654,15 +657,15 @@ private fun TabGrid(
                     Icon(
                         AllegroIcons.More,
                         contentDescription = "更多",
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(IconSize.small),
                         tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Spacing.s))
                 // 透明底 44dp 圆钮：关闭
                 Box(
                     Modifier
-                        .size(44.dp)
+                        .size(Dimens.CircleButton)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .pressScale()
                         .clickable(onClick = onDismiss),
@@ -671,7 +674,7 @@ private fun TabGrid(
                     Icon(
                         AllegroIcons.Close,
                         contentDescription = stringResource(R.string.cd_close),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(IconSize.small),
                         tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.84f),
                     )
                 }
@@ -751,7 +754,7 @@ private fun TabGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = Spacing.m),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -759,7 +762,7 @@ private fun TabGrid(
                 Box(
                     Modifier
                         .weight(1f)
-                        .heightIn(min = 52.dp)
+                        .heightIn(min = Dimens.PillHeight + 12.dp)
                         .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.92f))
                         .pressScale()
@@ -805,9 +808,9 @@ private fun TabGrid(
                             AllegroIcons.Add,
                             stringResource(R.string.tabs_new),
                             tint = MiuixTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(IconSize.small),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.s))
                         Text(
                             stringResource(R.string.tabs_new),
                             color = MiuixTheme.colorScheme.onPrimary,
@@ -820,7 +823,7 @@ private fun TabGrid(
                 // 次胶囊：隐身浏览
                 Box(
                     Modifier
-                        .heightIn(min = 52.dp)
+                        .heightIn(min = Dimens.PillHeight + 12.dp)
                         .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
                         .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.86f))
                         .pressScale()
@@ -866,7 +869,7 @@ private fun TabGrid(
                         AllegroIcons.Ok,
                         contentDescription = stringResource(R.string.action_done),
                         tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(IconSize.row),
                     )
                 }
             }

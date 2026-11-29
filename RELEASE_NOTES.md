@@ -1,3 +1,49 @@
+# 1.21.5-beta（P1 完成）
+
+**边距与圆角统一（P1 全部完成）。**
+
+## 完成清单
+
+| # | 项 | 视觉变化 |
+|---|---|---|
+| P1-1 | HomeScreen `16.dp` → `Spacing.page` | 无（只换令牌）|
+| P1-2 | 设置页全部 `PagePadding` → `Spacing.page`（含 Header/Kit/About）| **12→16** |
+| P1-3 | 书签/历史/下载边距统一 `Spacing.page` | **12/16 → 16** |
+| P1-4 | 固定圆角换 `Shapes`（胶囊/标签卡）| 无 |
+| P1-5 | 4 个高硬编码文件的**纯样式**换令牌 | 无 |
+| P1-6 | 进度环 `Color.White.copy(0.62f)` → 主题感知 | 深色主题下变化 |
+| P1-7 | `GlassSpec.tintColor` | **不改**（现有预设已显式传色）|
+
+## P1-5 的具体内容（只改纯样式，不动计算）
+
+| 文件 | 改动 |
+|---|---|
+| TabSwitcherOverlay | 图标/按钮高度/内边距 → `Dimens.CircleButton` / `IconSize.small` / `Spacing.*` |
+| BrowserScreen | Dock 内边距/行距/按钮高度/图标 → `Spacing.*` / `Dimens.PillHeight` / `IconSize.handle` |
+| MiuixSheet | 分隔线/把手/内边距/图标 → `Spacing.*` / `IconSize.*` |
+| HomeScreen | 页面边距统一 `Spacing.page` |
+
+**转场计算常量**（`gridCardRect` 的 12/8/20/34dp）**未动**——它们同时耦合
+拖拽、卡片高度、飞行转场，局部改值会破坏一致性。
+
+## 新增令牌
+
+- `IconSize.small = 20.dp`（顶栏/按钮小图标）
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| 结构改动 | 无（纯令牌替换）|
+
+## 请验收
+
+1. **首页 → 设置 → 书签 → 历史 → 下载**：左边缘全部对齐（16dp）
+2. 深色主题下进度环颜色正常
+3. 转场动画不受影响
+
 # 1.21.4-beta（P1 第一批）
 
 **边距与圆角统一（低风险部分）。**

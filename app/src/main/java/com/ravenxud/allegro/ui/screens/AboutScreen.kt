@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.theme.Spacing
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -91,8 +92,8 @@ fun AboutScreen(
         LazyColumn(
             modifier = modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = Dimens.PagePadding,
-                end = Dimens.PagePadding,
+                start = Spacing.page,
+                end = Spacing.page,
                 bottom = 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(Dimens.GroupGap),

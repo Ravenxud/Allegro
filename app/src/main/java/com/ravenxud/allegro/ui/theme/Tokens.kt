@@ -21,6 +21,8 @@ object Spacing {
 /** 图标尺寸令牌。 */
 object IconSize {
     val row = 24.dp
+    /** 1.21.4：顶栏/按钮内的小图标（原 TabSwitcher 的 20.dp）。 */
+    val small = 20.dp
     val empty = 48.dp
     val handle = 36.dp
 }

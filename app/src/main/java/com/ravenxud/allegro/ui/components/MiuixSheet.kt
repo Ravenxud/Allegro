@@ -1,5 +1,8 @@
 package com.ravenxud.allegro.ui.components
 
+import com.ravenxud.allegro.ui.theme.Dimens
+import com.ravenxud.allegro.ui.theme.IconSize
+import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
@@ -249,12 +252,12 @@ private fun SheetCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 4.dp),
+                        .padding(top = Spacing.s, bottom = Spacing.xs),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         Modifier
-                            .size(width = 36.dp, height = 4.dp)
+                            .size(width = IconSize.handle, height = Spacing.xs)
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.24f)),
                     )
@@ -263,9 +266,9 @@ private fun SheetCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                            .padding(start = Spacing.page, end = Spacing.page, top = Spacing.xs, bottom = Spacing.s),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     ) {
                         if (showClose) {
                             SheetCircleButton(icon = AllegroIcons.Close, onClick = onDismiss)
@@ -284,9 +287,9 @@ private fun SheetCard(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(surfaceColor.copy(alpha = 0.75f))
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                             content = actions,
                         )
                     }
@@ -352,13 +355,13 @@ fun MiuixSheet(
 fun SheetCircleButton(icon: ImageVector, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(Dimens.PillHeight)
             .clip(CircleShape)
             .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.92f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(IconSize.small))
     }
 }
 
@@ -388,7 +391,7 @@ fun SheetGrid(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = Spacing.s, vertical = Spacing.xs),
             horizontalArrangement = Arrangement.Start,
         ) {
             row.forEachIndexed { i, item ->
@@ -432,7 +435,7 @@ fun SheetPagedGrid(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = Spacing.s),
                 horizontalArrangement = Arrangement.Center,
             ) {
                 repeat(pages.size) { i ->

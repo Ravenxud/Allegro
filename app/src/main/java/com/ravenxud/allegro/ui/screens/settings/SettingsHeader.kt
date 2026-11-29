@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens.settings
 
+import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.ui.theme.Motion
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -112,7 +113,7 @@ fun SettingsHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset(y = searchTop)
-                .padding(horizontal = Dimens.PagePadding),
+                .padding(horizontal = Spacing.page),
             contentAlignment = Alignment.CenterEnd,
         ) {
             TextField(
@@ -139,7 +140,7 @@ fun SettingsHeader(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .padding(horizontal = Dimens.CircleButton + Dimens.PagePadding)
+                    .padding(horizontal = Dimens.CircleButton + Spacing.page)
                     .graphicsLayer {
                         alpha = (1f - p * 1.5f).coerceIn(0f, 1f)
                         translationX = -24.dp.toPx() * p
@@ -156,7 +157,7 @@ fun SettingsHeader(
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = Dimens.PagePadding)
+                    .padding(start = Spacing.page)
                     .height(Dimens.TopBar),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
