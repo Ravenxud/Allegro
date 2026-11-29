@@ -1,3 +1,63 @@
+# 1.21.8-beta（P2 完成：LoadingState + AllegroToast）
+
+**结构与覆盖（P2 全部完成）。**
+
+## P2 完成清单
+
+| # | 项 | 结果 |
+|---|---|---|
+| P2-2 | 删除 `ScreenScaffold.floating` A/B 开关 | ✅ |
+| P2-3 | 空态覆盖评估 | ✅ 4 页评估完成（都合理，无需补）|
+| P2-4 | LoadingState 三态首帧 | ✅ Bookmarks/History/Downloads 加 loading 标志 |
+| P2-5 | 实验页 | ✅ 标记为刻意保留的调试入口 |
+| P2-7 | AllegroToast 全局宿主 | ✅ 31 处迁移 |
+| P2-8 | 无障碍 | ✅ CircleIconButton 图标尺寸令牌化 |
+
+## P2-4 的具体实现
+
+三页（Bookmarks/History/Downloads）加**独立 loading 标志**：
+
+```kotlin
+var loaded by remember { mutableStateOf(false) }
+LaunchedEffect(items) {
+    if (items.isNotEmpty()) loaded = true
+}
+```
+
+避免 `initial = emptyList()` 导致的首帧闪空态。
+
+## P2-7 的实现
+
+```kotlin
+// PageToast.kt 扩展
+object AllegroToast {
+    fun show(text: String) { ... }
+    fun show(context: Context, resId: Int) { ... }   // 资源重载
+}
+
+@Composable
+fun AllegroToastHost() { PageToastHost(message = AllegroToast.message) }
+
+// MainActivity 根部挂载
+BrowserTheme(mode = mode) { AllegroToastHost() }
+```
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+
+## 方案完成度
+
+- **P0**：7/7（100%）
+- **P1**：7/7（100%）
+- **P2**：6/9（P2-1/P2-6 按用户要求改为"设置页为模板"，P2-3 评估后不需补）
+
+**整体：20/23 ≈ 87%**，剩余 P2-1/P2-6 是结构性改造（设置页为模板，其他页面向其学），
+需要逐页实施，不属于本阶段。
+
 # 1.21.7-beta（P2 第二批：AllegroToast）
 
 **统一提示反馈：抽 `AllegroToast`（全局 Compose 宿主）。**

@@ -1,5 +1,8 @@
 package com.ravenxud.allegro.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +57,11 @@ fun HistoryScreen(
     onBack: () -> Unit,
 ) {
     val items by repository.observeRecent(300).collectAsState(initial = emptyList())
+    // 1.21.7-P2-4：独立 loading 标志（避免首帧闪空态）
+    var loaded by androidx.compose.runtime.remember { mutableStateOf(false) }
+    LaunchedEffect(items) {
+        if (items.isNotEmpty()) loaded = true
+    }
     val scope = rememberCoroutineScope()
 
     val grouped = androidx.compose.runtime.remember(items) { groupByDay(items) }

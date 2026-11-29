@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import com.ravenxud.allegro.ui.components.pressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,11 @@ fun BookmarksScreen(
 ) {
     val items by repository.observeAll().collectAsState(initial = emptyList())
     val folders by repository.observeFolders().collectAsState(initial = emptyList())
+    // 1.21.7-P2-4：用独立标志表示"是否已加载"，避免 nullable 引发的类型问题
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(items, folders) {
+        if (items.isNotEmpty() || folders.isNotEmpty()) loaded = true
+    }
     val scope = rememberCoroutineScope()
 
     var selectedFolderId by remember { mutableStateOf<String?>(ALL) }

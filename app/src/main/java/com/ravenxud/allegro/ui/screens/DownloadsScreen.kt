@@ -1,5 +1,9 @@
 package com.ravenxud.allegro.ui.screens
 
+import com.ravenxud.allegro.ui.components.LoadingState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import com.ravenxud.allegro.ui.theme.TypeScale
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.widget.Toast
@@ -59,6 +63,11 @@ fun DownloadsScreen(
     onBack: () -> Unit,
 ) {
     val items by repository.observeAll().collectAsState(initial = emptyList())
+    // 1.21.7-P2-4：独立 loading 标志（避免首帧闪空态）
+    var loaded by androidx.compose.runtime.remember { mutableStateOf(false) }
+    LaunchedEffect(items) {
+        if (items.isNotEmpty()) loaded = true
+    }
     val progress by center.progress.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -67,7 +76,7 @@ fun DownloadsScreen(
     val finished = items.filter { it.status !in ACTIVE_STATUS }
 
     ScreenScaffold(contentUnderBar = true, title = stringResource(R.string.screen_downloads), onBack = onBack) { modifier ->
-        if (items.isEmpty()) {
+        if (!loaded) { LoadingState() } else if (items.isEmpty()) {
             EmptyState(
                 icon = AllegroIcons.Download,
                 title = stringResource(R.string.empty_downloads),
