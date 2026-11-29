@@ -1,3 +1,100 @@
+# 1.25.0-beta（入场动效 + 自绘指示器）
+
+**继续扩展动效：错峰入场、空态光环、下拉刷新自绘、下载进度光带。**
+
+## 新增 5 个组件（`ui/motion/CanvasEntrance.kt`）
+
+| 组件 | 效果 |
+|---|---|
+| **`Modifier.staggerEnter`** | 列表**逐项错峰**入场（下往上 + 淡入）|
+| **`Modifier.emptyStateEnter`** | 空态整体**弹入**（spring 缩放）|
+| **`CanvasHaloIcon`** | 空态图标**虚线光环**（12 段旋转 + 呼吸）|
+| **`CanvasPullIndicator`** | 下拉刷新指示器（Compose 版，备用）|
+| **`CanvasProgressBar`** | 进度条（渐变 + 流动光带 + 头部光点）|
+
+## 已接入的位置
+
+### ① 列表错峰入场（3 处）
+
+| 页面 | 效果 |
+|---|---|
+| 书签列表 | 每项延迟 40ms，最多 260ms |
+| 历史列表 | 同上（按组内索引）|
+| AI 结果卡片 | 上一轮已加 |
+
+**关键细节**：已播过的项**不会重播**（`played` 集合），滚动回来不会又闪一次。
+
+### ② 空态升级（影响所有空态页面）
+
+原来：静态图标 + 文字，页面"啪"一下出现。
+现在：
+- 整体 **spring 弹入**（0.88 → 1.0，带轻微回弹）
+- 图标外面套 **Canvas 虚线光环**：12 段小弧缓慢旋转（12 秒一圈）+ 呼吸光晕
+- 内圈保留原来的"主题色 12% 圆底"
+
+### ③ 下拉刷新自绘（`PullRefreshLayout`）
+
+原来：嵌了一个系统 `ProgressBar`（Material 灰色转圈），与 App 调性不符。
+现在：**在 `dispatchDraw` 里自绘**：
+
+| 状态 | 绘制 |
+|---|---|
+| 下拉中 | 弧长跟手（拉多少画多少），拉满出现中心圆点提示"松手即刷新" |
+| 刷新中 | 两段对向旋转弧（主轴 110° + 副轴 70°）|
+
+**顺带修正**：因为不再 `addView(ProgressBar)`，内容视图索引从 `getChildAt(1)` 改为 `getChildAt(0)`。
+
+### ④ 下载进度条（`DownloadsScreen`）
+
+原来：`LinearProgressIndicator`（纯色直角条）。
+现在：`CanvasProgressBar`：
+- **横向渐变**填充（左深右浅，有纵深）
+- **流动光带**缓慢扫过（表示"还在进行"）
+- **头部光点**跟着进度走
+
+## 设计取舍
+
+### 为什么错峰入场要"记已播"
+
+```kotlin
+val played = remember { mutableSetOf<Int>() }
+val anim = remember(index) { Animatable(if (needPlay) 0f else 1f) }
+```
+
+如果不记：用户滚到列表下方 → 项被回收 → 滚回来时**重新组合** → 又播一次。
+视觉上就是"滚动时卡片不停闪"。这个是 LazyList 的经典坑。
+
+### 为什么下拉刷新用 View Canvas 而不是 Compose
+
+`PullRefreshLayout` 是 `FrameLayout`（包 WebView 的），
+在 Android View 里嵌 ComposeView 会多一层合成，且 Compose 的重组时机与 WebView 滚动不同步。
+直接在 `dispatchDraw` 里用 `android.graphics.Canvas` 画最干净。
+
+### 为什么进度条的流动光带要裁剪
+
+不裁剪的话，光带会漫出填充区域，跑到空轨道上 → 看起来像"进度超过 100%"。
+实现里用 `coerceAtLeast(0f)` / `coerceAtMost(fillW)` 把绘制区间夹在填充内。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 0 失败 |
+| 错峰入场 | ✅ 3 处 |
+| 空态光环+入场 | ✅ 所有 EmptyState 页面 |
+| 下拉刷新自绘 | ✅ dispatchDraw |
+| 下载进度条 | ✅ 已换 Canvas |
+| 真机测试 | ⚠️ 无 adb |
+
+## 请验收
+
+1. **打开书签页** → 卡片应**从上往下逐张浮现**（不是一起出现）
+2. **清空书签看空态** → 图标应有**旋转虚线光环**，整体弹入
+3. **网页下拉** → 出现**自绘的圆圈弧**（拉多少画多少），拉满中间出现圆点
+4. **下载文件** → 进度条应有**流动光带**和**头部光点**
+5. **滚动书签列表下来再上去** → 卡片**不应重新播入场动画**
+
 # 1.24.0-beta（全局 Canvas 交互动效）
 
 **为整个软件添加 Canvas 绘制的手感动效。**

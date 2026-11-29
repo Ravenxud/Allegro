@@ -395,3 +395,111 @@ fun CanvasEdgeGlow(
         }
     }
 }
+
+/**
+ * 1.25.0：**进度条**（Canvas）。
+ *
+ * 替代 `LinearProgressIndicator`：
+ *   - 填充用**横向渐变**（左深右浅），比纯色更有纵深
+ *   - 头部有一个**光点**跟着走，明确"进度在哪"
+ *   - 填充部分有**流动光带**缓慢移动，表示还在进行
+ *
+ * 零布局：宽度只由 modifier 决定，内部全部在 draw 阶段。
+ */
+@Composable
+fun CanvasProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    height: Float = 4f,
+    color: Color = MiuixTheme.colorScheme.primary,
+    trackColor: Color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+    flowing: Boolean = true,
+) {
+    val p = progress.coerceIn(0f, 1f)
+
+    // 流动光带相位
+    val flow by rememberInfiniteTransition(label = "flow").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "flowPhase",
+    )
+
+    Canvas(modifier) {
+        // 1.25.0：dp→px 必须在 DrawScope 内（Density 上下文）
+        val barH = height.dp.toPx().coerceAtMost(size.height)
+        val cy = size.height / 2f
+        val radius = androidx.compose.ui.geometry.CornerRadius(barH / 2f)
+
+        // 轨道
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(0f, cy - barH / 2f),
+            size = Size(size.width, barH),
+            cornerRadius = radius,
+        )
+
+        if (p > 0.001f) {
+            val fillW = size.width * p
+
+            // 主填充：横向渐变
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        color.copy(alpha = 0.65f),
+                        color,
+                    ),
+                    startX = 0f,
+                    endX = fillW,
+                ),
+                topLeft = Offset(0f, cy - barH / 2f),
+                size = Size(fillW, barH),
+                cornerRadius = radius,
+            )
+
+            // 流动光带：只在填充区域内移动
+            if (flowing && p > 0.08f) {
+                val bandW = fillW * 0.35f
+                val x = -bandW + (fillW + bandW) * flow
+                val l = x.coerceAtLeast(0f)
+                val r = (x + bandW).coerceAtMost(fillW)
+                if (r > l) {
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.35f),
+                                Color.Transparent,
+                            ),
+                            startX = x,
+                            endX = x + bandW,
+                        ),
+                        topLeft = Offset(l, cy - barH / 2f),
+                        size = Size(r - l, barH),
+                        cornerRadius = radius,
+                    )
+                }
+            }
+
+            // 头部光点
+            if (p < 0.995f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.9f),
+                            color.copy(alpha = 0.5f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(fillW, cy),
+                        radius = barH * 2f,
+                    ),
+                    radius = barH * 2f,
+                    center = Offset(fillW, cy),
+                )
+            }
+        }
+    }
+}

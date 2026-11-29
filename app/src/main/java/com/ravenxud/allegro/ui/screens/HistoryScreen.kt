@@ -46,6 +46,8 @@ import java.util.Locale
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ravenxud.allegro.ui.motion.staggerEnter
 
 /**
  * 历史记录：按「今天 / 昨天 / 更早」分组，每行显示标题、站点与时间。
@@ -136,8 +138,13 @@ fun HistoryScreen(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
-                    items(list, key = { it.url }) { entry ->
-                        androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                    // 1.25.0：逐项错峰入场
+                    itemsIndexed(list, key = { _, it -> it.url }) { idx, entry ->
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .animateItem()
+                                .staggerEnter(idx, list.size),
+                        ) {
                             HistoryRow(
                                 entry = entry,
                                 onOpen = { onOpen(entry.url) },

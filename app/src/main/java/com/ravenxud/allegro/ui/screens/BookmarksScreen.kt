@@ -51,6 +51,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ravenxud.allegro.ui.theme.Dimens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ravenxud.allegro.ui.motion.staggerEnter
 
 /** 书签页：文件夹筛选 + 移动/删除 + 导入导出入口（由外层提供）。 */
 @Composable
@@ -150,8 +152,13 @@ fun BookmarksScreen(
                     modifier = Modifier.padding(horizontal = Spacing.page),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 ) {
-                    items(filtered, key = { it.url }) { bookmark ->
-                        androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
+                    // 1.25.0：逐项错峰入场（不是一起蹦出来）
+                    itemsIndexed(filtered, key = { _, it -> it.url }) { index, bookmark ->
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .animateItem()
+                                .staggerEnter(index, filtered.size),
+                        ) {
                             BookmarkRow(
                                 bookmark = bookmark,
                                 folderName = folders.firstOrNull { it.id == bookmark.folderId }?.name,

@@ -269,9 +269,10 @@ private fun DownloadCard(
                     ),
                     label = "dlProgress",
                 )
-                LinearProgressIndicator(
+                // 1.25.0：Canvas 进度条（渐变填充 + 流动光带 + 头部光点）
+                com.ravenxud.allegro.ui.motion.CanvasProgressBar(
                     progress = animatedPercent,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

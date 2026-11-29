@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.runtime.getValue
+import com.ravenxud.allegro.ui.motion.emptyStateEnter
+import com.ravenxud.allegro.ui.motion.CanvasHaloIcon
 
 /**
  * 统一空状态：图标 + 标题 + 说明 + 可选操作。
@@ -61,23 +63,36 @@ fun EmptyState(
         contentAlignment = Alignment.Center,
     ) {
         Column(
+            // 1.25.0：**整体入场**（从下方弹入 + 淡入），空态不再"硬出现"
+            modifier = Modifier.emptyStateEnter(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            // 图标圆盘：与分组标题的"主题色 14% 圆底"统一
+            // 1.25.0：**Canvas 虚线光环**（替代纯色圆底）。
+            // 外圈 12 段虚线缓慢旋转 + 呼吸光晕，让空态"活着"。
             Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(primary.copy(alpha = 0.12f)),
+                modifier = Modifier.size(72.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(IconSize.empty * 0.72f),
-                    tint = primary.copy(alpha = 0.85f),
+                CanvasHaloIcon(
+                    modifier = Modifier.matchParentSize(),
+                    color = primary,
                 )
+                // 内圈淡底（保留原来的"主题色 12% 圆底"质感）
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(IconSize.empty * 0.62f),
+                        tint = primary.copy(alpha = 0.88f),
+                    )
+                }
             }
             Text(
                 text = title,
