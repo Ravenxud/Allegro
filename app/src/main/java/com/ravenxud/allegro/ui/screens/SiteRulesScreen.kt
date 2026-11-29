@@ -221,5 +221,5 @@ object SiteRulesIo {
 
 /** 供界面调用的 Toast 文案助手（避免在 composable 里堆逻辑）。 */
 fun siteRulesToast(context: android.content.Context, text: String) {
-    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    com.ravenxud.allegro.ui.components.AllegroToast.show(text)
 }

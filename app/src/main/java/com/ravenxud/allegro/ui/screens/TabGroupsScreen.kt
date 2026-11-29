@@ -98,12 +98,12 @@ fun TabGroupsScreen(
                         onClick = {
                             val name = input.value.trim()
                             if (name.isEmpty()) {
-                                Toast.makeText(context, R.string.groups_name_required, Toast.LENGTH_SHORT).show()
+                                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.groups_name_required)
                             } else {
                                 scope.launch {
                                     controller.createTabGroup(name)
                                     input.value = ""
-                                    Toast.makeText(context, R.string.groups_created, Toast.LENGTH_SHORT).show()
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.groups_created)
                                 }
                             }
                         },

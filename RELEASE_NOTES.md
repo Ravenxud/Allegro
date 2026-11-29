@@ -1,3 +1,58 @@
+# 1.21.7-beta（P2 第二批：AllegroToast）
+
+**统一提示反馈：抽 `AllegroToast`（全局 Compose 宿主）。**
+
+## 实现
+
+### ① 全局封装
+
+```kotlin
+// PageToast.kt
+object AllegroToast {
+    private val _message = mutableStateOf<String?>(null)
+    val message: String? get() = _message.value
+
+    fun show(text: String) { _message.value = text }
+    fun show(context: Context, resId: Int) { show(context.getString(resId)) }   // 资源重载
+    fun clear() { _message.value = null }
+}
+
+@Composable
+fun AllegroToastHost() {
+    PageToastHost(message = AllegroToast.message)
+}
+```
+
+### ② 根部挂载
+
+```kotlin
+// MainActivity.kt
+BrowserTheme(mode = mode) {
+    com.ravenxud.allegro.ui.components.AllegroToastHost()
+}
+```
+
+### ③ 迁移 33 处调用
+
+| 类型 | 数量 |
+|---|---|
+| 字符串直接量 | 11 |
+| 字符串资源 | 22（自动补 `context` 参数）|
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 用例 / 跳过 9 / 失败 0 |
+| AllegroToast 调用 | **31** 处 |
+| Toast.makeText 残留 | **12** 处（多行/带参数的特殊场景，后续继续迁移）|
+
+## 遗留
+
+- 12 处多行/带参数的 Toast（`Toast.LENGTH_LONG` 等）后续继续迁移
+- 非 UI 层还有 22 处（MainActivity/LogExporter/WebViewBrowserController 等）
+
 # 1.21.6-beta（P2 第一批）
 
 **结构与覆盖（P2 第一批）。**

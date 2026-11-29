@@ -26,6 +26,6 @@ internal class MenuActions(private val context: Context) {
 
     private fun toast(resId: Int, vararg args: Any) {
         val text = if (args.isEmpty()) context.getString(resId) else context.getString(resId, *args)
-        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(text)
     }
 }

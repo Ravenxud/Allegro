@@ -324,7 +324,7 @@ fun BrowserScreen(
                 }.getOrNull()
                 val parsed = text?.let { com.ravenxud.allegro.data.model.BookmarksHtml.parse(it) }
                 if (parsed == null) {
-                    Toast.makeText(context, R.string.bookmark_import_failed, Toast.LENGTH_SHORT).show()
+                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.bookmark_import_failed)
                 } else {
                     bookmarks.importAll(parsed.folders, parsed.bookmarks)
                     Toast.makeText(
@@ -357,7 +357,7 @@ fun BrowserScreen(
                 } else {
                     resources.getString(R.string.rules_import_done, count)
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                com.ravenxud.allegro.ui.components.AllegroToast.show(message)
             }
         }
     }
@@ -622,7 +622,7 @@ fun BrowserScreen(
                                     android.content.Intent.createChooser(intent, resources.getString(R.string.rules_export)),
                                 )
                             }.onFailure {
-                                Toast.makeText(context, R.string.bookmark_export_failed, Toast.LENGTH_SHORT).show()
+                                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.bookmark_export_failed)
                             }
                         },
                         onImport = { rulesImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -674,7 +674,7 @@ fun BrowserScreen(
                                 history.clear()
                                 bookmarks.clear()
                                 downloads.clear()
-                                Toast.makeText(context, R.string.settings_cleared, Toast.LENGTH_SHORT).show()
+                                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.settings_cleared)
                             }
                         },
                     )
@@ -1059,7 +1059,7 @@ fun BrowserScreen(
                                                     val text = clip?.takeIf { it.itemCount > 0 }
                                                         ?.getItemAt(0)?.text?.toString().orEmpty()
                                                     if (text.isBlank()) {
-                                                        Toast.makeText(context, R.string.paste_empty, Toast.LENGTH_SHORT).show()
+                                                        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.paste_empty)
                                                     } else {
                                                         field = TextFieldValue(text, TextRange(text.length))
                                                         submit()
@@ -1357,7 +1357,7 @@ fun BrowserScreen(
                                 val current = controller.state.value.activeTab
                                 if (current != null) {
                                     scope.launch { bookmarks.add(current.title, current.url) }
-                                    Toast.makeText(context, R.string.app_menu_bookmark_added, Toast.LENGTH_SHORT).show()
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.app_menu_bookmark_added)
                                 }
                                 showAppMenu = false
                             },
@@ -1367,7 +1367,7 @@ fun BrowserScreen(
                                 showAppMenu = false
                                 controller.openReader { html ->
                                     if (html == null) {
-                                        Toast.makeText(context, R.string.reader_not_article, Toast.LENGTH_SHORT).show()
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.reader_not_article)
                                     } else {
                                         readerTitle = controller.state.value.activeTab?.title.orEmpty()
                                         readerHtml = html
@@ -1378,7 +1378,7 @@ fun BrowserScreen(
                                 showAppMenu = false
                                 controller.readPageText { text ->
                                     if (text.isBlank()) {
-                                        Toast.makeText(context, R.string.reader_not_article, Toast.LENGTH_SHORT).show()
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.reader_not_article)
                                     } else {
                                         readAloud.init()
                                         readAloud.speak(text)

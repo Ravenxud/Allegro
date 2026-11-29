@@ -68,3 +68,44 @@ fun PageToastHost(
         }
     }
 }
+
+
+/**
+ * 1.21.6-P2-7：全局提示（替代系统 Toast）。
+ *
+ * 系统 Toast 的问题：
+ *   - Android 11+ 是系统窗口，样式无法跟随 App
+ *   - 位置固定底部、会被输入法顶走
+ *   - 在 WebView 场景下可能被遮挡
+ *
+ * 本方案：进程级消息 State + 在 App 根部挂一个 PageToastHost。
+ * 任何页面调用 `AllegroToast.show("...")` 即可，无需自己持有状态。
+ */
+object AllegroToast {
+    private val _message = androidx.compose.runtime.mutableStateOf<String?>(null)
+    val message: String? get() = _message.value
+
+    fun show(text: String) {
+        _message.value = text
+    }
+
+    /** 字符串资源版（供非 Compose 上下文使用）。 */
+    fun show(context: android.content.Context, resId: Int) {
+        show(context.getString(resId))
+    }
+
+    fun clear() {
+        _message.value = null
+    }
+}
+
+/**
+ * 在 App 根部调用一次（MainActivity 的 setContent 里）：
+ * ```kotlin
+ * AllegroToastHost()
+ * ```
+ */
+@Composable
+fun AllegroToastHost() {
+    PageToastHost(message = AllegroToast.message)
+}

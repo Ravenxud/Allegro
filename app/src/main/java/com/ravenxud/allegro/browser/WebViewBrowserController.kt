@@ -522,10 +522,10 @@ class WebViewBrowserController(
                 // 桌面模式只改得了 UA，改不了 Client Hints，站点两边判断不一致就会死循环。
                 // 与其让用户看着页面疯狂刷新，不如自动退回移动版并说明原因。
                 applyDesktopMode(view.tabId, false, reload = false)
-                Toast.makeText(context, R.string.redirect_loop_mobile_fallback, Toast.LENGTH_LONG).show()
+                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.redirect_loop_mobile_fallback)
                 view.loadUrl(url)
             } else {
-                Toast.makeText(context, R.string.redirect_loop_stopped, Toast.LENGTH_LONG).show()
+                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.redirect_loop_stopped)
                 updateTab(view.tabId) { it.copy(isLoading = false, progress = 100) }
             }
             return
@@ -610,7 +610,7 @@ class WebViewBrowserController(
         if (now - lastDesktopNoticeAt < 8000) return
         lastDesktopNoticeAt = now
         val text = context.getString(R.string.desktop_fallback, reason)
-        scope.launch { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+        scope.launch { com.ravenxud.allegro.ui.components.AllegroToast.show(text) }
     }
 
     /** window.open / target=_blank：后台开新标签，不打断当前页。 */
@@ -629,7 +629,7 @@ class WebViewBrowserController(
         val tab = _state.value.tabs.firstOrNull { it.id == view.tabId }
         (view.parent as? FrameLayout)?.removeView(view)
         pool.remove(view.tabId)
-        Toast.makeText(context, R.string.page_crashed_reload, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.page_crashed_reload)
         val url = tab?.url.orEmpty()
         if (url.isNotBlank() && url != "about:blank") {
             val fresh = ensureView(view.tabId)
@@ -746,7 +746,7 @@ class WebViewBrowserController(
     }
 
     override fun onBlobTooLarge(view: TabWebView, fileName: String) {
-        Toast.makeText(context, R.string.download_too_large, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.download_too_large)
     }
 
     override fun shouldBlockRequest(url: String, isForMainFrame: Boolean): Boolean {
@@ -843,7 +843,7 @@ class WebViewBrowserController(
             return
         }
 
-        Toast.makeText(context, R.string.offline_saving, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_saving)
         CoroutineScope(Dispatchers.IO).launch {
             val converted = runCatching { MhtmlArchive.toHtml(temp.readBytes()) }.getOrNull()
             runCatching { temp.delete() }
@@ -870,7 +870,7 @@ class WebViewBrowserController(
                 .orEmpty()
             if (html.length < 64) {
                 android.util.Log.w(TAG_OFFLINE, "DOM 快照为空（${html.length} 字符）")
-                Toast.makeText(context, R.string.offline_save_failed, Toast.LENGTH_SHORT).show()
+                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_save_failed)
                 return@evaluateJavascript
             }
             val doc = injectBaseHref(html, tab.url)
@@ -896,13 +896,13 @@ class WebViewBrowserController(
         val target = offlineStore.htmlFileFor(id)
         val written = runCatching { target.writeText(html) }.isSuccess
         if (!written) {
-            scope.launch { Toast.makeText(context, R.string.offline_save_failed, Toast.LENGTH_SHORT).show() }
+            scope.launch { com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_save_failed) }
             return
         }
         offlineStore.save(tab.title, tab.url, target)
         android.util.Log.i(TAG_OFFLINE, "离线页已保存 ${target.name} ${target.length()}B simple=$simple")
         val message = if (simple) R.string.offline_saved_simple else R.string.offline_saved
-        scope.launch { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+        scope.launch { com.ravenxud.allegro.ui.components.AllegroToast.show(context, message) }
     }
 
     // ------------------------------------------------------------ 标签分组
@@ -996,7 +996,7 @@ class WebViewBrowserController(
             cookieManager.flush()
             android.webkit.WebStorage.getInstance().deleteOrigin(origin)
         }
-        Toast.makeText(context, R.string.site_data_cleared, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.site_data_cleared)
     }
 
     override fun offlineEntries() = offlineStore.load()
@@ -1004,7 +1004,7 @@ class WebViewBrowserController(
     override fun openOfflinePage(fileName: String) {
         val entry = offlineStore.load().firstOrNull { it.fileName == fileName }
         if (entry == null) {
-            Toast.makeText(context, R.string.offline_missing, Toast.LENGTH_SHORT).show()
+            com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_missing)
             return
         }
         val html = offlineStore.htmlFileFor(entry.id)
@@ -1015,17 +1015,17 @@ class WebViewBrowserController(
         // 旧版本存的 .mhtml 在首次打开时惰性转换
         val source = offlineStore.fileFor(entry)
         if (!source.exists()) {
-            Toast.makeText(context, R.string.offline_missing, Toast.LENGTH_SHORT).show()
+            com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_missing)
             return
         }
-        Toast.makeText(context, R.string.offline_opening, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_opening)
         CoroutineScope(Dispatchers.IO).launch {
             val converted = runCatching {
                 MhtmlArchive.toHtml(source.readBytes(), maxInlineBytes = 16 * 1024 * 1024)
             }.getOrNull()
             if (converted == null) {
                 scope.launch {
-                    Toast.makeText(context, R.string.offline_open_failed, Toast.LENGTH_SHORT).show()
+                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.offline_open_failed)
                 }
                 return@launch
             }
@@ -1051,13 +1051,13 @@ class WebViewBrowserController(
         val view = activeView() ?: return
         val secret = com.ravenxud.allegro.js.BridgeAuth.current()
         view.evaluateJavascript(pickerScript(secret), null)
-        Toast.makeText(context, R.string.picker_pick_hint, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.picker_pick_hint)
     }
 
     override fun onElementPicked(view: TabWebView, selector: String) {
         if (selector.isBlank()) return
         adBlock.addLocalCosmeticRule(selector)
-        Toast.makeText(context, R.string.picker_saved, Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.picker_saved)
         view.reload()
     }
 

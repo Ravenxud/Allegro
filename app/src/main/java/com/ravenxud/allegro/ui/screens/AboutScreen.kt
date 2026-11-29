@@ -233,7 +233,7 @@ fun AboutScreen(
                                     summary = "分享面板没有可用目标时用这条",
                                     onClick = {
                                         if (com.ravenxud.allegro.util.LogExporter.copyToClipboard(context)) {
-                                            Toast.makeText(context, "已复制日志", Toast.LENGTH_SHORT).show()
+                                            com.ravenxud.allegro.ui.components.AllegroToast.show("已复制日志")
                                         } else {
                                             Toast.makeText(
                                                 context,
@@ -263,7 +263,7 @@ fun AboutScreen(
                                     title = "清空日志",
                                     onClick = {
                                         com.ravenxud.allegro.util.LogExporter.clear()
-                                        Toast.makeText(context, "已清空诊断日志", Toast.LENGTH_SHORT).show()
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show("已清空诊断日志")
                                     },
                                 )
                             },
@@ -294,13 +294,14 @@ private fun copyText(context: android.content.Context, text: String) {
     runCatching {
         val manager = context.getSystemService(android.content.ClipboardManager::class.java)
         manager?.setPrimaryClip(android.content.ClipData.newPlainText("Allegro", text))
-        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+        com.ravenxud.allegro.ui.components.AllegroToast.show("已复制")
     }
 }
 
 /** 更新状态 → 一句话摘要。 */
 @Composable
 private fun UpdateState.summaryText(): String? = when (this) {
+    // 1.21.6-P2-4：加载态文案（Checking/Downloading 都是加载中）
     is UpdateState.Checking -> stringResource(R.string.update_checking)
     is UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
     is UpdateState.Available -> stringResource(R.string.update_available, info.versionName)

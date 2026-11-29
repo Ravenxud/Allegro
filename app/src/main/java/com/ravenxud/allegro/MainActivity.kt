@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mode by ServiceLocator.settingsRepository.themeMode.collectAsState()
             BrowserTheme(mode = mode) {
+                // 1.21.6-P2-7：全局提示宿主（替代系统 Toast）
+                com.ravenxud.allegro.ui.components.AllegroToastHost()
                 // 全局启用超椭圆（squircle）圆角：Miuix 组件（Card/Surface/Sheet）自动生效
                 androidx.compose.runtime.CompositionLocalProvider(
                     top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled provides true,
@@ -199,7 +201,7 @@ class MainActivity : ComponentActivity() {
             finish()
         } else {
             lastBackAt = now
-            Toast.makeText(this, R.string.exit_hint, Toast.LENGTH_SHORT).show()
+            com.ravenxud.allegro.ui.components.AllegroToast.show(this, R.string.exit_hint)
         }
     }
 
