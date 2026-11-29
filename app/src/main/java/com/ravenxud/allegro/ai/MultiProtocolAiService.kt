@@ -63,16 +63,15 @@ class MultiProtocolAiService(
             }
             runCatching {
                 when (cfg.protocol) {
-                    AiProtocol.OPENAI -> openAiChat(cfg, system, user)
-                    AiProtocol.ANTHROPIC -> anthropicChat(cfg, system, user)
-                    AiProtocol.GEMINI -> geminiChat(cfg, system, user)
-                    AiProtocol.OLLAMA -> ollamaChat(cfg, system, user)
+                    AiProtocol.CHAT -> chatCompletions(cfg, system, user)
+                    AiProtocol.ANTHROPIC -> anthropicMessages(cfg, system, user)
+                    AiProtocol.RESPONSES -> responsesApi(cfg, system, user)
                 }
             }
         }
 
-    /** OpenAI 兼容：`choices[0].message.content`。 */
-    private fun openAiChat(cfg: AiConfig, system: String, user: String): String {
+    /** Chat Completions：`choices[0].message.content`。 */
+    private fun chatCompletions(cfg: AiConfig, system: String, user: String): String {
         val body = JSONObject().apply {
             put("model", cfg.model)
             put(
@@ -98,8 +97,8 @@ class MultiProtocolAiService(
         }
     }
 
-    /** Anthropic：system 是顶层字段，正文在 `content[0].text`。 */
-    private fun anthropicChat(cfg: AiConfig, system: String, user: String): String {
+    /** Anthropic Messages：system 是顶层字段，正文在 `content[0].text`。 */
+    private fun anthropicMessages(cfg: AiConfig, system: String, user: String): String {
         val body = JSONObject().apply {
             put("model", cfg.model)
             put("max_tokens", 4096)
@@ -123,72 +122,46 @@ class MultiProtocolAiService(
         }
     }
 
-    /** Gemini：system 走 `system_instruction`，正文在 `candidates[0].content.parts[*].text`。 */
-    private fun geminiChat(cfg: AiConfig, system: String, user: String): String {
-        val body = JSONObject().apply {
-            put(
-                "system_instruction",
-                JSONObject().put(
-                    "parts",
-                    JSONArray().apply { put(JSONObject().put("text", system)) },
-                ),
-            )
-            put(
-                "contents",
-                JSONArray().apply {
-                    put(
-                        JSONObject()
-                            .put("role", "user")
-                            .put(
-                                "parts",
-                                JSONArray().apply { put(JSONObject().put("text", user)) },
-                            ),
-                    )
-                },
-            )
-            put(
-                "generationConfig",
-                JSONObject().put("temperature", 0.3),
-            )
-        }
-        val req = Request.Builder()
-            .url(AiEndpoint.chatUrl(cfg))
-            .addHeader("Content-Type", "application/json")
-            .post(body.toString().toRequestBody(JSON))
-            .build()
-        return execute(req) { json ->
-            val parts = json.getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-            buildString {
-                for (i in 0 until parts.length()) {
-                    append(parts.getJSONObject(i).optString("text"))
-                }
-            }.trim()
-        }
-    }
-
-    /** Ollama 原生：`message.content`，需要 `stream:false`。 */
-    private fun ollamaChat(cfg: AiConfig, system: String, user: String): String {
+    /**
+     * Responses API（OpenAI 2025 新格式）。
+     *
+     * 与 Chat Completions 的差异：
+     *   - 系统提示走顶层 `instructions`，不是 messages 里的一行
+     *   - 正文在 `output[].content[].text`（`output_text` 类型）
+     *   - `input` 可以是字符串（简单问答）也可以是消息数组
+     */
+    private fun responsesApi(cfg: AiConfig, system: String, user: String): String {
         val body = JSONObject().apply {
             put("model", cfg.model)
-            put("stream", false)
-            put(
-                "messages",
-                JSONArray().apply {
-                    put(JSONObject().put("role", "system").put("content", system))
-                    put(JSONObject().put("role", "user").put("content", user))
-                },
-            )
+            put("instructions", system)
+            put("input", user)
         }
         val req = Request.Builder()
             .url(AiEndpoint.chatUrl(cfg))
             .addHeader("Content-Type", "application/json")
+            .apply { if (cfg.apiKey.isNotBlank()) addHeader("Authorization", "Bearer ${cfg.apiKey}") }
             .post(body.toString().toRequestBody(JSON))
             .build()
         return execute(req) { json ->
-            json.getJSONObject("message").getString("content")
+            // 优先取 output_text 便捷字段（部分网关会直接给）
+            val direct = json.optString("output_text")
+            if (direct.isNotBlank()) return@execute direct.trim()
+            val out = json.optJSONArray("output")
+                ?: error("响应里没有 output 字段")
+            buildString {
+                for (i in 0 until out.length()) {
+                    val item = out.optJSONObject(i) ?: continue
+                    if (item.optString("type") != "message") continue
+                    val content = item.optJSONArray("content") ?: continue
+                    for (j in 0 until content.length()) {
+                        val part = content.optJSONObject(j) ?: continue
+                        // output_text = 最终答案；reasoning_text 之类跳过
+                        if (part.optString("type") == "output_text") {
+                            append(part.optString("text"))
+                        }
+                    }
+                }
+            }.trim()
         }
     }
 
@@ -202,31 +175,27 @@ class MultiProtocolAiService(
                 .url(url)
                 .apply {
                     when (cfg.protocol) {
-                        AiProtocol.OPENAI -> if (cfg.apiKey.isNotBlank()) {
-                            addHeader("Authorization", "Bearer ${cfg.apiKey}")
-                        }
+                        AiProtocol.CHAT, AiProtocol.RESPONSES ->
+                            if (cfg.apiKey.isNotBlank()) {
+                                addHeader("Authorization", "Bearer ${cfg.apiKey}")
+                            }
                         AiProtocol.ANTHROPIC -> {
                             addHeader("x-api-key", cfg.apiKey)
                             addHeader("anthropic-version", "2023-06-01")
                         }
-                        // Gemini 的 key 在 URL 查询串里；Ollama 本地通常不需要
-                        else -> Unit
                     }
                 }
                 .get()
                 .build()
             execute(req) { json ->
-                when (cfg.protocol) {
-                    AiProtocol.OPENAI, AiProtocol.ANTHROPIC ->
-                        json.getJSONArray("data").mapObjects { it.optString("id") }
-                    AiProtocol.GEMINI ->
-                        json.getJSONArray("models").mapObjects { o ->
-                            // Gemini 返回 "models/gemini-1.5-pro" → 去掉前缀
-                            o.optString("name").removePrefix("models/")
-                        }
-                    AiProtocol.OLLAMA ->
-                        json.getJSONArray("models").mapObjects { it.optString("name") }
-                }.filter { it.isNotBlank() }.distinct().sorted()
+                // 三种协议的列模型响应结构一致：`data[].id`
+                val data = json.optJSONArray("data")
+                    ?: json.optJSONArray("models")   // 少数网关用 models
+                    ?: error("响应里没有 data 字段")
+                data.mapObjects { it.optString("id").ifBlank { it.optString("name") } }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .sorted()
             }
         }
     }

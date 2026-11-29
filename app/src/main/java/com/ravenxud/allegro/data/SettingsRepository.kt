@@ -161,7 +161,7 @@ class SettingsRepository(context: Context) {
      */
     private val _aiEndpoint = MutableStateFlow(
         AiEndpoint.normalizeBase(
-            prefs.getString(KEY_AI_ENDPOINT, null) ?: AiProtocol.OPENAI.defaultBaseUrl,
+            prefs.getString(KEY_AI_ENDPOINT, null) ?: AiProtocol.CHAT.defaultBaseUrl,
         ),
     )
     val aiEndpoint: StateFlow<String> = _aiEndpoint.asStateFlow()

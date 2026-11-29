@@ -17,15 +17,21 @@ enum class AiProtocol(
     val pathSuffix: String,
     val needsApiKey: Boolean,
 ) {
-    /** OpenAI 及其所有兼容实现：DeepSeek / Moonshot / 智谱 / 硅基流动 / vLLM / LM Studio / OneAPI… */
-    OPENAI(
-        label = "OpenAI 兼容",
+    /**
+     * OpenAI **Chat Completions**（`/chat/completions`）。
+     *
+     * 这是事实上的行业标准，绝大多数服务都兼容：
+     * OpenAI / DeepSeek / Moonshot / 智谱 / 硅基流动 / vLLM / LM Studio / OneAPI /
+     * **Ollama 的 /v1 兼容层** / 各种自建网关。
+     */
+    CHAT(
+        label = "Chat",
         defaultBaseUrl = "https://api.openai.com/v1",
         pathSuffix = "/chat/completions",
         needsApiKey = true,
     ),
 
-    /** Anthropic Claude：`/v1/messages`。 */
+    /** Anthropic **Messages**（`/messages`）：Claude 系列。 */
     ANTHROPIC(
         label = "Anthropic",
         defaultBaseUrl = "https://api.anthropic.com/v1",
@@ -33,26 +39,37 @@ enum class AiProtocol(
         needsApiKey = true,
     ),
 
-    /** Google Gemini：`/v1beta/models/{model}:generateContent`。 */
-    GEMINI(
-        label = "Gemini",
-        defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
-        pathSuffix = "/models/{model}:generateContent",
+    /**
+     * OpenAI **Responses API**（`/responses`）—— 2025 年推出的新格式。
+     *
+     * 与 Chat Completions 的区别：
+     *   - 输入用 `input`（字符串或消息数组），系统提示单独放 `instructions`
+     *   - 输出是 `output[]` 数组，正文在 `output[].content[].text`
+     *   - 支持内置工具（web_search / file_search / code_interpreter）
+     */
+    RESPONSES(
+        label = "Responses",
+        defaultBaseUrl = "https://api.openai.com/v1",
+        pathSuffix = "/responses",
         needsApiKey = true,
-    ),
-
-    /** Ollama 原生协议：`/api/chat`（本地默认不需要 Key）。 */
-    OLLAMA(
-        label = "Ollama",
-        defaultBaseUrl = "http://localhost:11434",
-        pathSuffix = "/api/chat",
-        needsApiKey = false,
     ),
     ;
 
     companion object {
-        fun fromName(name: String?): AiProtocol =
-            entries.firstOrNull { it.name == name } ?: OPENAI
+        /**
+         * 从存储的枚举名还原。
+         *
+         * 1.31.1：兼容旧版本留下的 `OPENAI` / `GEMINI` / `OLLAMA`——
+         * 前两者统一归到 [CHAT]（Gemini 和 Ollama 都有自己的兼容层，
+         * 归到 Chat 后用户改地址即可，不会因为找不到枚举崩掉）。
+         */
+        fun fromName(name: String?): AiProtocol = when (name) {
+            "OPENAI", "CHAT" -> CHAT
+            "ANTHROPIC" -> ANTHROPIC
+            "RESPONSES" -> RESPONSES
+            "GEMINI", "OLLAMA" -> CHAT
+            else -> CHAT
+        }
     }
 }
 
@@ -95,13 +112,13 @@ data class AiConfig(
     /** 是否启用 AI 功能（总开关）。 */
     val enabled: Boolean = false,
     /** 1.31.0：接口协议。 */
-    val protocol: AiProtocol = AiProtocol.OPENAI,
+    val protocol: AiProtocol = AiProtocol.CHAT,
     /**
      * 1.31.0：**base 地址**（不含 `/chat/completions` 这类具体路径）。
      *
      * 老版本存的是完整路径，读取时会自动归一化（见 [AiEndpoint.normalizeBase]）。
      */
-    val endpoint: String = AiProtocol.OPENAI.defaultBaseUrl,
+    val endpoint: String = AiProtocol.CHAT.defaultBaseUrl,
     /** 模型名。 */
     val model: String = "gpt-4o-mini",
     /** API Key（Ollama 等本地服务可为空）。 */
@@ -132,8 +149,8 @@ object AiEndpoint {
         // 按"已知后缀"从长到短剥离，避免 /v1 先被剥掉
         val suffixes = listOf(
             "/chat/completions",
+            "/responses",
             "/completions",
-            "/models/{model}:generateContent",
             "/messages",
             "/api/chat",
             "/api/generate",
@@ -144,8 +161,6 @@ object AiEndpoint {
                 return@forEach
             }
         }
-        // Gemini 的完整路径形如 /models/gemini-pro:generateContent —— 用正则兜底
-        s = s.replace(Regex("/models/[^/]+:(generateContent|streamGenerateContent)$"), "")
         return s.trimEnd('/')
     }
 
@@ -153,21 +168,12 @@ object AiEndpoint {
     fun chatUrl(cfg: AiConfig): String {
         val base = normalizeBase(cfg.endpoint)
         return when (cfg.protocol) {
-            AiProtocol.OPENAI -> "$base/chat/completions"
+            AiProtocol.CHAT -> "$base/chat/completions"
             AiProtocol.ANTHROPIC -> "$base/messages"
-            AiProtocol.GEMINI ->
-                "$base/models/${cfg.model}:generateContent?key=${cfg.apiKey}"
-            AiProtocol.OLLAMA -> "$base/api/chat"
+            AiProtocol.RESPONSES -> "$base/responses"
         }
     }
 
-    /** 拼出"列模型"的完整 URL。 */
-    fun modelsUrl(cfg: AiConfig): String {
-        val base = normalizeBase(cfg.endpoint)
-        return when (cfg.protocol) {
-            AiProtocol.OPENAI, AiProtocol.ANTHROPIC -> "$base/models"
-            AiProtocol.GEMINI -> "$base/models?key=${cfg.apiKey}"
-            AiProtocol.OLLAMA -> "$base/api/tags"
-        }
-    }
+    /** 拼出"列模型"的完整 URL（三种协议都是 `{base}/models`）。 */
+    fun modelsUrl(cfg: AiConfig): String = "${normalizeBase(cfg.endpoint)}/models"
 }
