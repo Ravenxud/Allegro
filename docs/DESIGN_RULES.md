@@ -155,9 +155,13 @@ PhysicalSpring(SpringSpec(dampingRatio = 1f, stiffness = 520f))
 
 ```kotlin
 if (list.isEmpty()) {
+    // icon 是必需参数（ImageVector）；装饰性内容可传 AllegroIcons.Background
     EmptyState(
+        icon = AllegroIcons.Background,
         title = "暂无数据",
         subtitle = "说明文案",
+        actionText = null,      // 可选：配"去添加"等动作按钮
+        onAction = null,
     )
 }
 ```
@@ -207,9 +211,11 @@ if (loading) {
 - 页面内自绘提示（BrowserScreen 底栏，6 处）
 - `Snackbar`（0 次）
 
-**目标**：统一抽 `AllegroToast()`（跟主题、不被 WebView 遮挡）。
-**当前阶段**：新代码优先用 `AllegroToast`（待实现），
-旧代码逐步替换（P2-7）。
+**目标（P2-7 待实现）**：统一抽 `AllegroToast()`（跟主题、不被 WebView 遮挡）。
+
+**当前阶段（该组件尚未实现）**：新代码沿用现有的 `Toast.makeText`，
+BrowserScreen 这类 WebView 遮挡场景用页面内自绘提示。
+等 `AllegroToast` 落地后，旧代码再逐步替换。
 
 ---
 
