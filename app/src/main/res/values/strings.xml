@@ -383,4 +383,9 @@
     <string name="ai_kind_answer">AI 问答</string>
     <string name="ai_copy">复制</string>
     <string name="ai_testing">正在测试连接…</string>
+    <string name="ai_history_summary">总结历史记录</string>
+    <string name="ai_history_disclosure">将把最近 %1$d 条历史记录中的站点名与记录条数发送给 %2$s，不发送网址和标题。数据仅用于本次分析。</string>
+    <string name="ai_history_generate">生成概览</string>
+    <string name="ai_history_empty">历史记录里还没有可统计的站点</string>
+    <string name="ai_summary_request_failed">分析失败，请稍后重试</string>
 </resources>

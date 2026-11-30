@@ -984,29 +984,38 @@ class WebViewBrowserController(
 
     override fun readPageText(onReady: (text: String) -> Unit) {
         val view = activeView() ?: return onReady("")
+        val source = _state.value.activeTab ?: return onReady("")
         val script = """
-            (function(){
+            (function () {
               if (window.top !== window) return '';
               var main = document.querySelector('article,main,[role=main]') || document.body;
               var text = main ? main.innerText : '';
-              text = text.replace(/\s+
-/g, '
-').trim();
-              if (text.length > 20000) text = text.slice(0, 20000);
-              if (window.__sbPageText) window.__sbPageText(window.__sbBridgeSecret || '', text);
+              return (text || '').replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim().slice(0, 20000);
             })();
         """.trimIndent()
-        pageTextCallback = onReady
-        view.evaluateJavascript(script, null)
-        // 1.22.0 修 M7：**超时兜底**。
-        // 失败路径：站点关了 JS（不注入 bridge-prelude）、WebView 已销毁、prelude 没跑
-        // → 回调永不触发 → AI 永远"生成中"。5 秒后回空字符串让 UI 走"抽不到正文"分支。
-        scope.launch {
+        // 每次调用的结果由原 WebView 返回，避免共享的 JS 桥回调串页。
+        var delivered = false
+        fun deliver(text: String) {
+            if (delivered) return
+            delivered = true
+            val current = _state.value.activeTab
+            onReady(if (current?.id == source.id && current.url == source.url && activeView() === view) text else "")
+        }
+        val timeout = scope.launch {
             kotlinx.coroutines.delay(5000)
-            if (pageTextCallback === onReady) {
-                pageTextCallback = null
-                runCatching { onReady("") }
+            deliver("")
+        }
+        runCatching {
+            view.evaluateJavascript(script) { value ->
+                timeout.cancel()
+                val text = runCatching {
+                    org.json.JSONTokener(value.orEmpty()).nextValue() as? String
+                }.getOrNull().orEmpty()
+                deliver(text)
             }
+        }.onFailure {
+            timeout.cancel()
+            deliver("")
         }
     }
 

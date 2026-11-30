@@ -9,6 +9,7 @@ import com.ravenxud.allegro.ui.theme.AllegroIcons
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.ravenxud.allegro.ui.components.pressScale
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,12 +65,10 @@ fun DownloadsScreen(
     center: DownloadCenter,
     onBack: () -> Unit,
 ) {
-    val items by repository.observeAll().collectAsState(initial = emptyList())
-    // 1.21.7-P2-4：独立 loading 标志（避免首帧闪空态）
-    var loaded by androidx.compose.runtime.remember { mutableStateOf(false) }
-    LaunchedEffect(items) {
-        if (items.isNotEmpty()) loaded = true
-    }
+    // 1.32.0：首次发射前显示加载态，之后即使列表为空也走空态（不再一直转）
+    val result by remember(repository) { repository.observeAll() }.collectAsState(initial = null)
+    val loaded = result != null
+    val items = result.orEmpty()
     val progress by center.progress.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -77,12 +77,18 @@ fun DownloadsScreen(
     val finished = items.filter { it.status !in ACTIVE_STATUS }
 
     ScreenScaffold(contentUnderBar = true, title = stringResource(R.string.screen_downloads), onBack = onBack) { modifier ->
-        if (!loaded) { LoadingState() } else if (items.isEmpty()) {
-            EmptyState(
-                icon = AllegroIcons.Download,
-                title = stringResource(R.string.empty_downloads),
-                subtitle = stringResource(R.string.empty_downloads_hint),
-            )
+        // contentUnderBar = true 时由内容自己预留顶栏高度；加载态/空态同样要预留，
+        // 否则会钻到栏下面（书签等页顶部错位的同源问题）。
+        if (!loaded) {
+            Box(modifier.padding(top = Dimens.TopBar)) { LoadingState() }
+        } else if (items.isEmpty()) {
+            Box(modifier.padding(top = Dimens.TopBar)) {
+                EmptyState(
+                    icon = AllegroIcons.Download,
+                    title = stringResource(R.string.empty_downloads),
+                    subtitle = stringResource(R.string.empty_downloads_hint),
+                )
+            }
         } else {
             // 1.24.0：滚动边缘光
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()

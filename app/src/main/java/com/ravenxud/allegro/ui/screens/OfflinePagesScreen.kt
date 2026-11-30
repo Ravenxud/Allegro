@@ -75,14 +75,19 @@ fun OfflinePagesScreen(
 
     ScreenScaffold(contentUnderBar = true, title = stringResource(R.string.offline_title), onBack = onBack) { modifier ->
         // 1.28.1：异步读取期间先显示加载态，避免"先闪没有离线页再出现列表"
+        // 同 Downloads：加载态/空态也要预留顶栏高度，避免钻到栏下面
         if (itemsOrNull == null) {
-            com.ravenxud.allegro.ui.components.LoadingState()
+            androidx.compose.foundation.layout.Box(modifier.padding(top = Dimens.TopBar)) {
+                com.ravenxud.allegro.ui.components.LoadingState()
+            }
         } else if (items.isEmpty()) {
-            EmptyState(
-                icon = AllegroIcons.Download,
-                title = stringResource(R.string.offline_empty),
-                subtitle = stringResource(R.string.offline_empty_hint),
-            )
+            androidx.compose.foundation.layout.Box(modifier.padding(top = Dimens.TopBar)) {
+                EmptyState(
+                    icon = AllegroIcons.Download,
+                    title = stringResource(R.string.offline_empty),
+                    subtitle = stringResource(R.string.offline_empty_hint),
+                )
+            }
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(top = Dimens.TopBar),

@@ -87,14 +87,19 @@ fun UserScriptsScreen(
         },
     ) { modifier ->
         val list = scripts
+        // 同 Downloads：加载态/空态也要预留顶栏高度
         if (list == null) {
-            com.ravenxud.allegro.ui.components.LoadingState()
+            androidx.compose.foundation.layout.Box(modifier.padding(top = Dimens.TopBar)) {
+                com.ravenxud.allegro.ui.components.LoadingState()
+            }
         } else if (list.isEmpty()) {
-            EmptyState(
-                icon = AllegroIcons.Folder,
-                title = stringResource(R.string.userscript_empty),
-                subtitle = stringResource(R.string.userscript_empty_hint),
-            )
+            androidx.compose.foundation.layout.Box(modifier.padding(top = Dimens.TopBar)) {
+                EmptyState(
+                    icon = AllegroIcons.Folder,
+                    title = stringResource(R.string.userscript_empty),
+                    subtitle = stringResource(R.string.userscript_empty_hint),
+                )
+            }
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(top = Dimens.TopBar),

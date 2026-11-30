@@ -77,9 +77,9 @@ enum class AiProtocol(
  * 1.22.0-P2：**AI 服务接口**（可插拔）。
  *
  * 设计原则：
- *   - 不绑定具体厂商：支持 OpenAI 兼容 / Anthropic / Gemini / Ollama
- *   - 不强制账号：API Key 由用户自己提供
- *   - 不收集数据：只发送当前页正文，不发送历史/书签/Cookie
+ *   - 不绑定具体厂商，支持 Chat Completions、Anthropic Messages、Responses
+ *   - 不强制账号，API Key 由用户自己提供
+ *   - 网页摘要使用当前页正文，历史分析使用单独确认的站点汇总
  *   - 可关闭：设置页可整体关闭 AI 功能
  */
 interface AiService {
@@ -88,7 +88,10 @@ interface AiService {
     val isConfigured: Boolean
 
     /** 生成摘要。 */
-    suspend fun summarize(text: String): Result<String>
+    suspend fun summarize(text: String, config: AiConfig? = null): Result<String>
+
+    /** 使用用户已确认的连接配置分析站点汇总。 */
+    suspend fun summarizeHistory(sites: String, config: AiConfig): Result<String>
 
     /** 翻译。 */
     suspend fun translate(text: String, targetLang: String): Result<String>

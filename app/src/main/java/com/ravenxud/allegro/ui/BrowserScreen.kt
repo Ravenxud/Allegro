@@ -100,6 +100,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ravenxud.allegro.R
+import com.ravenxud.allegro.ai.AI_HISTORY_LIMIT
+import com.ravenxud.allegro.ai.historySiteSummary
+import com.ravenxud.allegro.di.ServiceLocator
+import com.ravenxud.allegro.ui.components.AiSummaryRequest
+import com.ravenxud.allegro.ui.components.AiSummarySheet
+import kotlinx.coroutines.suspendCancellableCoroutine
 import com.ravenxud.allegro.browser.BrowserController
 import com.ravenxud.allegro.browser.MenuRequest
 import com.ravenxud.allegro.browser.UrlParser
@@ -244,6 +250,7 @@ fun BrowserScreen(
     val shotSeq = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
+    var aiSummaryRequest by remember { mutableStateOf<AiSummaryRequest?>(null) }
     // 1.28.0 性能（H3）：**面板显示后再补非活动标签的预览**。
     // 延后到转场动画基本收束之后，避免 WebView.draw 与动画抢主线程。
     androidx.compose.runtime.LaunchedEffect(showTabs) {
@@ -652,7 +659,33 @@ fun BrowserScreen(
                         onExport = { exportLauncher.launch("bookmarks.html") },
                         onImport = { importLauncher.launch(arrayOf("text/html", "text/plain", "*/*")) },
                     )
-                    SecondaryScreen.HISTORY -> HistoryScreen(history, openAndBack, back)
+                    SecondaryScreen.HISTORY -> HistoryScreen(
+                        repository = history,
+                        onOpen = openAndBack,
+                        onBack = back,
+                        onAiSummary = {
+                            // 1.32.0：历史总结先显示发送范围，用户确认后才请求
+                            val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                            if (!ai.isConfigured) {
+                                pushSecondary(SecondaryScreen.AI_SETTINGS)
+                            } else {
+                                val cfg = com.ravenxud.allegro.di.ServiceLocator
+                                    .settingsRepository.aiConfig()
+                                val endpointHost = runCatching {
+                                    java.net.URI(com.ravenxud.allegro.ai.AiEndpoint.chatUrl(cfg)).host
+                                }.getOrNull().orEmpty().ifBlank { cfg.endpoint }
+                                aiSummaryRequest = AiSummaryRequest(
+                                    source = "最近 $AI_HISTORY_LIMIT 条历史记录（仅站点名）",
+                                    historyEndpoint = endpointHost,
+                                ) {
+                                    val entries = history.observeRecent(AI_HISTORY_LIMIT).first()
+                                    val sites = historySiteSummary(entries)
+                                    if (sites.isBlank()) Result.success("")
+                                    else ai.summarizeHistory(sites, cfg)
+                                }
+                            }
+                        },
+                    )
                     SecondaryScreen.DOWNLOADS -> DownloadsScreen(downloads, downloadCenter, back)
                     SecondaryScreen.SYNC -> WebDavScreen(
                         sync = com.ravenxud.allegro.di.ServiceLocator.syncRepository,
@@ -840,8 +873,6 @@ fun BrowserScreen(
                         animationSpec = Motion.color(),
                         label = "bottomBar",
                     )
-                    var barBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-                    var frost by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
                     // 进度条：数据 → 单点动画（Luna 也是状态驱动，范围外不做动画）
                     val progressColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.95f)
 
@@ -909,72 +940,10 @@ fun BrowserScreen(
                     // 之前是 260ms 死循环做 PixelCopy（GPU 回读），静置时也在烧 —— 全局卡顿的主要来源之一。
                     // 0.87.4：chromeAlpha 移出 key——否则 chrome 动画每帧重启 effect 并抓帧。
                     // 改用 snapshotFlow 把 chromeAlpha 折成"可见性"阈值，仅穿越时抓一次
-                    LaunchedEffect(tab?.id, tab?.url, overlayActive, tab?.isLoading) {
-                        androidx.compose.runtime.snapshotFlow {
-                            chromeAlpha.value > 0.05f && barBounds?.let { it.height > 1f } == true
-                        }
-                            .distinctUntilChanged()
-                            .collect { visible ->
-                                val b = barBounds
-                                val usable = !overlayActive && visible && b != null &&
-                                    b.height > 1f && tab?.url != "about:blank"
-                                if (usable && b != null) {
-                                    val strip = android.graphics.Rect(
-                                        b.left.toInt(),
-                                        (b.top - b.height).toInt().coerceAtLeast(0),
-                                        b.right.toInt(),
-                                        b.top.toInt(),
-                                    )
-                                    controller.captureBarFrost(strip) { bitmap ->
-                                        frost = bitmap?.asImageBitmap()
-                                    }
-                                } else if (frost != null) {
-                                    frost = null
-                                }
-                            }
-                    }
                     // 加载中再低频补两次，让磨砂跟着页面变化
-                    LaunchedEffect(tab?.isLoading, tab?.id) {
-                        if (tab?.isLoading != true) return@LaunchedEffect
-                        repeat(2) {
-                            kotlinx.coroutines.delay(900)
-                            val b = barBounds ?: return@LaunchedEffect
-                            if (overlayActive || chromeAlpha.value <= 0.05f || b.height <= 1f) return@LaunchedEffect
-                            val strip = android.graphics.Rect(
-                                b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
-                                b.right.toInt(), b.top.toInt(),
-                            )
-                            controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
-                        }
-                    }
                     // 0.87.5：底栏磨砂滚动实时跟随——滚动中每 120ms 节流抓一次；
                     // collectLatest 新事件取消旧协程，只有停滚 250ms 后才执行到补抓
                     // key 带 tab/overlayActive：切标签或进首页时重启 effect，可用性判断不固化
-                    LaunchedEffect(tab?.id, overlayActive) {
-                        var lastFrost = 0L
-                        controller.contentScrollY.collectLatest {
-                            val b = barBounds
-                            val usable = !overlayActive && chromeAlpha.value > 0.05f && b != null &&
-                                b.height > 1f && tab?.url != "about:blank"
-                            if (usable && b != null) {
-                                val strip = android.graphics.Rect(
-                                    b.left.toInt(), (b.top - b.height).toInt().coerceAtLeast(0),
-                                    b.right.toInt(), b.top.toInt(),
-                                )
-                                val now = android.os.SystemClock.uptimeMillis()
-                                // 1.28.0 性能（P4）：**120ms → 220ms**。
-                                // PixelCopy + GPU 模糊每次都要回读显存再上传，是滚动中最贵的单步。
-                                // 磨砂层在滚动中本来就是模糊的，8.3 次/秒与 4.5 次/秒**肉眼无差**，
-                                // 但 GPU 回读量减半。
-                                if (now - lastFrost > 220L) {
-                                    lastFrost = now
-                                    controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
-                                }
-                                kotlinx.coroutines.delay(250)
-                                controller.captureBarFrost(strip) { bitmap -> frost = bitmap?.asImageBitmap() }
-                            }
-                        }
-                    }
 
                     // 1.22.0-P1：**查找栏 + Dock 的同级容器**。
                     // insets 再外提一层（原来挂在 Dock 上）——否则查找栏会被键盘压住。
@@ -1024,24 +993,10 @@ fun BrowserScreen(
                             .clip(Shapes.FloatingPanel),
                     ) {
                         androidx.compose.foundation.layout.Box {
-                            frost?.let { bmp ->
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = null,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    // 0.90.2：磨砂 GPU RenderEffect 化（web-scroll 报告：模糊移出主线程）
-                                    modifier = Modifier.matchParentSize().graphicsLayer {
-                                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                            null, 25f, 25f, androidx.compose.ui.graphics.TileMode.Clamp,
-                                        )
-                                    },
-                                )
-                            }
                             Column(
                                 Modifier
                                     .fillMaxWidth()
                                     .onGloballyPositioned {
-                                        barBounds = it.boundsInWindow()
                                         // 1.11.2 诊断：Dock 内容层高度（只记一次）
                                         if (!dockLogged) {
                                             dockLogged = true
@@ -1052,13 +1007,10 @@ fun BrowserScreen(
                                         }
                                     }
                                     // 磨砂：半透明渐变压在网页快照上，底部几乎不透明保证可读
-                                    .background(
-                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                            0f to barColor.copy(alpha = 0.62f),
-                                            0.45f to barColor.copy(alpha = 0.84f),
-                                            1f to barColor.copy(alpha = 0.96f),
-                                        ),
-                                    ),
+                                    // 1.32.0：**取消底栏磨砂**（用户要求）。
+                                    // 没有模糊垫底，底色必须足够实才保证正文可读；
+                                    // 顺带省掉每 220ms 一次的 PixelCopy（GPU 回读）。
+                                    .background(barColor),
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1637,10 +1589,10 @@ fun BrowserScreen(
                                     pushSecondary(SecondaryScreen.AI_RESULT)
                                 }
                             },
-                            // 1.22.0-P2：AI 摘要（结果走二级页）
+                            // 1.32.0：**AI 摘要改为底部弹窗**，自动抓当前网页正文。
                             onAiSummary = {
                                 showAppMenu = false
-                                // 1.22.0 修 M4：**无痕页不发正文到第三方 AI**
+                                // 无痕页不把正文发给第三方 AI
                                 if (controller.state.value.activeTab?.incognito == true) {
                                     com.ravenxud.allegro.ui.components.AllegroToast.show(
                                         context, R.string.ai_incognito_blocked,
@@ -1648,30 +1600,22 @@ fun BrowserScreen(
                                     return@AppMenu
                                 }
                                 val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
-                                val sess = com.ravenxud.allegro.di.ServiceLocator.aiSession
                                 if (!ai.isConfigured) {
                                     pushSecondary(SecondaryScreen.AI_SETTINGS)
                                 } else {
                                     val cfg = com.ravenxud.allegro.di.ServiceLocator
                                         .settingsRepository.aiConfig()
                                     val pageTitle = controller.state.value.activeTab?.title.orEmpty()
-                                    sess.launch(
-                                        scope = scope,
-                                        kind = com.ravenxud.allegro.ai.AiKind.SUMMARY,
-                                        pageTitle = pageTitle,
-                                        model = cfg.model,
-                                        maxChars = cfg.maxChars,
+                                    aiSummaryRequest = AiSummaryRequest(
+                                        source = pageTitle.ifBlank { "当前网页" },
                                     ) {
-                                        // 同步取正文（readPageText 是回调，包成 suspend）
-                                        val text = kotlinx.coroutines.suspendCancellableCoroutine<String> { cont ->
+                                        val text = suspendCancellableCoroutine<String> { cont ->
                                             controller.readPageText { t ->
                                                 if (cont.isActive) cont.resume(t) { _, _, _ -> }
                                             }
                                         }
-                                        if (text.length > cfg.maxChars) sess.markTruncated(true)
-                                        ai.summarize(text)
+                                        ai.summarize(text, cfg)
                                     }
-                                    pushSecondary(SecondaryScreen.AI_RESULT)
                                 }
                             },
                             onOfflinePages = {
@@ -1864,6 +1808,16 @@ fun BrowserScreen(
                             if (ok) R.string.capture_saved else R.string.capture_failed,
                         )
                     }
+                },
+            )
+
+            // 1.32.0：AI 摘要底部弹窗（当前网页 / 历史总结共用）
+            AiSummarySheet(
+                request = aiSummaryRequest,
+                onDismiss = { aiSummaryRequest = null },
+                onCopy = {
+                    controller.copyToClipboard(it)
+                    com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.ai_copied)
                 },
             )
 

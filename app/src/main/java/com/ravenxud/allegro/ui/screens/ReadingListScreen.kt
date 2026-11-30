@@ -1,5 +1,6 @@
 package com.ravenxud.allegro.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.ravenxud.allegro.R
 import com.ravenxud.allegro.data.entity.ReadingListEntity
 import com.ravenxud.allegro.data.repo.ReadingListRepository
+import com.ravenxud.allegro.ui.components.EmptyState
 import com.ravenxud.allegro.ui.components.LoadingState
+import com.ravenxud.allegro.ui.design.AllegroCard
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import com.ravenxud.allegro.ui.theme.Dimens
 import com.ravenxud.allegro.ui.theme.Spacing
@@ -52,12 +56,8 @@ fun ReadingListScreen(
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val items by repository.observeAll().collectAsState(initial = emptyList())
-    // 1.22.0 修 S6：首帧加载态（Room 还没发射时不要直接闪"空"）
-    var loaded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(items) {
-        if (items.isNotEmpty()) loaded = true
-    }
+    val result by remember(repository) { repository.observeAll() }.collectAsState(initial = null)
+    val items = result
     val scope = rememberCoroutineScope()
 
     ScreenScaffold(
@@ -65,23 +65,14 @@ fun ReadingListScreen(
         onBack = onBack,
         contentUnderBar = true,
     ) { modifier ->
-        if (!loaded && items.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(top = Dimens.TopBar)) {
-                com.ravenxud.allegro.ui.components.LoadingState()
-            }
+        if (items == null) {
+            Box(modifier.padding(top = Dimens.TopBar)) { LoadingState() }
         } else if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(top = Dimens.TopBar)) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(R.string.reading_list_empty),
-                        fontSize = TypeScale.Body,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+            Box(modifier.padding(top = Dimens.TopBar)) {
+                EmptyState(
+                    icon = AllegroIcons.ListView,
+                    title = stringResource(R.string.reading_list_empty),
+                )
             }
         } else {
             LazyColumn(
@@ -121,9 +112,9 @@ private fun ReadingRow(
     onToggleRead: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    AllegroCard {
         Row(
-            Modifier.fillMaxWidth().padding(Spacing.m),
+            Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
