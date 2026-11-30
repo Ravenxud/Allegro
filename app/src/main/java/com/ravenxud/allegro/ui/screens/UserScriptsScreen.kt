@@ -125,7 +125,6 @@ fun UserScriptsScreen(
                                 withContext(Dispatchers.IO) { store.delete(script.id) }
                                 version++
                             }
-                            version++
                         },
                     )
                 }
