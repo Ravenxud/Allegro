@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.ravenxud.allegro.R
 import com.ravenxud.allegro.ui.components.CircleIconButton
 import com.ravenxud.allegro.ui.motion.headerEnter
@@ -57,6 +58,14 @@ fun ScreenScaffold(
     onBack: () -> Unit,
     contentUnderBar: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
+    /**
+     * 2.0.0：**可被弹窗采样的图层**。
+     *
+     * 页面里若会弹出玻璃 Sheet，传入 `rememberLayerBackdrop(...)` 的实例，
+     * 页面内容就会被记录进该图层，Sheet 便能在自己背后做真正的实时模糊。
+     * 传 null 时完全不加修饰符（零成本）。
+     */
+    layerBackdrop: com.kyant.backdrop.backdrops.LayerBackdrop? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val reduceMotion = Motion.reduceMotion(LocalContext.current)
@@ -79,7 +88,14 @@ fun ScreenScaffold(
                 .graphicsLayer {
                     alpha = enter
                     translationY = (1f - enter) * Spacing.m.toPx()
-                },
+                }
+                .then(
+                    if (layerBackdrop != null) {
+                        Modifier.layerBackdrop(layerBackdrop)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             content(
                 Modifier

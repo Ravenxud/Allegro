@@ -4,6 +4,7 @@ import com.ravenxud.allegro.ui.theme.IconSize
 import com.ravenxud.allegro.ui.theme.Spacing
 import com.ravenxud.allegro.ui.theme.Shapes
 import com.ravenxud.allegro.ui.theme.TypeScale
+import com.ravenxud.allegro.ui.motion.capsuleProgressRing
 import com.ravenxud.allegro.ui.nav.BrowserNavHost
 import com.ravenxud.allegro.ui.nav.SecondaryRoute
 import com.ravenxud.allegro.ui.nav.currentSecondary
@@ -901,51 +902,12 @@ fun BrowserScreen(
                     val btnWidth = (40.dp * (1f - expand)).coerceAtLeast(0.dp)
                     val btnAlpha = (1f - expand).coerceAtLeast(0f)
                     val progressTarget = (tab?.progress ?: 0) / 100f
-                    val progressAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-                    // 进度条上的"流光"：0→1 循环，用作高光在已加载弧段上的位置。
-                    // 0.98.3：**只在实际加载时创建**——原来无条件 rememberInfiniteTransition，
-                    // 静置时也在每帧推进，Compose 永不 idle，导致"跑不到高帧率"。
-                    // 用 derivedStateOf 把进度折成布尔，只在跨越阈值时重组（不每帧重组）。
-                    val showShimmer by remember {
-                        androidx.compose.runtime.derivedStateOf {
-                            progressAnim.value > 0.002f && progressAnim.value < 0.995f
-                        }
-                    }
-                    val shimmer = if (showShimmer) {
-                        androidx.compose.animation.core.rememberInfiniteTransition(label = "pillShimmer")
-                            .animateFloat(
-                                initialValue = 0f,
-                                targetValue = 1f,
-                                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                    animation = androidx.compose.animation.core.tween(
-                                        durationMillis = 1400,
-                                        easing = androidx.compose.animation.core.LinearEasing,
-                                    ),
-                                    repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-                                ),
-                                label = "shimmerPos",
-                            )
-                    } else {
-                        null
-                    }
-                    // 0.95.0：进度环 PathMeasure 缓存（避免每帧新建 Path/PathMeasure）
-                    var ringCacheKey by remember { androidx.compose.runtime.mutableStateOf<Pair<Float, Float>?>(null) }
-                    var ringMeasure by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.PathMeasure?>(null) }
-                    LaunchedEffect(progressTarget, tab?.isLoading) {
-                        if (progressTarget >= 1f) {
-                            progressAnim.animateTo(1f, androidx.compose.animation.core.tween(220))
-                            kotlinx.coroutines.delay(380)
-                            progressAnim.animateTo(0f, androidx.compose.animation.core.tween(260))
-                        } else {
-                            progressAnim.animateTo(
-                                progressTarget,
-                                androidx.compose.animation.core.tween(
-                                    durationMillis = Motion.Duration.Compact,
-                                    easing = androidx.compose.animation.core.LinearOutSlowInEasing,
-                                ),
-                            )
-                        }
-                    }
+                    // 2.0.0-canary：进度环抽成 CapsuleProgressRing（弹簧追赶 + 渐变 + 弧尖柔光）。
+                    // 原来这里有 Animatable + InfiniteTransition 流光 + Path 缓存 + 3 个状态量，
+                    // 全部由该组件内部处理；这里只留"目标进度"和"是否减少动画"。
+                    val progressTargetOf = { (tab?.progress ?: 0) / 100f }
+                    val ringReduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
+
                     // 1.32.0：底栏磨砂已移除（实色底见下方 .background(barColor)）。
                     // 原先这里有 3 个 LaunchedEffect 做 PixelCopy 抓帧 + RenderEffect 模糊，
                     // 连同 220ms 滚动节流一起删掉了。captureBarFrost 接口也已下线。
@@ -1072,74 +1034,14 @@ fun BrowserScreen(
                                             //   TextField = 只负责文字/光标（背景透明）
                                             .clip(pillShape)
                                             .background(barColor.copy(alpha = 0.96f))
-                                            .drawWithContent {
-                                                drawContent()
-                                                val p = progressAnim.value
-                                                if (p > 0.002f) {
-                                                    // 0.95.0：Path/PathMeasure 按尺寸缓存——
-                                                    // 原实现每帧新建对象（加载期每帧分配，GC 压力）
-                                                    val stroke = 2.5.dp.toPx()
-                                                    val inset = 1.dp.toPx() + stroke / 2f
-                                                    val cacheKey = size.width to size.height
-                                                    val measure = if (ringCacheKey != cacheKey) {
-                                                        // 1.11.7：用**与 clip 完全相同的 Shape** 生成轮廓，
-                                                        // 再按 stroke 向内缩，环的形状必然等于胶囊。
-                                                        val outline = pillShape.createOutline(
-                                                            androidx.compose.ui.geometry.Size(
-                                                                size.width - inset * 2f,
-                                                                size.height - inset * 2f,
-                                                            ),
-                                                            layoutDirection,
-                                                            this,
-                                                        )
-                                                        val path = androidx.compose.ui.graphics.Path().apply {
-                                                            addOutline(outline)
-                                                            translate(androidx.compose.ui.geometry.Offset(inset, inset))
-                                                        }
-                                                        androidx.compose.ui.graphics.PathMeasure().also {
-                                                            it.setPath(path, false)
-                                                        }.also {
-                                                            ringCacheKey = cacheKey
-                                                            ringMeasure = it
-                                                        }
-                                                    } else {
-                                                        ringMeasure!!
-                                                    }
-                                                    val total = measure.length
-                                                    if (total > 0f) {
-                                                        val start = total * 0.62f
-                                                        val arcStyle = androidx.compose.ui.graphics.drawscope.Stroke(
-                                                            width = stroke,
-                                                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                                        )
-                                                        // 画一段弧（越过起点时拆成两段，保证闭合）
-                                                        fun arc(from: Float, len: Float, color: androidx.compose.ui.graphics.Color) {
-                                                            val to = from + len
-                                                            val slice = androidx.compose.ui.graphics.Path()
-                                                            if (to <= total) {
-                                                                measure.getSegment(from, to, slice, true)
-                                                            } else {
-                                                                measure.getSegment(from, total, slice, true)
-                                                                measure.getSegment(0f, to - total, slice, true)
-                                                            }
-                                                            drawPath(slice, color, style = arcStyle)
-                                                        }
-                                                        val span = total * p
-                                                        arc(start, span, progressColor)
-
-                                                        // 流动光效：一段更亮的高光沿已加载的弧来回扫
-                                                        val hl = (span * 0.32f).coerceAtMost(span)
-                                                        if (hl > 1f) {
-                                                            val t = shimmer?.value ?: 0f
-                                                            arc(
-                                                                from = start + (span - hl) * t,
-                                                                len = hl,
-                                                                color = ringColor,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            },
+                                            // 2.0.0-canary：Canvas 环绕进度环
+                                            .capsuleProgressRing(
+                                                progress = progressTargetOf,
+                                                shape = pillShape,
+                                                color = progressColor,
+                                                trackColor = ringColor,
+                                                reduceMotion = ringReduceMotion,
+                                            ),
                                     ) {
                                         TextField(
                                             value = field,
