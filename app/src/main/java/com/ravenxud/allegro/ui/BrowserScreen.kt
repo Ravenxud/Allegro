@@ -901,11 +901,17 @@ fun BrowserScreen(
                     )
                     val btnWidth = (40.dp * (1f - expand)).coerceAtLeast(0.dp)
                     val btnAlpha = (1f - expand).coerceAtLeast(0f)
-                    val progressTarget = (tab?.progress ?: 0) / 100f
                     // 2.0.0-canary：进度环抽成 CapsuleProgressRing（弹簧追赶 + 渐变 + 弧尖柔光）。
                     // 原来这里有 Animatable + InfiniteTransition 流光 + Path 缓存 + 3 个状态量，
                     // 全部由该组件内部处理；这里只留"目标进度"和"是否减少动画"。
-                    val progressTargetOf = { (tab?.progress ?: 0) / 100f }
+                    // 注意：闭包里必须读 `state`（Snapshot State，由 collectAsState 得来），
+                    // 不能读普通局部变量 `tab`——snapshotFlow 追踪不到普通变量的变化，
+                    // 会导致进度条永远不更新（2.0.1 修）。
+                    val progressTargetOf = {
+                        val s = state
+                        val activeId = s.activeTabId
+                        ((activeId?.let { id -> s.tabs.firstOrNull { it.id == id } }?.progress) ?: 0) / 100f
+                    }
                     val ringReduceMotion = com.ravenxud.allegro.ui.theme.Motion.reduceMotion(context)
 
                     // 1.32.0：底栏磨砂已移除（实色底见下方 .background(barColor)）。

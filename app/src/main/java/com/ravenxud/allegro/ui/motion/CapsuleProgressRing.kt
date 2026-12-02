@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -69,10 +70,12 @@ fun Modifier.capsuleProgressRing(
     // 弹簧追赶：目标只在 snapshotFlow 里读，**不进组合**，滚动/加载期间不重组
     val animated = remember { Animatable(0f) }
     val fade = remember { Animatable(1f) }
+    // 关键：用 rememberUpdatedState 包装，让 snapshotFlow 每次都读到最新的 progress lambda
+    val currentProgress by rememberUpdatedState(progress)
 
     LaunchedEffect(Unit) {
         var first = true
-        androidx.compose.runtime.snapshotFlow { progress().coerceIn(0f, 1f) }
+        androidx.compose.runtime.snapshotFlow { currentProgress().coerceIn(0f, 1f) }
             .distinctUntilChanged()
             .collectLatest { goal ->
                 if (first) {
