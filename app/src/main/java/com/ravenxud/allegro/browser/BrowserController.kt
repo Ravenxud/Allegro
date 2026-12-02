@@ -33,6 +33,10 @@ interface BrowserController {
     /** 0.87.5：网页滚动位置（底栏磨砂滚动跟随后用）。 */
     val contentScrollY: StateFlow<Int>
 
+    /** 3.1：当前文本选区（null = 未划选）。划词工具条读这里。 */
+    val textSelection: StateFlow<TextSelection?>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(null)
+
     /** 0.87.4：一次整窗抓帧，同时产出模糊 stub 与清晰 full（转场用，后台模糊）。 */
     fun captureForTabSwitcher(onReady: (stub: Bitmap?, full: Bitmap?) -> Unit)
 

@@ -250,6 +250,18 @@ fun BrowserScreen(
     var showWebShot by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
     var aiSummaryRequest by remember { mutableStateOf<AiSummaryRequest?>(null) }
+
+    // 3.1：划词工具
+    val textSelection by controller.textSelection.collectAsState()
+    var selectionActionRequest by remember { mutableStateOf<com.ravenxud.allegro.ui.components.SelectionAction?>(null) }
+    var selectionText by remember { mutableStateOf("") }
+    var showAiChat by remember { mutableStateOf(false) }
+    val aiConversation = com.ravenxud.allegro.di.ServiceLocator.aiConversation
+    // 新页面/切标签时清除旧选区
+    LaunchedEffect(state.activeTabId, state.activeTab?.url) {
+        selectionActionRequest = null
+        selectionText = ""
+    }
     // 1.28.0 性能（H3）：**面板显示后再补非活动标签的预览**。
     // 延后到转场动画基本收束之后，避免 WebView.draw 与动画抢主线程。
     androidx.compose.runtime.LaunchedEffect(showTabs) {
@@ -1637,6 +1649,25 @@ fun BrowserScreen(
                                     pushSecondary(SecondaryScreen.AI_RESULT)
                                 }
                             },
+                            // 3.1：AI 侧栏对话
+                            onAiChat = {
+                                showAppMenu = false
+                                if (controller.state.value.activeTab?.incognito == true) {
+                                    com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                        context, R.string.ai_incognito_blocked,
+                                    )
+                                    return@AppMenu
+                                }
+                                val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                                if (!ai.isConfigured) {
+                                    pushSecondary(SecondaryScreen.AI_SETTINGS)
+                                } else {
+                                    val pageTitle = controller.state.value.activeTab?.title.orEmpty()
+                                    val pageUrl = controller.state.value.activeTab?.url.orEmpty()
+                                    aiConversation.start(pageUrl, pageTitle)
+                                    showAiChat = true
+                                }
+                            },
                             // 1.32.0：**AI 摘要改为底部弹窗**，自动抓当前网页正文。
                             onAiSummary = {
                                 showAppMenu = false
@@ -1867,6 +1898,93 @@ fun BrowserScreen(
                 onCopy = {
                     controller.copyToClipboard(it)
                     com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.ai_copied)
+                },
+            )
+
+            // 3.1：划词工具条 + 结果面板
+            com.ravenxud.allegro.ui.components.SelectionToolbar(
+                selection = textSelection,
+                onAction = { action ->
+                    val text = textSelection?.text.orEmpty()
+                    if (text.isBlank()) return@SelectionToolbar
+                    when (action) {
+                        com.ravenxud.allegro.ui.components.SelectionAction.Copy -> {
+                            controller.copyToClipboard(text)
+                            com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.ai_copied)
+                        }
+                        com.ravenxud.allegro.ui.components.SelectionAction.Share -> {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(android.content.Intent.createChooser(intent, null))
+                        }
+                        com.ravenxud.allegro.ui.components.SelectionAction.Search -> {
+                            val engine = com.ravenxud.allegro.di.ServiceLocator.settingsRepository.searchEngine()
+                            controller.openTab(engine.queryUrl + java.net.URLEncoder.encode(text, "UTF-8"))
+                        }
+                        com.ravenxud.allegro.ui.components.SelectionAction.More -> {
+                            selectionText = text
+                            selectionActionRequest = com.ravenxud.allegro.ui.components.SelectionAction.More
+                        }
+                        else -> {
+                            // 翻译/解释/总结/改写 → 打开结果面板
+                            selectionText = text
+                            selectionActionRequest = action
+                        }
+                    }
+                },
+                onDismiss = { /* 选区由 JS 侧 selectionchange 清空 */ },
+            )
+
+            com.ravenxud.allegro.ui.components.SelectionActionsSheet(
+                visible = selectionActionRequest != null,
+                selectedText = selectionText,
+                onDismiss = { selectionActionRequest = null },
+                onGenerate = { action ->
+                    val ai = com.ravenxud.allegro.di.ServiceLocator.aiService
+                    val cfg = com.ravenxud.allegro.di.ServiceLocator.settingsRepository.aiConfig()
+                    if (!ai.isConfigured) {
+                        Result.failure(IllegalStateException("AI 未配置"))
+                    } else when (action) {
+                        com.ravenxud.allegro.ui.components.SelectionAction.Translate ->
+                            ai.translate(selectionText, cfg.targetLang, cfg)
+                        com.ravenxud.allegro.ui.components.SelectionAction.Explain ->
+                            ai.explain(selectionText, cfg)
+                        com.ravenxud.allegro.ui.components.SelectionAction.Rewrite ->
+                            ai.rewrite(selectionText, cfg)
+                        else -> ai.summarize(selectionText, cfg)
+                    }
+                },
+                onOpenAiSettings = {
+                    selectionActionRequest = null
+                    pushSecondary(SecondaryScreen.AI_SETTINGS)
+                },
+            )
+
+            // 3.1：AI 侧栏对话
+            com.ravenxud.allegro.ui.components.AiSidebarSheet(
+                visible = showAiChat,
+                conversation = aiConversation,
+                onDismiss = { showAiChat = false },
+                onSend = { userText ->
+                    val cfg = com.ravenxud.allegro.di.ServiceLocator.settingsRepository.aiConfig()
+                    // 首次发送时抓当前页正文作为上下文
+                    if (aiConversation.messages.isEmpty()) {
+                        kotlinx.coroutines.MainScope().launch {
+                            val pageText = kotlinx.coroutines.suspendCancellableCoroutine<String> { cont ->
+                                controller.readPageText { t -> if (cont.isActive) cont.resume(t) { _, _, _ -> } }
+                            }
+                            if (pageText.isNotBlank()) aiConversation.setPageContext(pageText)
+                            aiConversation.send(scope, userText, com.ravenxud.allegro.di.ServiceLocator.aiService, cfg)
+                        }
+                    } else {
+                        aiConversation.send(scope, userText, com.ravenxud.allegro.di.ServiceLocator.aiService, cfg)
+                    }
+                },
+                onOpenAiSettings = {
+                    showAiChat = false
+                    pushSecondary(SecondaryScreen.AI_SETTINGS)
                 },
             )
 
