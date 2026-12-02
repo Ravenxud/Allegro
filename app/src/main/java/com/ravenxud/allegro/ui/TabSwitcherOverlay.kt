@@ -72,6 +72,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -1038,21 +1042,40 @@ private fun TabCard(
                 .fillMaxWidth()
                 // 1.24.0：加上 Canvas 涟漪（卡片大，涟漪反馈明显）
                 .pressScale(ripple = true)
-                .drawBehind {
+                .drawWithContent {
+                    drawContent()
                     if (active) {
-                        val stroke = 2.dp.toPx()
-                        val glowStroke = 8.dp.toPx()
-                        val r = 20.dp.toPx()
-                        drawRoundRect(
-                            color = activeGlow,
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = glowStroke),
-                        )
-                        drawRoundRect(
-                            color = activeRing,
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                        )
+                        // 只包预览图区域：卡片根 Box 顶部有 20dp 的标题留白，
+                        // 边框必须从 20dp 之后开始，否则会把浮在卡片外的标题一起圈进去。
+                        val labelH = 20.dp.toPx()
+                        val rectH = (size.height - labelH).coerceAtLeast(0f)
+                        if (rectH > 0f) {
+                            val stroke = 2.dp.toPx()
+                            val glowStroke = 8.dp.toPx()
+                            val r = 20.dp.toPx()
+                            val glowInset = glowStroke / 2f
+                            drawRoundRect(
+                                color = activeGlow,
+                                topLeft = Offset(glowInset, labelH + glowInset),
+                                size = Size(
+                                    (size.width - glowStroke).coerceAtLeast(0f),
+                                    (rectH - glowStroke).coerceAtLeast(0f),
+                                ),
+                                cornerRadius = CornerRadius(r, r),
+                                style = Stroke(width = glowStroke),
+                            )
+                            val inset = stroke / 2f
+                            drawRoundRect(
+                                color = activeRing,
+                                topLeft = Offset(inset, labelH + inset),
+                                size = Size(
+                                    (size.width - stroke).coerceAtLeast(0f),
+                                    (rectH - stroke).coerceAtLeast(0f),
+                                ),
+                                cornerRadius = CornerRadius(r, r),
+                                style = Stroke(width = stroke),
+                            )
+                        }
                     }
                 }
                 // 1.16.2：**squircle → 标准 clip**（排除 miuix squircleClip 的嫌疑）。
