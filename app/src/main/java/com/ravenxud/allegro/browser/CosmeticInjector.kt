@@ -1,9 +1,9 @@
-package com.ravenxud.allegro.adblock
+package com.ravenxud.allegro.browser
 
 /**
- * 把元素隐藏规则编译成一段注入脚本。
+ * 把「元素隐藏」选择器编译成一段注入脚本（纯 CSS，不做任何网络拦截）。
  *
- * 幂等：页面里已存在 `#__sb_adblock` 样式节点时直接返回。
+ * 幂等：页面里已存在 `#__sb_hide` 样式节点时直接返回，避免重复注入。
  */
 internal object CosmeticInjector {
 
@@ -16,9 +16,9 @@ internal object CosmeticInjector {
             .replace("\n", " ")
         return buildString {
             append("(function(){")
-            append("if(document.getElementById('__sb_adblock'))return;")
+            append("if(document.getElementById('__sb_hide'))return;")
             append("var s=document.createElement('style');")
-            append("s.id='__sb_adblock';")
+            append("s.id='__sb_hide';")
             append("s.textContent='")
             append(escaped)
             append("';")

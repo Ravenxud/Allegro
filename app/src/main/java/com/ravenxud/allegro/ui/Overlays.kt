@@ -146,8 +146,6 @@ fun AppMenu(
     instantDismiss: Boolean = false,
     desktopSite: Boolean,
     onToggleDesktopSite: () -> Unit,
-    adBlockPaused: Boolean,
-    onToggleAdBlockSite: () -> Unit,
     onDismiss: () -> Unit,
     /** 网页场景：走独立 Dialog 窗口 + 系统跨窗口模糊（唯一能真模糊网页的路径）。 */
     useDialogWindow: Boolean = false,
@@ -220,12 +218,6 @@ fun AppMenu(
                     stringResource(R.string.menu_desktop_site),
                     active = desktopSite,
                     onClick = onToggleDesktopSite,
-                ),
-                SheetItem(
-                    AllegroIcons.Blocklist,
-                    stringResource(R.string.menu_adblock_site),
-                    active = !adBlockPaused,
-                    onClick = onToggleAdBlockSite,
                 ),
                 SheetItem(
                     AllegroIcons.Background,

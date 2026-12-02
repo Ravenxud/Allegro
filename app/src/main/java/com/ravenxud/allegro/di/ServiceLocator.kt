@@ -1,7 +1,6 @@
 package com.ravenxud.allegro.di
 
 import android.content.Context
-import com.ravenxud.allegro.adblock.AdBlockRepository
 import com.ravenxud.allegro.data.AppDatabase
 import com.ravenxud.allegro.data.SettingsRepository
 import com.ravenxud.allegro.data.site.SiteSettingsRepository
@@ -79,7 +78,10 @@ object ServiceLocator {
         DownloadCenter(appContext, downloadRepository)
     }
 
-    val adBlockRepository: AdBlockRepository by lazy { AdBlockRepository(appContext) }
+    /** 3.0：元素隐藏规则（原广告过滤的本地 CSS 规则部分）。 */
+    val elementHidingStore: com.ravenxud.allegro.data.ElementHidingStore by lazy {
+        com.ravenxud.allegro.data.ElementHidingStore(appContext)
+    }
 
     val userScriptStore: UserScriptStore by lazy { UserScriptStore(appContext) }
 
@@ -93,7 +95,6 @@ object ServiceLocator {
             bookmarkRepository,
             siteSettingsRepository,
             settingsRepository,
-            adBlockRepository,
         )
     }
 
@@ -127,7 +128,7 @@ object ServiceLocator {
             historyRepository
             siteSettingsRepository
             tabGroupRepository
-            adBlockRepository
+            elementHidingStore
             updateRepository  // 惰性建（此刻 appContext 已就绪）
             // 1.8.0：**不再强制建 downloadCenter**——它会新建 OkHttp 派生客户端并注册接收器，
             // 而下载只在用户主动下载时才需要。改成首次使用时再建（by lazy 已保证）。

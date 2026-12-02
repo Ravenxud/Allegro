@@ -6,14 +6,14 @@ import com.ravenxud.allegro.util.MiniJson
  * 站点规则的导入/导出格式。
  *
  * 只包含"用户自己定过的规则"，不含内容与浏览记录：
- * 每站的 JS / 图片 / 桌面版，以及广告过滤白名单（按域名）。
+ * 每站的 JS / 图片 / 桌面版。
+ * 3.0：广告过滤已移除，白名单字段不再导出；导入旧备份时该字段被**忽略**（不报错）。
  *
  * 纯逻辑（只依赖 MiniJson），便于单测。
  */
 data class SiteRulesBundle(
     val exportedAt: Long,
     val sites: List<SiteSettings>,
-    val adBlockWhitelist: List<String>,
 ) {
 
     fun encode(): String = MiniJson.write(
@@ -28,7 +28,6 @@ data class SiteRulesBundle(
                     "ua" to it.desktopUa,
                 )
             },
-            "adblock" to adBlockWhitelist,
         ),
     )
 
@@ -52,14 +51,10 @@ data class SiteRulesBundle(
                 )
             }.filterNot { it.isDefault }
 
-            val adblock = MiniJson.array(root["adblock"])
-                .map { MiniJson.str(it).trim().lowercase() }
-                .filter { it.isNotEmpty() }
-
+            // 3.0：旧备份里的 "adblock" 字段直接忽略，保证导入不报错
             return SiteRulesBundle(
                 exportedAt = MiniJson.long(root["exportedAt"]),
                 sites = sites,
-                adBlockWhitelist = adblock.distinct(),
             )
         }
     }

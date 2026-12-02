@@ -110,7 +110,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import com.ravenxud.allegro.browser.BrowserController
 import com.ravenxud.allegro.browser.MenuRequest
 import com.ravenxud.allegro.browser.UrlParser
-import com.ravenxud.allegro.adblock.AdBlockRepository
 import com.ravenxud.allegro.update.UpdateRepository
 import com.ravenxud.allegro.data.SettingsRepository
 import com.ravenxud.allegro.data.model.SearchEngines
@@ -123,7 +122,6 @@ import com.ravenxud.allegro.ui.screens.BookmarksScreen
 import com.ravenxud.allegro.ui.screens.DownloadsScreen
 import com.ravenxud.allegro.ui.screens.HistoryScreen
 import com.ravenxud.allegro.ui.screens.OfflinePagesScreen
-import com.ravenxud.allegro.ui.screens.PrivacyReportScreen
 import com.ravenxud.allegro.ui.screens.SiteRulesIo
 import com.ravenxud.allegro.ui.screens.AboutScreen
 import com.ravenxud.allegro.ui.screens.ShaderSmokeScreen
@@ -170,7 +168,7 @@ import kotlinx.coroutines.withContext
 fun BrowserScreen(
     controller: BrowserController,
     settings: SettingsRepository,
-    adBlock: AdBlockRepository,
+    elementHiding: com.ravenxud.allegro.data.ElementHidingStore,
     update: UpdateRepository,
     bookmarks: BookmarkRepository,
     history: HistoryRepository,
@@ -426,7 +424,6 @@ fun BrowserScreen(
                             SiteRulesIo.importText(
                                 it,
                                 com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
-                                adBlock,
                             )
                         }
                     }.getOrNull()
@@ -486,9 +483,11 @@ fun BrowserScreen(
     )
 
     val showHomeBookmarks by settings.homeBookmarksEnabled.collectAsState()
+    // 3.0：元素隐藏规则数（首页卡片用）
+    val hidingRules by elementHiding.rules.collectAsState()
+    val hidingRuleCount = hidingRules.values.sumOf { it.size }
     val homeWallpaper by settings.wallpaperUri.collectAsState()
     val homeWallpaperSource by settings.wallpaperSource.collectAsState()
-    val blockedCount by adBlock.blocked.collectAsState()
 
     // 1.13.1：**用自研弹簧引擎驱动标签页转场**（照抄 Luna 的 xm8.java）。
     //
@@ -737,7 +736,6 @@ fun BrowserScreen(
                     SecondaryScreen.SITE_RULES -> SiteRulesScreen(
                         controller = controller,
                         siteSettings = com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
-                        adBlock = adBlock,
                         onEdit = { pushSecondary(SecondaryScreen.SITE) },
                         onBack = back,
                         onExport = {
@@ -748,7 +746,6 @@ fun BrowserScreen(
                                     runCatching {
                                         val text = SiteRulesIo.exportText(
                                             com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
-                                            adBlock,
                                         )
                                         val file = java.io.File(context.cacheDir, "site-rules.json")
                                         file.writeText(text)
@@ -790,11 +787,10 @@ fun BrowserScreen(
                         host = controller.currentHost(),
                         controller = controller,
                         siteSettings = com.ravenxud.allegro.di.ServiceLocator.siteSettingsRepository,
-                        adBlock = adBlock,
                         onBack = back,
                     )
-                    SecondaryScreen.PRIVACY -> PrivacyReportScreen(
-                        adBlock = adBlock,
+                    SecondaryScreen.PRIVACY -> com.ravenxud.allegro.ui.screens.ElementHidingScreen(
+                        store = elementHiding,
                         onBack = back,
                     )
                     SecondaryScreen.USERSCRIPTS -> UserScriptsScreen(
@@ -912,27 +908,15 @@ fun BrowserScreen(
                         )
                     }
                     SecondaryScreen.SETTINGS_PRIVACY -> {
-                        val sBlockEnabled by adBlock.enabled.collectAsState()
-                        val sBlockedCount by adBlock.blocked.collectAsState()
-                        val sUpdating by adBlock.updating.collectAsState()
                         val sJs by settings.javaScriptEnabled.collectAsState()
                         val s3p by settings.acceptThirdPartyCookies.collectAsState()
                         val sForm by settings.saveFormData.collectAsState()
                         val sPwd by settings.savePassword.collectAsState()
                         val sDnt by settings.doNotTrack.collectAsState()
-                        var sUpdateMsg by remember { mutableStateOf<String?>(null) }
                         com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
                             title = "隐私与拦截",
                             sections = com.ravenxud.allegro.ui.screens.settings.buildPrivacySections(
                                 settings = settings,
-                                adBlock = adBlock,
-                                resources = resources,
-                                scope = scope,
-                                blockEnabled = sBlockEnabled,
-                                blockedCount = sBlockedCount,
-                                updating = sUpdating,
-                                updateMessage = sUpdateMsg,
-                                onUpdateMessage = { sUpdateMsg = it },
                                 javaScriptEnabled = sJs,
                                 acceptThirdPartyCookies = s3p,
                                 saveFormData = sForm,
@@ -1456,7 +1440,7 @@ fun BrowserScreen(
                                 controller = controller,
                                 bookmarks = bookmarks,
                                 history = history,
-                                blockedCount = blockedCount,
+                                hiddenRuleCount = hidingRuleCount,
                                 wallpaperSource = homeWallpaperSource,
                                 wallpaperUri = homeWallpaper,
                                 showBookmarks = showHomeBookmarks,
@@ -1716,8 +1700,6 @@ fun BrowserScreen(
                             scrollOffsetPx = { controller.sheetScrollDelta.value },
                             desktopSite = controller.isDesktopForCurrentSite(),
                             onToggleDesktopSite = { controller.toggleDesktopForCurrentSite() },
-                            adBlockPaused = controller.isAdBlockPausedForCurrentSite(),
-                            onToggleAdBlockSite = { controller.toggleAdBlockForCurrentSite() },
                         )
                         }
         

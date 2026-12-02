@@ -3,8 +3,7 @@ package com.ravenxud.allegro.data.site
 /**
  * 单站点设置。默认全开（等于「跟随全局」），只有用户改过的项才会被写入存储。
  *
- * 广告过滤不在这里：它复用 [com.ravenxud.allegro.adblock.AdBlockRepository] 的白名单，
- * 避免两套真值互相打架（早期"本站暂停过滤"已经在用了）。
+ * 3.0：广告过滤已移除，这里只保留 JS / 图片 / 桌面版三项。
  */
 data class SiteSettings(
     val host: String,

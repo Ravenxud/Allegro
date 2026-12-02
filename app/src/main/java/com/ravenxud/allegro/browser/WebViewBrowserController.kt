@@ -14,12 +14,9 @@ import android.widget.Toast
 import androidx.core.net.toUri
 import com.ravenxud.allegro.R
 import com.ravenxud.allegro.data.entity.ClosedTabEntity
-import com.ravenxud.allegro.adblock.AdBlockRepository
-import com.ravenxud.allegro.adblock.CosmeticInjector
 import com.ravenxud.allegro.reader.MhtmlArchive
 import com.ravenxud.allegro.reader.OfflinePageStore
 import com.ravenxud.allegro.reader.ReaderExtractor
-import com.ravenxud.allegro.adblock.FilterEngine
 import com.ravenxud.allegro.data.entity.DownloadEntity
 import com.ravenxud.allegro.data.entity.TabEntity
 import com.ravenxud.allegro.download.DownloadCenter
@@ -57,7 +54,7 @@ class WebViewBrowserController(
     private val tabsRepository: TabsRepository,
     private val historyRepository: HistoryRepository,
     private val downloadCenter: DownloadCenter,
-    private val adBlock: AdBlockRepository,
+    private val elementHiding: com.ravenxud.allegro.data.ElementHidingStore,
     private val siteSettings: SiteSettingsRepository,
     private val settings: com.ravenxud.allegro.data.SettingsRepository,
     private val tabGroups: com.ravenxud.allegro.data.repo.TabGroupRepository,
@@ -114,7 +111,7 @@ class WebViewBrowserController(
 
     /** 该标签当前是否应使用桌面版：站点显式设置 > 标签开关 > 全局开关。 */
     private fun effectiveDesktop(tab: TabState): Boolean {
-        val explicit = siteSettings.explicitForHost(FilterEngine.hostOf(tab.url))
+        val explicit = siteSettings.explicitForHost(com.ravenxud.allegro.data.ElementHidingStore.hostOf(tab.url))
         return com.ravenxud.allegro.desktop.DesktopMode.effective(
             siteConfigured = explicit != null,
             siteDesktopUa = explicit?.desktopUa == true,
@@ -335,19 +332,6 @@ class WebViewBrowserController(
         }
     }
 
-    override fun isAdBlockPausedForCurrentSite(): Boolean {
-        val host = FilterEngine.hostOf(_state.value.activeTab?.url.orEmpty()) ?: return false
-        return adBlock.isSiteAllowed(host)
-    }
-
-    override fun toggleAdBlockForCurrentSite(): Boolean {
-        val host = FilterEngine.hostOf(_state.value.activeTab?.url.orEmpty()) ?: return false
-        val paused = !adBlock.isSiteAllowed(host)
-        adBlock.setSiteAllowed(host, paused)
-        // 立即重载，让规则生效
-        activeView()?.reload()
-        return paused
-    }
 
     override fun moveTab(fromIndex: Int, toIndex: Int) {
         val current = _state.value
@@ -477,7 +461,7 @@ class WebViewBrowserController(
                 com.ravenxud.allegro.di.ServiceLocator.readingListRepository.add(
                     url = tab.url,
                     title = tab.title,
-                    siteName = com.ravenxud.allegro.adblock.FilterEngine.hostOf(tab.url).orEmpty(),
+                    siteName = com.ravenxud.allegro.data.ElementHidingStore.hostOf(tab.url).orEmpty(),
                 )
             }.onSuccess { onDone(true) }.onFailure { onDone(false) }
         }
@@ -691,7 +675,7 @@ class WebViewBrowserController(
      * 返回该站点生效的设置，调用方据此决定要不要注入 JS。
      */
     private fun applySiteSettings(view: TabWebView, url: String): SiteSettings? {
-        val site = siteSettings.forHost(FilterEngine.hostOf(url))
+        val site = siteSettings.forHost(com.ravenxud.allegro.data.ElementHidingStore.hostOf(url))
         // 站点设置里的「桌面版」优先，但不清掉工具栏上临时切过来的桌面模式
         val desktop = site?.desktopUa == true || isDesktop(view.tabId)
         runCatching {
@@ -817,7 +801,7 @@ class WebViewBrowserController(
                 lastAccessedAt = System.currentTimeMillis(),
             )
         }
-        val site = siteSettings.forHost(FilterEngine.hostOf(url))
+        val site = siteSettings.forHost(com.ravenxud.allegro.data.ElementHidingStore.hostOf(url))
         if (site?.javaScript != false) {
             jsInjector.inject(view, InjectAt.DOC_END, JsContext(url, isDesktop(view.tabId)))
             injectCosmetic(view, url)
@@ -926,30 +910,13 @@ class WebViewBrowserController(
         com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.download_too_large)
     }
 
-    override fun shouldBlockRequest(tabId: String, url: String, isForMainFrame: Boolean): Boolean {
-        if (isForMainFrame) return false
-        if (!adBlock.enabled.value) return false
-
-        // 同站请求只允许域名类规则命中：路径片段规则（如 /analytics.js）
-        // 很容易误伤网站自己的静态资源，导致样式/js 缺失
-        val pageHost = FilterEngine.hostOf(state.value.activeTab?.url.orEmpty())
-        // 站点白名单：整站放行
-        if (adBlock.isSiteAllowed(pageHost)) return false
-        val requestHost = FilterEngine.hostOf(url)
-        val sameSite = pageHost != null && requestHost != null && pageHost == requestHost
-
-        val blocked = adBlock.engine.value.shouldBlock(
-            url = url,
-            includePathFragments = !sameSite,
-        )
-        // 1.22.0 修 S5：**用请求来源的 tabId 判无痕**。
-        // 原来用 state.value.activeTab（当前激活标签）——后台无痕标签的拦截
-        // 会被记进 SharedPreferences，反向则是激活无痕时把后台普通页统计一起丢掉。
-        if (!isIncognito(tabId)) {
-            adBlock.onRequestChecked(blocked, url)
-        }
-        return blocked
-    }
+    /**
+     * 3.0：**网络层广告拦截已移除**——不再拦截任何请求。
+     *
+     * 保留该回调是因为接口契约仍在（`WebViewClient` 侧调用点未删），
+     * 恒返回 false 即为"全部放行"。若将来做扩展/脚本级过滤，在此接回。
+     */
+    override fun shouldBlockRequest(tabId: String, url: String, isForMainFrame: Boolean): Boolean = false
 
     /** tabId -> 页面是否在顶部（默认 true，避免首帧误判）。 */
     private val atTopMap = mutableMapOf<String, Boolean>()
@@ -1154,7 +1121,7 @@ class WebViewBrowserController(
     // ------------------------------------------------------------ 站点设置
 
     override fun currentHost(): String? =
-        FilterEngine.hostOf(_state.value.activeTab?.url.orEmpty())
+        com.ravenxud.allegro.data.ElementHidingStore.hostOf(_state.value.activeTab?.url.orEmpty())
 
     override fun siteSettingsOf(host: String): SiteSettings =
         siteSettings.forHost(host) ?: SiteSettings(host)
@@ -1177,7 +1144,7 @@ class WebViewBrowserController(
     /** 菜单里一键切换"本站桌面版"（写入站点设置，立即重载）。 */
     override fun toggleDesktopForCurrentSite(): Boolean {
         val tab = _state.value.activeTab ?: return false
-        val host = FilterEngine.hostOf(tab.url) ?: return false
+        val host = com.ravenxud.allegro.data.ElementHidingStore.hostOf(tab.url) ?: return false
         val current = effectiveDesktop(tab)
         val site = siteSettings.forHost(host) ?: SiteSettings(host)
         siteSettings.save(site.copy(desktopUa = !current))
@@ -1265,7 +1232,8 @@ class WebViewBrowserController(
 
     override fun onElementPicked(view: TabWebView, selector: String) {
         if (selector.isBlank()) return
-        adBlock.addLocalCosmeticRule(selector)
+        // 3.0：规则按当前页面 host 归属（原实现是全局规则）
+        elementHiding.add(view.url.orEmpty(), selector)
         com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.picker_saved)
         view.reload()
     }
@@ -1850,9 +1818,8 @@ class WebViewBrowserController(
     }
 
     private fun injectCosmetic(view: TabWebView, url: String) {
-        if (!adBlock.enabled.value) return
-        if (siteSettings.forHost(FilterEngine.hostOf(url))?.javaScript == false) return
-        val selectors = adBlock.engine.value.cosmeticSelectors(url)
+        if (siteSettings.forHost(com.ravenxud.allegro.data.ElementHidingStore.hostOf(url))?.javaScript == false) return
+        val selectors = elementHiding.selectorsFor(url)
         if (selectors.isEmpty()) return
         view.evaluateJavascript(CosmeticInjector.script(selectors), null)
     }

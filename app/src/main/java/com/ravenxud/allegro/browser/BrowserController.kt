@@ -96,11 +96,7 @@ interface BrowserController {
     fun switchTab(offset: Int)
     fun closeTab(tabId: String)
 
-    /** 当前站点是否已暂停广告过滤。 */
-    fun isAdBlockPausedForCurrentSite(): Boolean
 
-    /** 切换"本站暂停广告过滤"，返回切换后的状态（true = 已暂停）。 */
-    fun toggleAdBlockForCurrentSite(): Boolean
 
     /** 调整标签顺序（拖拽排序）。 */
     fun moveTab(fromIndex: Int, toIndex: Int)
