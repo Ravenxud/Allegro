@@ -62,7 +62,15 @@ internal class WebViewPool(
 
     fun peek(tabId: String): TabWebView? = views[tabId]
 
-    fun get(tabId: String, incognito: Boolean = false): TabWebView {
+    fun get(
+        tabId: String,
+        incognito: Boolean = false,
+        javaScriptEnabled: Boolean = true,
+        acceptThirdPartyCookies: Boolean = false,
+        saveFormData: Boolean = true,
+        savePassword: Boolean = true,
+        doNotTrack: Boolean = false,
+    ): TabWebView {
         views[tabId]?.let { return it }
 
         if (views.size >= maxLive) {
@@ -80,6 +88,13 @@ internal class WebViewPool(
         val view = prewarmed?.also { prewarmed = null } ?: newView()
         // 1.22.0-P0：无痕/普通配置对称设置（池会复用 view，必须显式还原）
         if (incognito) view.applyIncognito() else view.applyNormal()
+        view.applyBehaviorSettings(
+            javaScriptEnabled = javaScriptEnabled,
+            acceptThirdPartyCookies = acceptThirdPartyCookies,
+            saveFormData = saveFormData,
+            savePassword = savePassword,
+            doNotTrack = doNotTrack,
+        )
         view.tabId = tabId
         savedStates.remove(tabId)?.let { view.restoreState(it) }
         views[tabId] = view

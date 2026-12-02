@@ -196,7 +196,15 @@ class WebViewBrowserController(
     }
 
     /** 取 WebView；若是首次创建且有存档，则跨进程还原页面。 */    private fun ensureView(tabId: String): TabWebView {
-        val view = pool.get(tabId, incognito = isIncognito(tabId))
+        val view = pool.get(
+            tabId,
+            incognito = isIncognito(tabId),
+            javaScriptEnabled = settings.javaScriptEnabled.value,
+            acceptThirdPartyCookies = settings.acceptThirdPartyCookies.value,
+            saveFormData = settings.saveFormData.value,
+            savePassword = settings.savePassword.value,
+            doNotTrack = settings.doNotTrack.value,
+        )
         view.settings.textZoom = textZoomPercent
         pendingStates.remove(tabId)?.let { bytes ->
             unmarshall(bytes)?.let { bundle -> runCatching { view.restoreState(bundle) } }

@@ -149,6 +149,30 @@ class TabWebView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * 2.0.6：应用用户设置的 WebView 行为选项。
+     * 无痕模式下由 applyIncognito() 覆盖关键隐私项；普通模式下用此方法同步用户设置。
+     */
+    fun applyBehaviorSettings(
+        javaScriptEnabled: Boolean,
+        acceptThirdPartyCookies: Boolean,
+        saveFormData: Boolean,
+        savePassword: Boolean,
+        doNotTrack: Boolean,
+    ) {
+        settings.javaScriptEnabled = javaScriptEnabled
+        settings.saveFormData = saveFormData
+        @Suppress("DEPRECATION")
+        settings.savePassword = savePassword
+        runCatching {
+            android.webkit.CookieManager.getInstance()
+                .setAcceptThirdPartyCookies(this, acceptThirdPartyCookies)
+        }
+        // DNT 通过额外请求头注入（在 WebViewClient.shouldInterceptRequest 或 loadUrl headers 中处理更完整）
+        // 此处先存标记，实际注入在 Controller/WebViewClient 层
+        tag = doNotTrack
+    }
+
     fun init() {
         settings.apply {
             javaScriptEnabled = true

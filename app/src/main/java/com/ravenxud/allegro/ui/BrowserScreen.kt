@@ -818,25 +818,173 @@ fun BrowserScreen(
                         onOpenNavPilot = { pushSecondary(SecondaryScreen.NAV_PILOT) },
                     )
                     SecondaryScreen.SETTINGS -> SettingsScreen(
-                        settings = settings,
-                        adBlock = adBlock,
                         onBack = back,
-                        onOpenSync = { pushSecondary(SecondaryScreen.SYNC) },
-                        onOpenSiteRules = { pushSecondary(SecondaryScreen.SITE_RULES) },
-                        onOpenAbout = { pushSecondary(SecondaryScreen.ABOUT) },
-                    onTextZoomChange = { pct ->
-                        settings.setTextZoom(pct)
-                        controller.applyTextZoom(pct)
-                    },
-                        onClearData = {
-                            scope.launch {
-                                history.clear()
-                                bookmarks.clear()
-                                downloads.clear()
-                                com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.settings_cleared)
+                        onOpenCategory = { key ->
+                            when (key) {
+                                "appearance" -> pushSecondary(SecondaryScreen.SETTINGS_APPEARANCE)
+                                "display" -> pushSecondary(SecondaryScreen.SETTINGS_DISPLAY)
+                                "search" -> pushSecondary(SecondaryScreen.SETTINGS_SEARCH)
+                                "browsing" -> pushSecondary(SecondaryScreen.SETTINGS_BROWSING)
+                                "privacy" -> pushSecondary(SecondaryScreen.SETTINGS_PRIVACY)
+                                "site" -> pushSecondary(SecondaryScreen.SETTINGS_SITE)
+                                "data" -> pushSecondary(SecondaryScreen.SETTINGS_DATA)
+                                "advanced" -> pushSecondary(SecondaryScreen.SETTINGS_ADVANCED)
                             }
                         },
                     )
+                    SecondaryScreen.SETTINGS_APPEARANCE -> {
+                        val sTheme by settings.themeMode.collectAsState()
+                        val sWallpaperSource by settings.wallpaperSource.collectAsState()
+                        val sWallpaper by settings.wallpaperUri.collectAsState()
+                        val pickWall = androidx.activity.compose.rememberLauncherForActivityResult(
+                            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                        ) { uri ->
+                            if (uri != null) {
+                                runCatching {
+                                    context.contentResolver.takePersistableUriPermission(
+                                        uri,
+                                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                    )
+                                }
+                                settings.setWallpaperUri(uri.toString())
+                            }
+                        }
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "外观与主题",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildAppearanceSections(
+                                settings = settings,
+                                theme = sTheme,
+                                wallpaperSource = sWallpaperSource,
+                                wallpaper = sWallpaper,
+                                pickWallpaper = { pickWall.launch(arrayOf("image/*")) },
+                            ),
+                            onBack = back,
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_DISPLAY -> {
+                        val sTextZoom by settings.textZoom.collectAsState()
+                        val sReduceMotion by settings.reduceMotion.collectAsState()
+                        var showZoom by remember { mutableStateOf(false) }
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "显示与动效",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildDisplaySections(
+                                settings = settings,
+                                textZoom = sTextZoom,
+                                reduceMotion = sReduceMotion,
+                                onShowZoomDialog = { showZoom = true },
+                            ),
+                            onBack = back,
+                        )
+                        com.ravenxud.allegro.ui.components.ZoomDialog(
+                            show = showZoom,
+                            current = sTextZoom,
+                            onDismiss = { showZoom = false },
+                            onConfirm = { pct ->
+                                settings.setTextZoom(pct)
+                                controller.applyTextZoom(pct)
+                            },
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_SEARCH -> {
+                        val sEngineId by settings.searchEngineId.collectAsState()
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "搜索引擎",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildSearchSections(
+                                settings = settings,
+                                engineId = sEngineId,
+                            ),
+                            onBack = back,
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_BROWSING -> {
+                        val sAlwaysDesktop by settings.alwaysDesktop.collectAsState()
+                        val sDesktopUa by settings.desktopUa.collectAsState()
+                        val sHomeBookmarks by settings.homeBookmarksEnabled.collectAsState()
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "浏览体验",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildBrowsingSections(
+                                settings = settings,
+                                alwaysDesktop = sAlwaysDesktop,
+                                desktopUa = sDesktopUa,
+                                showHomeBookmarks = sHomeBookmarks,
+                            ),
+                            onBack = back,
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_PRIVACY -> {
+                        val sBlockEnabled by adBlock.enabled.collectAsState()
+                        val sBlockedCount by adBlock.blocked.collectAsState()
+                        val sUpdating by adBlock.updating.collectAsState()
+                        val sJs by settings.javaScriptEnabled.collectAsState()
+                        val s3p by settings.acceptThirdPartyCookies.collectAsState()
+                        val sForm by settings.saveFormData.collectAsState()
+                        val sPwd by settings.savePassword.collectAsState()
+                        val sDnt by settings.doNotTrack.collectAsState()
+                        var sUpdateMsg by remember { mutableStateOf<String?>(null) }
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "隐私与拦截",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildPrivacySections(
+                                settings = settings,
+                                adBlock = adBlock,
+                                resources = resources,
+                                scope = scope,
+                                blockEnabled = sBlockEnabled,
+                                blockedCount = sBlockedCount,
+                                updating = sUpdating,
+                                updateMessage = sUpdateMsg,
+                                onUpdateMessage = { sUpdateMsg = it },
+                                javaScriptEnabled = sJs,
+                                acceptThirdPartyCookies = s3p,
+                                saveFormData = sForm,
+                                savePassword = sPwd,
+                                doNotTrack = sDnt,
+                            ),
+                            onBack = back,
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_SITE -> {
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "站点与权限",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildSiteSections(
+                                onOpenSiteRules = { pushSecondary(SecondaryScreen.SITE_RULES) },
+                            ),
+                            onBack = back,
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_DATA -> {
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "数据与同步",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildDataSections(
+                                onOpenSync = { pushSecondary(SecondaryScreen.SYNC) },
+                                onClearData = {
+                                    scope.launch {
+                                        history.clear()
+                                        bookmarks.clear()
+                                        downloads.clear()
+                                        com.ravenxud.allegro.ui.components.AllegroToast.show(
+                                            context,
+                                            R.string.settings_cleared,
+                                        )
+                                    }
+                                },
+                            ),
+                            onBack = back,
+                        )
+                    }
+                    SecondaryScreen.SETTINGS_ADVANCED -> {
+                        com.ravenxud.allegro.ui.screens.settings.SettingsCategoryScreen(
+                            title = "工具与关于",
+                            sections = com.ravenxud.allegro.ui.screens.settings.buildAdvancedSections(
+                                onOpenAbout = { pushSecondary(SecondaryScreen.ABOUT) },
+                                onOpenUserScripts = { pushSecondary(SecondaryScreen.USERSCRIPTS) },
+                                onOpenOffline = { pushSecondary(SecondaryScreen.OFFLINE) },
+                                onOpenAiSettings = { pushSecondary(SecondaryScreen.AI_SETTINGS) },
+                                onOpenTabGroups = { pushSecondary(SecondaryScreen.GROUPS) },
+                                onOpenReadingList = { pushSecondary(SecondaryScreen.READING_LIST) },
+                            ),
+                            onBack = back,
+                        )
+                    }
                     else -> Unit
                                 }
             }

@@ -1,3 +1,60 @@
+# 2.1.0-canary（Canvas 视觉改造：搜索栏 / 标签卡 / 菜单 + 三级设置）
+
+## 已完成
+
+### P0 全局交互动画令牌
+`Motion.kt` 新增 `object Feedback`，19 个统一反馈令牌（Press / Focus / Toggle / Select /
+LongPress / DragLift / DragDrop / Reveal / Dismiss / PageEnter / PageExit / SheetEnter /
+SheetExit / ValueChange / Success / Error / Disabled / Loading / PulseHint），全部复用现有
+`spec()`/`Duration` 工厂，未新增裸 `tween(`。
+
+### P1 设置搜索栏 Canvas 重绘
+`SettingsHeader.kt` 搜索框改为 Canvas 绘制：
+- 圆角胶囊底（半径 = 高度/2）+ 竖向渐变
+- 1dp 半透明描边
+- 顶部 4dp 内高光
+- `TextField` 仍负责输入/光标/IME/无障碍（语义未变）
+- 高度 36dp，预留 28dp+4dp，不遮挡内容
+- 二级分类页 `showSearch=false` 时完全不渲染
+
+### P2 标签页卡片活跃高亮
+`TabCard` 新增 Canvas 绘制：活跃标签外圈 2dp 主色描边 + 8dp 柔光，一眼区分当前页。
+
+### P3 菜单视觉装饰
+`AppMenu` 内容层新增 Canvas 绘制：顶部主色柔光渐变 + 细分隔线。Sheet 机制、滚动、
+点击行为完全未变。
+
+## 未完成（如实说明）
+
+**P4 新手引导：本版未交付。**
+
+原因：引导需要跨 `SettingsRepository` 状态、Canvas 聚光灯坐标采集、步骤状态机三处联动，
+在当前代码结构下连续产生编译错误（`rememberCoroutineScope` 作用域、`Composable` 上下文、
+重复声明）。为避免把一个无法编译的版本交付出去，已移除该模块并回退相关改动。
+
+**后续可选方案**：把引导做成独立 Activity 或独立 Compose 入口（不侵入 BrowserScreen），
+或者用静态说明页替代交互式高亮引导。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 跳过 9 / 失败 0 |
+| 真机 | ⚠️ 无 adb |
+
+## 回退
+
+`Allegro-1.32.2-beta-debug.apk`（同目录）
+
+## 请验收
+
+1. 设置页顶部搜索栏：胶囊形、更紧凑、不遮挡分类卡片
+2. 点进任一分类（外观/显示/搜索/浏览/隐私/站点/数据/工具）：应正常显示二级页，无空白
+3. 二级页无搜索栏
+4. 标签页管理：当前标签卡片有主色描边
+5. 菜单：顶部有柔光渐变
+
 # 2.0.3-canary（修复标签页管理“之前打开的标签页”白卡）
 
 ## 问题

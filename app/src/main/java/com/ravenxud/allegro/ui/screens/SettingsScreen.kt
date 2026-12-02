@@ -1,192 +1,150 @@
 package com.ravenxud.allegro.ui.screens
-import com.ravenxud.allegro.ui.theme.Spacing
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
-import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.statusBarsPadding
-import com.ravenxud.allegro.ui.design.AllegroCard
-import com.ravenxud.allegro.ui.design.AllegroRow
-import com.ravenxud.allegro.ui.design.AllegroTopBar
-import com.ravenxud.allegro.ui.theme.Dimens
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import com.ravenxud.allegro.R
-import com.ravenxud.allegro.adblock.AdBlockRepository
-import com.ravenxud.allegro.adblock.FilterSources
-import com.ravenxud.allegro.data.SettingsRepository
-import com.ravenxud.allegro.update.UpdateRepository
-import com.ravenxud.allegro.update.UpdateState
-import com.ravenxud.allegro.data.model.SearchEngines
-import com.ravenxud.allegro.data.model.ThemeMode
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import com.ravenxud.allegro.ui.components.GroupedCard
-import com.ravenxud.allegro.ui.components.SectionLabel
 import com.ravenxud.allegro.ui.screens.settings.SettingGroup
 import com.ravenxud.allegro.ui.screens.settings.SettingsEmptyHint
 import com.ravenxud.allegro.ui.screens.settings.SettingsHeader
-import com.ravenxud.allegro.ui.screens.settings.SettingsSectionHeader
-import com.ravenxud.allegro.ui.screens.settings.buildSettingsSections
-import com.ravenxud.allegro.ui.motion.staggerEnter
+import com.ravenxud.allegro.ui.screens.settings.SettingsHeaderReservedHeight
+import com.ravenxud.allegro.ui.theme.AllegroIcons
+import com.ravenxud.allegro.ui.theme.Dimens
+import com.ravenxud.allegro.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.round
 
 /**
- * 设置页：SmallTopAppBar + Card(BasicComponent) 组件组，
- * 主题/搜索引擎用 RadioButtonPreference，数据清理用 ArrowPreference。
+ * 设置一级页面：只展示分类入口，不直接暴露可修改的设置项。
+ * 点击分类进入二级页面，二级页面内再进入三级具体设置。
  */
+data class SettingsCategory(
+    val key: String,
+    val title: String,
+    val summary: String,
+    val icon: ImageVector,
+    val keywords: List<String>,
+)
+
 @Composable
 fun SettingsScreen(
-    settings: SettingsRepository,
-    adBlock: AdBlockRepository,
     onBack: () -> Unit,
-    onClearData: () -> Unit,
-    onOpenSync: () -> Unit = {},
-    onOpenSiteRules: () -> Unit = {},
-    onOpenAbout: () -> Unit = {},
-    onTextZoomChange: (Int) -> Unit = {},
+    onOpenCategory: (String) -> Unit,
 ) {
-    val theme by settings.themeMode.collectAsState()
-    val engineId by settings.searchEngineId.collectAsState()
-    val context = LocalContext.current
-    // 配置变化时 context 里的 resources 可能是旧的，用 Compose 的 LocalResources 才符合 lint 要求
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    val scope = rememberCoroutineScope()
-    val blockEnabled by adBlock.enabled.collectAsState()
-    val blockedCount by adBlock.blocked.collectAsState()
-    val showHomeBookmarks by settings.homeBookmarksEnabled.collectAsState()
-    val textZoom by settings.textZoom.collectAsState()
-    val reduceMotion by settings.reduceMotion.collectAsState()
-    var showZoomDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val alwaysDesktop by settings.alwaysDesktop.collectAsState()
-    val desktopUa by settings.desktopUa.collectAsState()
-    val repoInput = remember { androidx.compose.runtime.mutableStateOf(settings.updateRepo()) }
-
-    val updating by adBlock.updating.collectAsState()
-    var updateMessage = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-
-    // 方案 B：内容铺满整屏并从顶栏下穿过，顶栏浮在上面（AllegroTopBar 自带发丝线）
-    // 顶栏玻璃需要一份被记录的页面内容层，故背景色 + 滚动内容一起进 layerBackdrop。
-    var query by remember { mutableStateOf("") }
-    // 只按「分组标题 + 关键词」过滤：设置项太多，逐控件过滤反而更难找
-    fun match(vararg keywords: String): Boolean {
-        val q = query.trim()
-        return q.isEmpty() || keywords.any { it.contains(q, ignoreCase = true) }
-    }
-
-    val wallpaper by settings.wallpaperUri.collectAsState()
-    val wallpaperSource by settings.wallpaperSource.collectAsState()
-    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-            settings.setWallpaperUri(uri.toString())
-        }
-    }
-
-    // 0.99.0：**设置页彻底去掉玻璃录制**。
-    //
-    // 前三次尝试（0.98.1 延后录制 / 0.98.3 移 Binder / 0.98.4 自建外壳补齐）都没解决卡顿，
-    // 根因是"延后录制"只是把整页离屏录制（~10MB）从首帧**挪到第 3 帧**——
-    // 用户感知仍是"进去后顿一下"。录制本身只要发生就会顿。
-    //
-    // 而 ANIMATION_RULES 早就写明："玻璃只服务悬浮 chrome 与首页内容卡；
-    // 设置行、长列表和大面积正文仍用实色 surface"。设置页是长列表 + 大量正文，
-    // 用玻璃顶栏本身违反设计规则。所以正确做法是**不录制**，顶栏走实色。
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.ravenxud.allegro.util.DiagLog.log(
-            "nav-frame",
-            "设置 at=${android.os.SystemClock.uptimeMillis()}",
+    val categories = remember {
+        listOf(
+            SettingsCategory(
+                key = "appearance",
+                title = "外观与主题",
+                summary = "深色模式、主题色、壁纸",
+                icon = AllegroIcons.Theme,
+                keywords = listOf("主题", "深色", "浅色", "壁纸", "外观", "背景"),
+            ),
+            SettingsCategory(
+                key = "display",
+                title = "显示与动效",
+                summary = "页面缩放、动画、减少动效",
+                icon = AllegroIcons.Background,
+                keywords = listOf("缩放", "字体", "字号", "动画", "动效", "减少动画", "显示"),
+            ),
+            SettingsCategory(
+                key = "search",
+                title = "搜索引擎",
+                summary = "默认搜索引擎与地址栏搜索",
+                icon = AllegroIcons.Search,
+                keywords = listOf("搜索", "引擎", "默认", "地址栏", "百度", "必应", "谷歌"),
+            ),
+            SettingsCategory(
+                key = "browsing",
+                title = "浏览体验",
+                summary = "桌面模式、UA、首页书签",
+                icon = AllegroIcons.Home,
+                keywords = listOf("浏览", "桌面", "UA", "书签", "首页"),
+            ),
+            SettingsCategory(
+                key = "privacy",
+                title = "隐私与拦截",
+                summary = "广告拦截、过滤规则源",
+                icon = AllegroIcons.Blocklist,
+                keywords = listOf("广告", "拦截", "隐私", "规则源", "过滤", "统计"),
+            ),
+            SettingsCategory(
+                key = "site",
+                title = "站点与权限",
+                summary = "站点规则、例外与权限管理",
+                icon = AllegroIcons.Settings,
+                keywords = listOf("站点", "规则", "例外", "权限"),
+            ),
+            SettingsCategory(
+                key = "data",
+                title = "数据与同步",
+                summary = "WebDAV 同步、清除浏览数据",
+                icon = AllegroIcons.Folder,
+                keywords = listOf("同步", "备份", "WebDAV", "数据", "清除", "缓存", "历史"),
+            ),
+            SettingsCategory(
+                key = "advanced",
+                title = "工具与关于",
+                summary = "脚本、AI、离线页、关于",
+                icon = AllegroIcons.Edit,
+                keywords = listOf("高级", "关于", "版本", "用户脚本", "AI", "离线", "标签组", "阅读清单", "许可", "诊断", "工具"),
+            ),
         )
     }
-    // 1.1.0 重写：数据驱动分组 + 吸顶搜索 + 自动分隔线。
-    // 旧版是 635 行「26 个 if (match(...)) + 21 处手写 ComponentDivider」，
-    // 分组标题纯文字、搜索框滚走就没了——见 docs/reviews/SETTINGS_REWRITE.md。
-    // 1.32.2 性能：这里是 @Composable，无法 remember 缓存；
-    // 但它原本的问题是"被滚动进度每帧触发重建"——那个源头已在下方
-    // collapseProgress 改成 State 入参后切断。
-    val sections = buildSettingsSections(
-        settings = settings,
-        adBlock = adBlock,
-        context = context,
-        resources = resources,
-        scope = scope,
-        theme = theme,
-        engineId = engineId,
-        wallpaperSource = wallpaperSource,
-        wallpaper = wallpaper,
-        pickWallpaper = { pickWallpaper.launch(arrayOf("image/*")) },
-        blockEnabled = blockEnabled,
-        blockedCount = blockedCount,
-        updating = updating,
-        updateMessage = updateMessage.value,
-        onUpdateMessage = { updateMessage.value = it },
-        showHomeBookmarks = showHomeBookmarks,
-        textZoom = textZoom,
-        reduceMotion = reduceMotion,
-        onShowZoomDialog = { showZoomDialog = true },
-        alwaysDesktop = alwaysDesktop,
-        desktopUa = desktopUa,
-        repoInput = repoInput,
-        onOpenSync = onOpenSync,
-        onOpenSiteRules = onOpenSiteRules,
-        onOpenAbout = onOpenAbout,
-        onClearData = onClearData,
-    )
-    val visibleSections = sections.filter { it.matches(query) }
-    // 1.2.0：折叠头部。滚动 88dp 走完 0→1；越界即保持折叠。
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val collapsePx = with(density) { 88.dp.toPx() }
-    val collapseProgress = androidx.compose.runtime.remember(listState, collapsePx) {
-        androidx.compose.runtime.derivedStateOf {
-            val raw = if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
-            }
-            // 量化到 1/20 档：像素级进度会让头部整段重组 88 次，
-            // 而 240ms 缓动本来就会把台阶抹平，肉眼看不出差别。
-            kotlin.math.round(raw * 20f) / 20f
+
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(categories, query) {
+        val q = query.trim()
+        if (q.isEmpty()) categories
+        else categories.filter { c ->
+            c.title.contains(q, ignoreCase = true) ||
+                c.summary.contains(q, ignoreCase = true) ||
+                c.keywords.any { it.contains(q, ignoreCase = true) }
         }
     }
 
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-        androidx.compose.foundation.layout.Box(
+    val listState = rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val collapsePx = with(density) { 88.dp.toPx() }
+    val collapseProgress = remember(listState, collapsePx) {
+        derivedStateOf {
+            val raw = if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
+            round(raw * 20f) / 20f
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
             Modifier
                 .fillMaxSize()
                 .background(MiuixTheme.colorScheme.background),
@@ -196,46 +154,38 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding(),
-                // 顶部留出「顶栏 + 搜索框」的完整高度，内容从折叠头部下方开始
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    top = com.ravenxud.allegro.ui.screens.settings.SettingsHeaderReservedHeight,
+                contentPadding = PaddingValues(
+                    top = SettingsHeaderReservedHeight,
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.GroupGap),
             ) {
-                if (visibleSections.isEmpty()) {
-                    item(key = "settings-empty") {
-                        androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
-                            SettingsEmptyHint(query)
-                        }
+                if (filtered.isEmpty()) {
+                    item(key = "empty") {
+                        Box(Modifier.animateItem()) { SettingsEmptyHint(query) }
                     }
-                }
-
-                // 1.26.0：分组**错峰入场**（打开设置页时一组组浮现，不是整片出现）
-                visibleSections.forEachIndexed { sectionIdx, section ->
-                    // 1.3.2：加 animateItem——搜索过滤时分组淡入淡出并平滑位移，
-                    // 不再"一整片瞬间消失/出现"
-                    item(key = "h-${section.title}") {
-                        androidx.compose.foundation.layout.Box(
-                            Modifier
-                                .animateItem()
-                                // 1.32.2：**去掉 staggerEnter**。
-                                // LazyColumn 会把滚出屏幕的分组回收，再滚回来时
-                                // remember 失效 → 入场动画重播 → 先透明再浮现，
-                                // 快速滑动时就是"白屏 + 选项滞后"。
-                                .padding(horizontal = Spacing.page),
-                        ) { SettingsSectionHeader(section) }
+                } else {
+                    item(key = "hint") {
+                        Text(
+                            text = "选择分类进入设置，避免误触直接修改",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = Spacing.page, vertical = 4.dp),
+                        )
                     }
-                    item(key = "g-${section.title}") {
-                        androidx.compose.foundation.layout.Box(
-                            Modifier
-                                .animateItem()
-                                .padding(horizontal = Spacing.page),
-                        ) {
+                    item(key = "categories") {
+                        Box(Modifier.padding(horizontal = Spacing.page)) {
                             SettingGroup(
-                                // 壁纸选「自定义」时该组会多出两行，需要高度过渡
-                                animateHeight = section.title == stringResource(R.string.settings_theme),
-                                rows = section.rows,
+                                rows = filtered.map { cat ->
+                                    {
+                                        CategoryRow(
+                                            icon = cat.icon,
+                                            title = cat.title,
+                                            summary = cat.summary,
+                                            onClick = { onOpenCategory(cat.key) },
+                                        )
+                                    }
+                                },
                             )
                         }
                     }
@@ -243,7 +193,6 @@ fun SettingsScreen(
             }
         }
 
-        // 1.2.0：折叠头部（搜索框上浮收缩 + 标题左移 + 渐隐代替发丝线）
         SettingsHeader(
             progress = collapseProgress,
             title = stringResource(R.string.screen_settings),
@@ -251,12 +200,52 @@ fun SettingsScreen(
             onQueryChange = { query = it },
             onBack = onBack,
         )
+    }
+}
 
-        com.ravenxud.allegro.ui.components.ZoomDialog(
-            show = showZoomDialog,
-            current = textZoom,
-            onDismiss = { showZoomDialog = false },
-            onConfirm = { onTextZoomChange(it) },
+@Composable
+private fun CategoryRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MiuixTheme.colorScheme.primary,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(text = title, fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = summary,
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Icon(
+            imageVector = AllegroIcons.ChevronForward,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
