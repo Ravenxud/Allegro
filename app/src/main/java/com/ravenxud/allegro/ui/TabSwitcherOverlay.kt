@@ -1206,26 +1206,35 @@ private fun TabCard(
                     // 2.0.2：优先用 activeShot 兜底当前活跃标签；
                     // 非活跃标签也尽量用 tab.preview，若没有则 fallback 到 activeShot（作为最后兜底，避免白卡）
                     val preview = if (active) (activeShot ?: tab.preview) else (tab.preview ?: activeShot)
-                    if (preview != null) {
+
+                    // 2.0.3：安全兜底——先把 bitmap 转出来，再检查尺寸；任何异常一律回 null
+                    val safeBmp = runCatching {
+                        val src = preview ?: return@runCatching null
+                        if (src.isRecycled) return@runCatching null
+                        val b = src.asImageBitmap()
+                        if (b.width <= 0 || b.height <= 0) return@runCatching null
+                        b
+                    }.getOrNull()
+
+                    if (safeBmp != null) {
                         Image(
-                            bitmap = androidx.compose.runtime.remember(preview) {
-                                preview.asImageBitmap()
-                            },
+                            bitmap = safeBmp,
                             contentDescription = null,
                             modifier = Modifier.matchParentSize(),
                             alignment = Alignment.TopCenter,
                             contentScale = ContentScale.Crop,
                         )
                     } else {
-                        // 无预览兜底：主题色淡渐变 + 图标，避免纯白卡
+                        // 2.0.3：无预览兜底——用更明显的主题色渐变，绝不接近纯白
                         Box(
                             Modifier
                                 .matchParentSize()
                                 .background(
                                     androidx.compose.ui.graphics.Brush.verticalGradient(
                                         listOf(
-                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.08f),
-                                            MiuixTheme.colorScheme.surfaceVariant,
+                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.06f),
+                                            MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
                                         ),
                                     ),
                                 ),
@@ -1233,8 +1242,8 @@ private fun TabCard(
                         Icon(
                             imageVector = AllegroIcons.Background,
                             contentDescription = null,
-                            modifier = Modifier.align(Alignment.Center).size(30.dp),
-                            tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            modifier = Modifier.align(Alignment.Center).size(32.dp),
+                            tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.45f),
                         )
                     }
 
