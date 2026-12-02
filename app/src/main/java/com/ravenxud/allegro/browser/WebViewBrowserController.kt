@@ -1700,20 +1700,37 @@ class WebViewBrowserController(
 
     override fun primePreviewsSync() {
         _state.value.tabs.filter { it.preview == null }.forEach { tab ->
-            previewCache.get(tab.id)?.let { bmp -> updateTab(tab.id) { it.copy(preview = bmp) } }
+            // 先查内存 LRU，再查磁盘（同步读，WebP 480px 很快）。
+            // 2.0.3：之前只查内存，导致 LRU 淘汰后的旧标签在 open-switcher 时
+            // 无法回填，随后被 fillMissingPreviews 用当前页白图覆盖。
+            val bmp = previewCache.get(tab.id) ?: runCatching {
+                val f = java.io.File(context.filesDir, "previews/${tab.id}.webp")
+                if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+            }.getOrNull()?.let { decoded ->
+                previewCache.put(tab.id, decoded, persist = false)
+            }
+            if (bmp != null) updateTab(tab.id) { it.copy(preview = bmp) }
         }
     }
 
     /**
-     * 1.20.5：用当前页整窗图兜底所有仍缺图的标签（保证面板首次显示就有内容）。
+     * 1.20.5 / 2.0.3：用当前页整窗图兜底**空白标签**（about:blank / 新建页）。
+     *
+     * 之前会兜底所有缺图标签——这导致“打开新网页后，之前标签页全部变白”：
+     * 新页面（尤其 about:blank）的截图是白的，旧标签的内存预览被 LRU 淘汰后，
+     * primePreviewsSync 只查内存没查磁盘，fillMissingPreviews 就把这张白图
+     * 填给了所有旧标签。
+     *
+     * 修复：只给真正的空白页（无 url 或 about:blank）填兜底。
+     * 有真实 URL 但缺预览的旧标签留给 refreshPreviews() 异步从磁盘/重抓恢复，
+     * 显示占位符比显示错误的白截图好得多。
      */
     override fun fillMissingPreviews(fallback: android.graphics.Bitmap) {
-        val missing = _state.value.tabs.filter { it.preview == null }
+        val missing = _state.value.tabs.filter { tab ->
+            tab.preview == null && (tab.url.isBlank() || tab.url == "about:blank")
+        }
         if (missing.isEmpty()) return
         val maxW = 480
-        // 1.20.6：**总是复制一份独立 bitmap**。
-        // 原来 fallback.width <= 480 时直接用 fallback 原引用 → 与 tabsFullShot 共用，
-        // 一旦某处 recycle 它，卡片就渲染成纯白（用户截图里的第三张白卡）。
         val shared = runCatching {
             if (fallback.width > maxW) {
                 val h = (fallback.height * (maxW.toFloat() / fallback.width)).toInt().coerceAtLeast(1)
@@ -1722,7 +1739,6 @@ class WebViewBrowserController(
                 fallback.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
             }
         }.getOrNull() ?: return
-        // 1.28.1 修回归：同上——转一次共享，避免 N 份副本
         val shared565 = previewCache.toMemoryBitmapPublic(shared)
         missing.forEach { tab ->
             previewCache.put(tab.id, shared565, persist = false)
