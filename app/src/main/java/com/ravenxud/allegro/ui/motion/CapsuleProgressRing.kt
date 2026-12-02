@@ -1,10 +1,9 @@
 package com.ravenxud.allegro.ui.motion
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -12,8 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -27,51 +24,45 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.ravenxud.allegro.ui.theme.Motion
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * 2.0.0-canary：**胶囊形环绕进度环**（地址栏用）。
+ * 2.0.2-canary：**胶囊形进度环（去掉最外圆环 + 流动光 + 弹簧回弹）**。
  *
- * ## 为什么要重写
+ * ## 与旧版的区别
  *
- * 旧实现（`BrowserScreen` 内联 `drawWithContent`）有三个生硬点：
- *  1. 进度用 `tween(Motion.Duration.Compact)` 追——线性收尾，WebView 报 30%→40% 时
- *     弧线是"跳一格再停住"，像刻度盘；
- *  2. 高光是**另一段弧**来回扫（同样 tween + `shimmer` 无限循环），和主弧不同源，
- *     两段速度不一致时看起来"打架"；
- *  3. 完成时直接切到 0，没有收尾，环"啪"地消失。
+ * - 删除了最外层的完整圆环轨道，只留主进度弧。
+ * - 进度是**弹簧追赶**（临界阻尼），不是线性 tween 跳格。
+ * - 加入**流动光带**，沿已完成弧段向前推进，不再有一个孤立的小圆点。
+ * - 完成时**补满 → 短暂停留 → 淡出**，不再硬切消失。
+ * - `reduceMotion`：不跑光带，进度直接到值。
+ * - 绘制阶段读取 + Path 缓存，加载期间不重组。
  *
- * ## 新实现
- *
- *  - **单一进度源**：`Animatable` + 临界阻尼弹簧追赶，起步快、收尾柔，不跳格；
- *  - **渐变弧**：尾部淡、头部亮，方向感来自渐变本身而不是第二段弧；
- *  - **头部光点**：跟随弧尖，径向渐变柔光，尺寸固定不吃性能；
- *  - **完成收尾**：补满 → 短暂停留 → 整体淡出，环不会突然消失；
- *  - **绘制阶段读取**：进度、发光全部在 `drawWithContent` 内读，滚动/加载期间**不重组**；
- *  - **Path 缓存**：轮廓 Path/PathMeasure 按尺寸缓存，尺寸没变就不重建；
- *  - `reduceMotion`：不跑光点动画，进度直接到值（保留信息，去掉装饰）。
- *
- * @param progress 目标进度 0..1（**draw 阶段读取**，传入应为 State 值的 lambda）
- * @param shape 胶囊形状（与 `clip` 用的必须是同一个，否则环不贴合）
+ * @param progress 目标进度 0..1（draw 阶段读取）
+ * @param shape 胶囊形状
+ * @param progressColor 进度颜色（主题色）
+ * @param reduceMotion 是否减少装饰动画
  */
 @Composable
 fun Modifier.capsuleProgressRing(
     progress: () -> Float,
     shape: Shape,
-    color: Color,
-    trackColor: Color,
+    progressColor: Color,
+    trackColor: Color = androidx.compose.ui.graphics.Color.White,
     reduceMotion: Boolean,
     strokeWidthDp: Float = 2.5f,
 ): Modifier {
-    // 弹簧追赶：目标只在 snapshotFlow 里读，**不进组合**，滚动/加载期间不重组
-    val animated = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
-    // 关键：用 rememberUpdatedState 包装，让 snapshotFlow 每次都读到最新的 progress lambda
+    // 用 rememberUpdatedState 包装，确保 snapshotFlow 每次都读到最新的 progress lambda
     val currentProgress by rememberUpdatedState(progress)
+
+    // 弹簧追赶：只在目标变化时启动，绘制阶段读 value
+    val animated = remember { Animatable(0f) }
+    // 完成后的淡出（1 = 可见）
+    val fade = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
         var first = true
@@ -79,13 +70,12 @@ fun Modifier.capsuleProgressRing(
             .distinctUntilChanged()
             .collectLatest { goal ->
                 if (first) {
-                    // 首次对齐，避免开场从 0 冲到当前值
                     first = false
                     animated.snapTo(goal)
                     fade.snapTo(if (goal > 0.002f) 1f else 0f)
                 }
                 if (goal < animated.value - 0.001f) {
-                    // 导航重启：进度归零时直接吸附，不做"倒退动画"
+                    // 导航重启：进度归零时直接吸附，不做倒退动画
                     animated.snapTo(goal)
                     fade.snapTo(if (goal > 0.002f) 1f else 0f)
                     return@collectLatest
@@ -100,7 +90,6 @@ fun Modifier.capsuleProgressRing(
                     ),
                 )
                 if (goal >= 1f) {
-                    // 补满 → 停一下让用户看到"完成" → 淡出
                     kotlinx.coroutines.delay(260)
                     fade.animateTo(0f, tween(Motion.Duration.Quick))
                     animated.snapTo(0f)
@@ -108,13 +97,13 @@ fun Modifier.capsuleProgressRing(
             }
     }
 
-    // 头部柔光的缓慢呼吸（只在加载中旋转，减少动画时停用）
-    val glowSpin = if (!reduceMotion) {
+    // 流动光带沿弧线前进（只在加载中跑，减少动画时停用）
+    val shimmer = if (!reduceMotion) {
         rememberInfiniteTransition(label = "ringGlow").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(2200, easing = LinearEasing),
+                animation = tween(1800, easing = LinearEasing),
             ),
             label = "glowPos",
         )
@@ -122,11 +111,10 @@ fun Modifier.capsuleProgressRing(
         null
     }
 
-    // 轮廓缓存
+    // 轮廓 Path/PathMeasure 缓存：尺寸或形状没变就不重建
     val cache = remember { RingPathCache() }
 
     return this.drawWithContent {
-        drawContent()
         val p = animated.value
         val a = fade.value
         if (p <= 0.002f || a <= 0.002f) return@drawWithContent
@@ -138,16 +126,15 @@ fun Modifier.capsuleProgressRing(
         if (total <= 0f) return@drawWithContent
 
         // 从胶囊左上角起笔，顺时针绕一圈；0.62 的位置视觉上最像"从顶部开始"
-        val start = total * 0.62f
         val startAngleOffset = -total * 0.38f
         val span = total * p
 
-        val arcStyle = Stroke(width = stroke, cap = StrokeCap.Round)
+        // 渐变刷：尾部淡、头部亮
         val headBrush = Brush.linearGradient(
             colors = listOf(
-                color.copy(alpha = 0.28f * a),
-                color.copy(alpha = 0.75f * a),
-                color.copy(alpha = a),
+                progressColor.copy(alpha = 0.28f * a),
+                progressColor.copy(alpha = 0.75f * a),
+                progressColor.copy(alpha = a),
             ),
             start = Offset(size.width * 0.0f, size.height),
             end = Offset(size.width, 0f),
@@ -166,39 +153,31 @@ fun Modifier.capsuleProgressRing(
             return slice
         }
 
-        // 轨道：一直存在，给"还没加载"一个轮廓
-        drawPath(segment(0f, total), trackBrush(trackColor, a), style = arcStyle)
+        // 主弧（无外圈轨道）
+        drawPath(segment(startAngleOffset, span), headBrush, style = Stroke(width = stroke, cap = StrokeCap.Round))
 
-        // 主弧
-        drawPath(segment(start, span), headBrush, style = arcStyle)
-
-        // 头部柔光：跟随弧尖
-        if (!reduceMotion) {
-            val headLen = span
-            val headPoint = pointOnPath(measure, (start + startAngleOffset + headLen).mod(total))
-            if (headPoint != null) {
-                val pulse = 0.85f + 0.15f * (glowSpin?.value ?: 0f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.9f * a),
-                            color.copy(alpha = 0.55f * a),
-                            Color.Transparent,
-                        ),
-                        center = headPoint,
-                        radius = stroke * 2.6f * pulse,
+        // 流动光带：一段亮条沿已完成弧段前进
+        if (p < 0.995f && p > 0.002f && shimmer != null) {
+            val hl = (span * 0.30f).coerceAtMost(span).coerceAtLeast(1f)
+            val travel = (span - hl).coerceAtLeast(0f)
+            val head = startAngleOffset + travel * shimmer.value
+            val headPoint = pointOnPath(measure, (head + hl).mod(total))
+            drawPath(
+                segment(head, hl),
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.85f * a),
+                        progressColor.copy(alpha = 0.55f * a),
+                        Color.Transparent,
                     ),
-                    radius = stroke * 2.6f * pulse,
-                    center = headPoint,
-                )
-            }
+                    center = headPoint ?: Offset(size.width / 2f, size.height / 2f),
+                    radius = stroke * 2.4f,
+                ),
+                style = Stroke(width = stroke * 0.7f, cap = StrokeCap.Round),
+            )
         }
     }
 }
-
-private fun trackBrush(color: Color, a: Float) = Brush.linearGradient(
-    listOf(color.copy(alpha = 0.10f * a), color.copy(alpha = 0.16f * a)),
-)
 
 /** 轮廓 Path/PathMeasure 缓存：尺寸或形状没变就不重建。 */
 private class RingPathCache {
@@ -206,7 +185,7 @@ private class RingPathCache {
     private var measure: PathMeasure? = null
 
     fun measureFor(
-        scope: DrawScope,
+        scope: androidx.compose.ui.graphics.drawscope.DrawScope,
         shape: Shape,
         inset: Float,
         stroke: Float,
@@ -216,8 +195,7 @@ private class RingPathCache {
             scope.size.height.toInt(),
             inset + stroke,
         )
-        val cached = measure
-        if (cached != null && key == k) return cached
+        if (key == k && measure != null) return measure!!
         val outline = shape.createOutline(
             Size(
                 (scope.size.width - inset * 2f).coerceAtLeast(1f),
@@ -237,21 +215,18 @@ private class RingPathCache {
     }
 }
 
-/** 取路径上某一点（用于弧尖柔光）。 */
+/** 取路径上某一点（用于光带位置）。 */
 private fun pointOnPath(measure: PathMeasure, distance: Float): Offset? {
     if (measure.length <= 0f) return null
     val d = distance.mod(measure.length)
-    val pos = measure.getPosition(d)
-    return if (pos == Offset.Unspecified || pos == Offset.Zero) null else pos
-}
-
-// 兼容：PathMeasure.getPosition 在部分版本返回 Offset.Unspecified
-private fun PathMeasure.getPosition(distance: Float): Offset {
-    // 用一小段 segment 取端点坐标（API 稳定）
     val seg = Path()
     return runCatching {
-        getSegment(distance.coerceAtMost(length - 0.01f), (distance + 0.01f).coerceAtMost(length), seg, true)
-        val bounds = seg.getBounds()
-        bounds.center
-    }.getOrNull() ?: Offset.Unspecified
+        measure.getSegment(
+            d.coerceAtMost(measure.length - 0.01f),
+            (d + 0.01f).coerceAtMost(measure.length),
+            seg,
+            true,
+        )
+        seg.getBounds().center
+    }.getOrNull()?.takeIf { it != Offset.Unspecified && it != Offset.Zero }
 }

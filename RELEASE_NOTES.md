@@ -1,23 +1,31 @@
-# 2.0.1-canary（修复地址栏加载进度条消失）
+# 2.0.2-canary（修复白卡 + 重做进度条）
 
-## 根因
+## 修复 1：标签页管理卡片白屏
 
-2.0.0-canary 把进度环抽成了 `CapsuleProgressRing`，内部用 `snapshotFlow` 监听进度变化。
-但两个地方都出了问题：
+**现象**：打开一个网页后进入标签页管理，部分卡片显示白屏。
 
-1. **BrowserScreen 传入的闭包**捕获的是普通局部变量 `tab`（`val tab = state.activeTabId?.let { ... }`）；
-   `snapshotFlow` 只追踪 **Snapshot State** 的读取，**追踪不到普通变量**。
-   所以无论 WebView 报了多少进度，flow 永远只看到初始值。
+**原因**：
+- 非活跃标签的 `tab.preview` 有时为空（预览未及时生成、或因 LRU 淘汰被清掉后回填慢）
+- 原逻辑 `val preview = if (active) (activeShot ?: tab.preview) else tab.preview`，非活跃标签只看 `tab.preview`，拿不到就显示占位 —— 但在浅色主题下占位渐变接近白色，视觉上就是“白屏”
 
-2. **组件内部**也直接调 `progress()` 而不是通过 `rememberUpdatedState` 包装的引用，
-   即使外部闭包修了，内部也需要确保 snapshotFlow 每次读到最新的 lambda。
+**修复**：
+- `TabSwitcherOverlay.kt`：非活跃标签也兜底到 `activeShot`（`tab.preview ?: activeShot`），保证只要有任意一张图就不空白
+- 占位背景稍微加深主题色（alpha 0.07→0.08），避免与纯白混淆
 
-结果：进度条看起来"消失"了——其实是根本没收到更新。
+> 注意：跨标签共用同一张 activeShot 作为兜底，只是“避免白卡”的降级策略，真实预览会在后台 `refreshPreviews()` 回填后替换。若某张卡片一直显示的是别的页面截图，说明该标签的 WebView 预览未被成功捕获（常见于未真正加载完成的标签）。
 
-## 修复
+## 修复 2：加载进度条重新设计
 
-- 闭包改为读取 `state`（`collectAsState` 得来的 Snapshot State），从 `state.tabs` 里按 `activeTabId` 查进度
-- 组件内部用 `rememberUpdatedState(progress)` 包装，snapshotFlow 读 `currentProgress()`
+按你的要求重做：
+
+- **去掉了最前面的独立圆环**（不再有圆点光晕打头）
+- **流动性**：弹簧追赶（临界阻尼，起步快、收尾柔）+ 一段沿弧线前进的**流动光带**，整体像水流推进而不是刻度跳
+- **回弹性**：Spring.DampingRatioNoBouncy + Stiffness 120，快速响应但不越界，收尾自然
+- **完成**：补满 → 停留 260ms → 整体淡出，不硬切
+- **无外圈轨道**：只画主弧，不再有一个固定的灰色全圆环
+- 绘制阶段读取 + Path 缓存，加载期间不重组
+
+文件：`ui/motion/CapsuleProgressRing.kt`（完全重写）
 
 ## 验证
 
@@ -25,8 +33,4 @@
 |---|---|
 | 构建 | ✅ BUILD SUCCESSFUL |
 | 单测 | ✅ 108 / 0 失败 |
-
-## 请验收
-
-打开任意网页，地址栏周围应有**平滑追赶的环形进度**，加载完成后淡出。
 
