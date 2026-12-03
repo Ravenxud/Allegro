@@ -42,6 +42,16 @@ class TabWebView @JvmOverloads constructor(
         fun onScrollState(view: TabWebView, atTop: Boolean, allowPull: Boolean, scrollY: Int)
 
         /**
+         * 3.1：用户划选了文本（或取消划选）。
+         *
+         * [text] 为空表示选区消失（应收起工具条）。
+         * [rect] 是选区最后一个 Range 在**页面坐标系**里的位置（供原生浮层定位）。
+         *
+         * 隐私：只上报用户选中的那一小段文本；无痕标签下不上报。
+         */
+        fun onTextSelection(view: TabWebView, text: String, rect: android.graphics.RectF) {}
+
+        /**
          * 原生滚动回调（不依赖 JS 桥）。
          * JS 侧的 onScrollY 只在"是否到顶"变化时上报，滚动过程完全静默，
          * 所以面板玻璃的"跟随滚动刷新"必须挂在这里。
@@ -245,6 +255,26 @@ class TabWebView @JvmOverloads constructor(
         fun onElementPicked(secret: String?, selector: String?) {
             if (!com.ravenxud.allegro.js.BridgeAuth.isValid(secret)) return
             post { callbacks.onElementPicked(this@TabWebView, selector.orEmpty()) }
+        }
+
+        /** 3.1：划词上报（secret 校验；坐标由 JS 侧用 scrollX/scrollY 换算到页面坐标系）。 */
+        @JavascriptInterface
+        fun onSelection(
+            secret: String?,
+            text: String?,
+            left: Float,
+            top: Float,
+            right: Float,
+            bottom: Float,
+        ) {
+            if (!com.ravenxud.allegro.js.BridgeAuth.isValid(secret)) return
+            post {
+                callbacks.onTextSelection(
+                    this@TabWebView,
+                    text.orEmpty(),
+                    android.graphics.RectF(left, top, right, bottom),
+                )
+            }
         }
 
         @JavascriptInterface

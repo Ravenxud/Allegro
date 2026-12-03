@@ -47,6 +47,11 @@ object ServiceLocator {
         com.ravenxud.allegro.ai.AiSession()
     }
 
+    /** 3.1：AI 侧栏对话（带页面上下文的多轮对话）。 */
+    val aiConversation: com.ravenxud.allegro.ai.AiConversation by lazy {
+        com.ravenxud.allegro.ai.AiConversation()
+    }
+
     /** 1.22.0-P2：AI 服务（可插拔，配置变更时实时生效）。 */
     val aiService: com.ravenxud.allegro.ai.AiService by lazy {
         com.ravenxud.allegro.ai.MultiProtocolAiService(

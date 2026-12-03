@@ -19,4 +19,5 @@
   if (!window.__sbMediaFound) window.__sbMediaFound = forward('onMediaFound', 2);
   if (!window.__sbBlobDownload) window.__sbBlobDownload = forward('onBlobDownload', 4);
   if (!window.__sbBlobTooLarge) window.__sbBlobTooLarge = forward('onBlobTooLarge', 2);
+  if (!window.__sbSelection) window.__sbSelection = forward('onSelection', 6);
 })();

@@ -94,10 +94,24 @@ interface AiService {
     suspend fun summarizeHistory(sites: String, config: AiConfig): Result<String>
 
     /** 翻译。 */
-    suspend fun translate(text: String, targetLang: String): Result<String>
+    suspend fun translate(text: String, targetLang: String, config: AiConfig? = null): Result<String>
 
     /** 基于页面内容的问答。 */
     suspend fun answer(question: String, context: String): Result<String>
+
+    /** 解释用户选中的一段文本（术语、概念、句子）。 */
+    suspend fun explain(text: String, config: AiConfig? = null): Result<String>
+
+    /**
+     * 多轮对话（AI 侧栏）。
+     *
+     * [turns] 按时间顺序排列，最后一条是用户最新输入。
+     * 页面正文由调用方作为第一条消息的 context 提供（见 AiConversation）。
+     */
+    suspend fun chatTurns(turns: List<AiTurn>, config: AiConfig? = null): Result<String>
+
+    /** 改写用户选中的一段文本（更通顺/更正式/更简洁）。 */
+    suspend fun rewrite(text: String, config: AiConfig? = null): Result<String>
 
     /**
      * 1.31.0：**自动获取可用模型列表**。
@@ -180,3 +194,6 @@ object AiEndpoint {
     /** 拼出"列模型"的完整 URL（三种协议都是 `{base}/models`）。 */
     fun modelsUrl(cfg: AiConfig): String = "${normalizeBase(cfg.endpoint)}/models"
 }
+
+/** 一轮对话（role = "user" / "assistant" / "system"）。 */
+data class AiTurn(val role: String, val content: String)

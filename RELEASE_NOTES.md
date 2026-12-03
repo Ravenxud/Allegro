@@ -1,3 +1,66 @@
+# 3.1.0-canary（划词工具 + AI 侧栏对话）
+
+## 新增 ①：划词工具
+
+在网页上**长按选中文字** → 底部弹出工具条：
+
+| 动作 | 行为 |
+|---|---|
+| 翻译 | 调用已配置的 AI 翻译为中文 |
+| 解释 | AI 解释术语/概念/句子 |
+| 更多 | 展开：总结 / 改写 / 搜索 / 复制 / 分享 |
+
+**隐私边界**：
+- **只上报用户选中的那一小段文本**及其选区矩形
+- 不上报 URL、不上报整页正文
+- 无痕页不上报
+- 工具条默认只有「翻译 / 解释 / 更多」，不自动请求，点击后才发
+
+技术实现：
+- 新增 `assets/js/selection-tools.js`（`selectionchange` + `mouseup` 监听）
+- 新增 `SelectionToolsModule`（`JsModule` 接口）
+- `bridge-prelude.js` 增加 `__sbSelection` 转发（BridgeAuth 校验）
+- `TabWebView.Callbacks.onTextSelection` + `WebViewBrowserController.textSelectionFlow`
+- 新增 `SelectionToolbar`（悬浮胶囊，跟随选区位置）
+- 新增 `SelectionActionsSheet`（底部面板，显示结果）
+- `AiService` 增加 `explain()` / `rewrite()`；`translate()` 支持传 config
+
+## 新增 ②：AI 侧栏对话
+
+菜单 → 「AI 对话」：
+
+- **多轮对话**：消息历史保留，可追问
+- **页面上下文**：首次发送时抓当前页正文，后续轮次复用
+- **页面切换自动清空**：新页面是新对话，不串页
+- **无痕页不上报**正文
+- 未配置 AI 时引导去设置
+
+技术实现：
+- 新增 `AiConversation`（消息历史 + 页面上下文 + 生成状态）
+- `AiService.chatTurns()`：支持 Chat / Anthropic / Responses 三协议的消息数组
+- 新增 `AiSidebarSheet`（底部 Sheet，含消息气泡 + 输入框）
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 99 / 跳过 9 / 失败 0 |
+| 真机 | ⚠️ 无 adb |
+
+## 请验收
+
+1. **划词**：在任意网页长按选中一段文字 → 底部弹出工具条
+   - 点「翻译」应有结果（需先配好 AI）
+   - 点「更多」展开总结/改写/搜索/复制/分享
+2. **AI 对话**：菜单 → AI 对话 → 输入问题 → 应有回复；再追问 → 应记得上文
+3. **切页面**：打开新网页后 AI 对话应重新开始（不带上一个页面的正文）
+4. **无痕页**：划词和 AI 对话都不应发送内容
+
+## 回退
+
+`Allegro-3.0.0-canary-debug.apk`（同目录）
+
 # 3.0.0-canary（移除广告过滤）
 
 ## 做了什么

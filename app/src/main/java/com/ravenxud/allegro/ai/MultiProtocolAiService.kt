@@ -51,12 +51,134 @@ class MultiProtocolAiService(
             cfg = config,
         )
 
-    override suspend fun translate(text: String, targetLang: String): Result<String> =
-        chat(
+    override suspend fun translate(text: String, targetLang: String, config: AiConfig?): Result<String> {
+        val cfg = config ?: this.config
+        return chat(
             system = "你是翻译助手。把用户提供的文本翻译成${langName(targetLang)}，" +
                 "保留原有的段落结构，只输出译文。",
-            user = text.take(config.maxChars),
+            user = text.take(cfg.maxChars),
+            cfg = cfg,
         )
+    }
+
+    /**
+     * 多轮对话（AI 侧栏）。
+     *
+     * 协议差异：
+     * - Chat Completions：`messages[]` 直接映射（system 占首位）
+     * - Anthropic：`system` 顶层字段；`messages[]` 只保留 user/assistant
+     * - Responses：`input` 为消息数组，role 用 "user"/"assistant"
+     */
+    override suspend fun chatTurns(turns: List<AiTurn>, config: AiConfig?): Result<String> =
+        withContext(Dispatchers.IO) {
+            val cfg = config ?: configProvider()
+            if (!cfg.isConfigured) {
+                return@withContext Result.failure(IllegalStateException("AI 未配置"))
+            }
+            runCatching {
+                when (cfg.protocol) {
+                    AiProtocol.CHAT -> chatCompletionsTurns(cfg, turns)
+                    AiProtocol.ANTHROPIC -> anthropicTurns(cfg, turns)
+                    AiProtocol.RESPONSES -> responsesTurns(cfg, turns)
+                }
+            }
+        }
+
+    private suspend fun chatCompletionsTurns(cfg: AiConfig, turns: List<AiTurn>): String {
+        val body = JSONObject().apply {
+            put("model", cfg.model)
+            put("messages", JSONArray().apply {
+                turns.forEach { t ->
+                    put(JSONObject().put("role", t.role).put("content", t.content))
+                }
+            })
+            put("temperature", 0.3)
+        }
+        val req = Request.Builder()
+            .url(AiEndpoint.chatUrl(cfg))
+            .addHeader("Content-Type", "application/json")
+            .apply { if (cfg.apiKey.isNotBlank()) addHeader("Authorization", "Bearer ${cfg.apiKey}") }
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+        return execute(req) { json ->
+            json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+        }
+    }
+
+    private suspend fun anthropicTurns(cfg: AiConfig, turns: List<AiTurn>): String {
+        val systemText = turns.firstOrNull { it.role == "system" }?.content.orEmpty()
+        val body = JSONObject().apply {
+            put("model", cfg.model)
+            put("max_tokens", 4096)
+            if (systemText.isNotBlank()) put("system", systemText)
+            put("messages", JSONArray().apply {
+                turns.filter { it.role != "system" }.forEach { t ->
+                    put(JSONObject().put("role", t.role).put("content", t.content))
+                }
+            })
+        }
+        val req = Request.Builder()
+            .url(AiEndpoint.chatUrl(cfg))
+            .addHeader("Content-Type", "application/json")
+            .addHeader("x-api-key", cfg.apiKey)
+            .addHeader("anthropic-version", "2023-06-01")
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+        return execute(req) { json ->
+            json.getJSONArray("content").getJSONObject(0).getString("text")
+        }
+    }
+
+    private suspend fun responsesTurns(cfg: AiConfig, turns: List<AiTurn>): String {
+        val body = JSONObject().apply {
+            put("model", cfg.model)
+            put("input", JSONArray().apply {
+                turns.forEach { t ->
+                    put(JSONObject().put("role", t.role).put("content", t.content))
+                }
+            })
+        }
+        val req = Request.Builder()
+            .url(AiEndpoint.chatUrl(cfg))
+            .addHeader("Content-Type", "application/json")
+            .apply { if (cfg.apiKey.isNotBlank()) addHeader("Authorization", "Bearer ${cfg.apiKey}") }
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+        return execute(req) { json ->
+            val direct = json.optString("output_text")
+            if (direct.isNotBlank()) return@execute direct.trim()
+            val out = json.optJSONArray("output") ?: error("响应里没有 output 字段")
+            buildString {
+                for (i in 0 until out.length()) {
+                    val item = out.optJSONObject(i) ?: continue
+                    if (item.optString("type") != "message") continue
+                    val content = item.optJSONArray("content") ?: continue
+                    for (j in 0 until content.length()) {
+                        val part = content.optJSONObject(j) ?: continue
+                        if (part.optString("type") == "output_text") append(part.optString("text"))
+                    }
+                }
+            }.trim()
+        }
+    }
+
+    override suspend fun explain(text: String, config: AiConfig?): Result<String> {
+        val cfg = config ?: this.config
+        return chat(
+            system = "你是术语与句子解释助手。用户选中了一段文本，请用简洁中文解释其含义、涉及的概念或术语；若是外语句子，先给出译文再解释。不要添加未经核实的信息。",
+            user = text.take(cfg.maxChars),
+            cfg = cfg,
+        )
+    }
+
+    override suspend fun rewrite(text: String, config: AiConfig?): Result<String> {
+        val cfg = config ?: this.config
+        return chat(
+            system = "你是文字改写助手。把用户选中的文本改写得更通顺、更清晰，保留原意；可以分句、调整语序、替换生硬用词。只输出改写后的文本，不要解释。",
+            user = text.take(cfg.maxChars),
+            cfg = cfg,
+        )
+    }
 
     override suspend fun answer(question: String, context: String): Result<String> =
         chat(

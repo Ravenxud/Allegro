@@ -28,6 +28,7 @@ class JsRegistry {
             register(com.ravenxud.allegro.js.modules.MediaSnifferModule())
             register(com.ravenxud.allegro.js.modules.TopRoomModule())
             register(com.ravenxud.allegro.js.modules.UserScriptModule())
+            register(com.ravenxud.allegro.js.modules.SelectionToolsModule())
         }
     }
 }

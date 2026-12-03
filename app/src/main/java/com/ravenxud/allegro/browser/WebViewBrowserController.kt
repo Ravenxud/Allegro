@@ -83,6 +83,11 @@ class WebViewBrowserController(
      * 现在共用一个跟随控制器生命周期的 scope。
      */
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** 当前选区（null = 未划选）。3.1。 */
+    val textSelectionFlow = kotlinx.coroutines.flow.MutableStateFlow<TextSelection?>(null)
+    override val textSelection: kotlinx.coroutines.flow.StateFlow<TextSelection?> = textSelectionFlow
+
+
     private val _state = MutableStateFlow(BrowserState())
     override val state: StateFlow<BrowserState> = _state.asStateFlow()
 
@@ -1228,6 +1233,22 @@ class WebViewBrowserController(
         val secret = com.ravenxud.allegro.js.BridgeAuth.current()
         view.evaluateJavascript(pickerScript(secret), null)
         com.ravenxud.allegro.ui.components.AllegroToast.show(context, R.string.picker_pick_hint)
+    }
+
+    /**
+     * 3.1：**划词选区**上报。
+     *
+     * 无痕标签**不上报**（与 AI 摘要的隐私边界一致）；
+     * 只有**当前激活标签**才弹工具条，避免后台标签把选区顶到前台。
+     */
+    override fun onTextSelection(view: TabWebView, text: String, rect: android.graphics.RectF) {
+        if (isIncognito(view.tabId)) return
+        if (view.tabId != _state.value.activeTabId) return
+        if (text.isBlank()) {
+            textSelectionFlow.value = null
+        } else {
+            textSelectionFlow.value = TextSelection(text, rect)
+        }
     }
 
     override fun onElementPicked(view: TabWebView, selector: String) {

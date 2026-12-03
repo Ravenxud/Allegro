@@ -327,6 +327,18 @@
     <string name="reading_list_remove">移除</string>
     <string name="menu_save_reading">存阅读列表</string>
     <string name="menu_ai_summary">AI 摘要</string>
+    <string name="menu_ai_chat">AI 对话</string>
+    <!-- 3.1 划词工具 -->
+    <string name="selection_translate">翻译</string>
+    <string name="selection_explain">解释</string>
+    <string name="selection_summarize">总结</string>
+    <string name="selection_rewrite">改写</string>
+    <string name="selection_search">搜索</string>
+    <string name="selection_copy">复制</string>
+    <string name="selection_share">分享</string>
+    <string name="selection_close">收起</string>
+    <string name="selection_more">更多</string>
+    <string name="selection_ai_settings">去设置 AI</string>
     <string name="menu_add_home">加到桌面</string>
     <string name="reading_list_saved">已存到阅读列表</string>
     <string name="reading_list_save_failed">保存失败</string>
