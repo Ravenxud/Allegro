@@ -136,6 +136,9 @@ fun SettingsScreen(
     // 1.1.0 重写：数据驱动分组 + 吸顶搜索 + 自动分隔线。
     // 旧版是 635 行「26 个 if (match(...)) + 21 处手写 ComponentDivider」，
     // 分组标题纯文字、搜索框滚走就没了——见 docs/reviews/SETTINGS_REWRITE.md。
+    // 1.32.2 性能：这里是 @Composable，无法 remember 缓存；
+    // 但它原本的问题是"被滚动进度每帧触发重建"——那个源头已在下方
+    // collapseProgress 改成 State 入参后切断。
     val sections = buildSettingsSections(
         settings = settings,
         adBlock = adBlock,
@@ -171,11 +174,14 @@ fun SettingsScreen(
     val collapsePx = with(density) { 88.dp.toPx() }
     val collapseProgress = androidx.compose.runtime.remember(listState, collapsePx) {
         androidx.compose.runtime.derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) {
+            val raw = if (listState.firstVisibleItemIndex > 0) {
                 1f
             } else {
                 (listState.firstVisibleItemScrollOffset / collapsePx).coerceIn(0f, 1f)
             }
+            // 量化到 1/20 档：像素级进度会让头部整段重组 88 次，
+            // 而 240ms 缓动本来就会把台阶抹平，肉眼看不出差别。
+            kotlin.math.round(raw * 20f) / 20f
         }
     }
 
@@ -213,7 +219,10 @@ fun SettingsScreen(
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .animateItem()
-                                .staggerEnter(sectionIdx, visibleSections.size)
+                                // 1.32.2：**去掉 staggerEnter**。
+                                // LazyColumn 会把滚出屏幕的分组回收，再滚回来时
+                                // remember 失效 → 入场动画重播 → 先透明再浮现，
+                                // 快速滑动时就是"白屏 + 选项滞后"。
                                 .padding(horizontal = Spacing.page),
                         ) { SettingsSectionHeader(section) }
                     }
@@ -221,7 +230,6 @@ fun SettingsScreen(
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .animateItem()
-                                .staggerEnter(sectionIdx, visibleSections.size, maxDelayMs = 200)
                                 .padding(horizontal = Spacing.page),
                         ) {
                             SettingGroup(
@@ -237,7 +245,7 @@ fun SettingsScreen(
 
         // 1.2.0：折叠头部（搜索框上浮收缩 + 标题左移 + 渐隐代替发丝线）
         SettingsHeader(
-            progress = collapseProgress.value,
+            progress = collapseProgress,
             title = stringResource(R.string.screen_settings),
             query = query,
             onQueryChange = { query = it },

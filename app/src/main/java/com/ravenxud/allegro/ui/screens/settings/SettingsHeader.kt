@@ -64,15 +64,18 @@ private val VeilHeight = 26.dp
  */
 @Composable
 fun SettingsHeader(
-    progress: Float,
+    progress: androidx.compose.runtime.State<Float>,
     title: String,
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    // 曲线平滑：目标值来自滚动，实际值走缓动曲线
+    // 1.32.2 性能：**在 Header 内部**才读滚动进度。
+    // 原来调用方传 `collapseProgress.value`——在 SettingsScreen 作用域读 State，
+    // 滚动每移动 1px 就重组**整个设置页**（含 buildSettingsSections 重建全部分组）。
+    // 改为传 State、在 Header 里读：只重组这个小头部。
     val p by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
+        targetValue = progress.value.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = Motion.Duration.Compact, easing = FastOutSlowInEasing),
         label = "settingsCollapse",
     )
