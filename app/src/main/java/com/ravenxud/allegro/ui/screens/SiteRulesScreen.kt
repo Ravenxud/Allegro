@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ravenxud.allegro.R
-import com.ravenxud.allegro.adblock.AdBlockRepository
 import com.ravenxud.allegro.browser.BrowserController
 import com.ravenxud.allegro.data.site.SiteRulesBundle
 import com.ravenxud.allegro.data.site.SiteSettingsRepository
@@ -56,7 +55,6 @@ import com.ravenxud.allegro.ui.theme.Dimens
 fun SiteRulesScreen(
     controller: BrowserController,
     siteSettings: SiteSettingsRepository,
-    adBlock: AdBlockRepository,
     onEdit: (String) -> Unit,
     onBack: () -> Unit,
     onExport: () -> Unit,
@@ -67,13 +65,11 @@ fun SiteRulesScreen(
     val resources = androidx.compose.ui.platform.LocalResources.current
 
     val configured = remember(version) { controller.configuredSiteSettings() }
-    val whitelist = remember(version) { adBlock.allowedSites().sorted() }
 
     fun summary(host: String): String {
         val site = configured.firstOrNull { it.host == host }
         val parts = ArrayList<String>()
         site?.deviations()?.let { parts += it }
-        if (whitelist.contains(host)) parts += resources.getString(R.string.rules_adblock_off)
         return if (parts.isEmpty()) resources.getString(R.string.rules_default) else parts.joinToString(" · ")
     }
 
@@ -158,7 +154,6 @@ fun SiteRulesScreen(
                             }
                             IconButton(onClick = {
                                 controller.resetSiteSettings(site.host)
-                                adBlock.setSiteAllowed(site.host, false)
                                 version++
                             }) {
                                 Icon(AllegroIcons.Close, stringResource(R.string.site_reset))
@@ -168,36 +163,6 @@ fun SiteRulesScreen(
                 }
             }
 
-            if (whitelist.isNotEmpty()) {
-                Spacer(Modifier.height(Spacing.s))
-                Text(
-                    stringResource(R.string.rules_whitelist),
-                    modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.s),
-                    fontSize = TypeScale.Secondary,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                whitelist.forEach { host ->
-                    Card(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.s)) {
-                        Row(
-                            modifier = Modifier.padding(
-                                start = Spacing.l,
-                                end = Spacing.xs,
-                                top = Spacing.s,
-                                bottom = Spacing.s,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(host, Modifier.weight(1f), fontSize = TypeScale.Secondary, maxLines = 1)
-                            IconButton(onClick = {
-                                adBlock.setSiteAllowed(host, false)
-                                version++
-                            }) {
-                                Icon(AllegroIcons.Close, stringResource(R.string.site_reset))
-                            }
-                        }
-                    }
-                }
-            }
             Spacer(Modifier.height(Spacing.l))
         }
     }
@@ -206,22 +171,19 @@ fun SiteRulesScreen(
 /** 导入/导出共用的文件读写小工具（JSON 文本）。 */
 object SiteRulesIo {
 
-    fun exportText(siteSettings: SiteSettingsRepository, adBlock: AdBlockRepository): String =
+    fun exportText(siteSettings: SiteSettingsRepository): String =
         SiteRulesBundle(
             exportedAt = System.currentTimeMillis(),
             sites = siteSettings.configured(),
-            adBlockWhitelist = adBlock.allowedSites().sorted(),
         ).encode()
 
     /** @return 导入的站点规则条数；解析失败返回 null。 */
     fun importText(
         text: String,
         siteSettings: SiteSettingsRepository,
-        adBlock: AdBlockRepository,
     ): Int? {
         val bundle = SiteRulesBundle.decode(text) ?: return null
         bundle.sites.forEach { siteSettings.save(it) }
-        bundle.adBlockWhitelist.forEach { adBlock.setSiteAllowed(it, true) }
         return bundle.sites.size
     }
 }

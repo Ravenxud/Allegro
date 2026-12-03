@@ -42,11 +42,12 @@ class SyncPayloadTest {
         assertTrue(decoded?.siteSettings?.isEmpty() == true)
     }
 
+    /** 3.0：广告过滤已移除，旧备份里的 adblock 字段必须被忽略而不是解析失败。 */
     @Test
-    fun `v2 payload carries adblock whitelist`() {
-        val withAds = payload.copy(adblockSites = listOf("weibo.com", "zhihu.com"))
-        val decoded = SyncPayload.decode(withAds.encode())!!
-        assertEquals(listOf("weibo.com", "zhihu.com"), decoded.adblockSites)
+    fun `legacy payload with adblock field still decodes`() {
+        val legacy = """{"schema":1,"exportedAt":5,"adblock":["weibo.com"],"bookmarks":[]}"""
+        val decoded = SyncPayload.decode(legacy)
+        assertEquals(5L, decoded?.exportedAt)
     }
 
     @Test
@@ -55,7 +56,6 @@ class SyncPayloadTest {
         val v1 = """{"schema":1,"exportedAt":5,"bookmarks":[{"url":"https://a.test/","title":"A"}]}"""
         val decoded = SyncPayload.decode(v1)!!
         assertEquals(1, decoded.bookmarks.size)
-        assertTrue(decoded.adblockSites.isEmpty())
     }
 
     @Test

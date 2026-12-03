@@ -95,7 +95,7 @@ fun HomeScreen(
     controller: BrowserController,
     bookmarks: BookmarkRepository,
     history: HistoryRepository? = null,
-    blockedCount: Int = 0,
+    hiddenRuleCount: Int = 0,
     wallpaperSource: WallpaperSource = WallpaperSource.DEFAULT,
     wallpaperUri: String? = null,
     showBookmarks: Boolean = true,
@@ -242,7 +242,7 @@ fun HomeScreen(
             ) {
                 Spacer(Modifier.height(Spacing.m))
 
-                SectionHeader(stringResource(R.string.home_privacy_title), onAction = onOpenPrivacy, appearIndex = 0)
+                SectionHeader(stringResource(R.string.home_element_hiding_title), onAction = onOpenPrivacy, appearIndex = 0)
                 StaggeredAppear(index = 0) {
                     GlassCard(backdrop = backdrop) {
                         Row(
@@ -250,17 +250,17 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = AllegroIcons.Blocklist,
+                                imageVector = AllegroIcons.Hide,
                                 contentDescription = null,
                                 modifier = Modifier.height(28.dp).width(28.dp),
                                 tint = ink(),
                             )
                             Spacer(Modifier.width(Spacing.m))
                             Text(
-                                // 1.5.0：拦截计数滚动过渡
+                                // 3.0：广告拦截已移除，这里改为「元素隐藏规则数」
                                 text = stringResource(
-                                    R.string.home_privacy_summary,
-                                    com.ravenxud.allegro.ui.motion.animatedCount(blockedCount),
+                                    R.string.home_element_hiding_summary,
+                                    com.ravenxud.allegro.ui.motion.animatedCount(hiddenRuleCount),
                                 ),
                                 modifier = Modifier.weight(1f),
                                 fontSize = TypeScale.Secondary,

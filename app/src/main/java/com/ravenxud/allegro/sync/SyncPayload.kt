@@ -33,7 +33,6 @@ data class SyncPayload(
     val bookmarks: List<SyncedBookmark> = emptyList(),
     val siteSettings: Map<String, SiteSettings> = emptyMap(),
     /** 广告过滤白名单（这些站点不拦广告）。 */
-    val adblockSites: List<String> = emptyList(),
     val prefs: Map<String, String> = emptyMap(),
 ) {
 
@@ -57,7 +56,6 @@ data class SyncPayload(
             "siteSettings" to siteSettings.mapValues { (host, s) ->
                 linkedMapOf("host" to host, "js" to s.javaScript, "img" to s.images, "ua" to s.desktopUa)
             },
-            "adblock" to adblockSites,
             "prefs" to prefs,
         ),
     )
@@ -104,9 +102,7 @@ data class SyncPayload(
                     desktopUa = MiniJson.bool(o["ua"], false),
                 )
             }
-            val adblock = MiniJson.array(root["adblock"])
-                .map { MiniJson.str(it).trim().lowercase() }
-                .filter { it.isNotEmpty() }
+            // 3.0：旧备份里的 "adblock" 字段忽略，保证跨版本恢复不报错
 
             val prefs = LinkedHashMap<String, String>()
             MiniJson.obj(root["prefs"]).forEach { (key, value) ->
@@ -119,7 +115,6 @@ data class SyncPayload(
                 folders = folders,
                 bookmarks = bookmarks,
                 siteSettings = sites,
-                adblockSites = adblock.distinct(),
                 prefs = prefs,
             )
         }

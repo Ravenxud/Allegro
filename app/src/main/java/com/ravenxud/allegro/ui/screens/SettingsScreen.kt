@@ -92,10 +92,10 @@ fun SettingsScreen(
             ),
             SettingsCategory(
                 key = "privacy",
-                title = "隐私与拦截",
-                summary = "广告拦截、过滤规则源",
+                title = "隐私与网页行为",
+                summary = "JavaScript、Cookie、表单、DNT",
                 icon = AllegroIcons.Blocklist,
-                keywords = listOf("广告", "拦截", "隐私", "规则源", "过滤", "统计"),
+                keywords = listOf("隐私", "JavaScript", "Cookie", "表单", "密码", "DNT", "跟踪"),
             ),
             SettingsCategory(
                 key = "site",

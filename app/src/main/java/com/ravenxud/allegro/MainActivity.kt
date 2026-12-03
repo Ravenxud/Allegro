@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
         com.ravenxud.allegro.util.DiagLog.log("activity-create", intent?.dataString.orEmpty())
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            ServiceLocator.adBlockRepository.ensureLoaded()
         }
 
         controller = WebViewBrowserController(
@@ -61,7 +60,7 @@ class MainActivity : ComponentActivity() {
             tabsRepository = ServiceLocator.tabsRepository,
             historyRepository = ServiceLocator.historyRepository,
             downloadCenter = ServiceLocator.downloadCenter,
-            adBlock = ServiceLocator.adBlockRepository,
+            elementHiding = ServiceLocator.elementHidingStore,
             siteSettings = ServiceLocator.siteSettingsRepository,
             settings = ServiceLocator.settingsRepository,
             tabGroups = ServiceLocator.tabGroupRepository,
@@ -83,7 +82,7 @@ class MainActivity : ComponentActivity() {
                     history = ServiceLocator.historyRepository,
                     downloads = ServiceLocator.downloadRepository,
                     downloadCenter = ServiceLocator.downloadCenter,
-                    adBlock = ServiceLocator.adBlockRepository,
+                    elementHiding = ServiceLocator.elementHidingStore,
                     update = ServiceLocator.updateRepository,
                     themeMode = mode,
                     onCycleTheme = { ServiceLocator.settingsRepository.cycleTheme() },
@@ -156,7 +155,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         controller.persistNow()
         // 隐私报告的域名计数是内存累加的，退到后台时落盘，避免被系统杀掉后丢统计
-        ServiceLocator.adBlockRepository.flushHosts()
     }
 
     override fun onDestroy() {

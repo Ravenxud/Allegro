@@ -5,8 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.res.stringResource
 import com.ravenxud.allegro.R
-import com.ravenxud.allegro.adblock.AdBlockRepository
-import com.ravenxud.allegro.adblock.FilterSources
 import com.ravenxud.allegro.data.SettingsRepository
 import com.ravenxud.allegro.data.model.DesktopUa
 import com.ravenxud.allegro.data.model.SearchEngines
@@ -175,14 +173,6 @@ fun buildBrowsingSections(
 @Composable
 fun buildPrivacySections(
     settings: SettingsRepository,
-    adBlock: AdBlockRepository,
-    resources: Resources,
-    scope: CoroutineScope,
-    blockEnabled: Boolean,
-    blockedCount: Int,
-    updating: Boolean,
-    updateMessage: String?,
-    onUpdateMessage: (String?) -> Unit,
     javaScriptEnabled: Boolean,
     acceptThirdPartyCookies: Boolean,
     saveFormData: Boolean,
@@ -190,68 +180,9 @@ fun buildPrivacySections(
     doNotTrack: Boolean,
 ): List<SettingsSection> = listOf(
     SettingsSection(
-        title = stringResource(R.string.adblock_section),
-        icon = AllegroIcons.Blocklist,
-        keywords = listOf("广告", "拦截", "隐私", "规则源", "过滤", "统计"),
-        rows = listOf(
-            {
-                SwitchPreference(
-                    checked = blockEnabled,
-                    onCheckedChange = { adBlock.setEnabled(it) },
-                    title = stringResource(R.string.adblock_title),
-                    summary = stringResource(R.string.adblock_summary, blockedCount),
-                )
-            },
-            {
-                AllegroRow(
-                    title = stringResource(R.string.adblock_update),
-                    summary = when {
-                        updating -> stringResource(R.string.adblock_updating)
-                        updateMessage != null -> updateMessage
-                        else -> stringResource(R.string.adblock_never_updated)
-                    },
-                    onClick = {
-                        if (!updating) {
-                            scope.launch {
-                                val count = adBlock.updateAll()
-                                onUpdateMessage(
-                                    resources.getString(
-                                        if (count > 0) R.string.adblock_update_done
-                                        else R.string.adblock_update_failed,
-                                        count,
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                )
-            },
-            {
-                AllegroRow(
-                    title = stringResource(R.string.adblock_reset_stats),
-                    onClick = { adBlock.resetStats() },
-                )
-            },
-        ),
-    ),
-    SettingsSection(
-        title = stringResource(R.string.adblock_sources),
-        icon = AllegroIcons.ListView,
-        keywords = listOf("规则源", "EasyList", "订阅", "规则"),
-        rows = FilterSources.all.map { source ->
-            {
-                SwitchPreference(
-                    checked = adBlock.sourceEnabled(source.id),
-                    onCheckedChange = { adBlock.setSourceEnabled(source.id, it) },
-                    title = source.title,
-                )
-            }
-        },
-    ),
-    SettingsSection(
         title = "网页行为",
         icon = AllegroIcons.Settings,
-        keywords = listOf("JavaScript", "Cookie", "密码", "表单", "DNT", "跟踪"),
+        keywords = listOf("JavaScript", "Cookie", "密码", "表单", "DNT", "跟踪", "隐私"),
         rows = listOf(
             {
                 SwitchPreference(
@@ -296,7 +227,6 @@ fun buildPrivacySections(
         ),
     ),
 )
-
 @Composable
 fun buildSiteSections(
     onOpenSiteRules: () -> Unit,

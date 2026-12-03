@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ravenxud.allegro.R
-import com.ravenxud.allegro.adblock.AdBlockRepository
 import com.ravenxud.allegro.browser.BrowserController
 import com.ravenxud.allegro.data.site.SiteSettings
 import com.ravenxud.allegro.data.site.SiteSettingsRepository
@@ -52,14 +51,12 @@ fun SiteSettingsScreen(
     host: String?,
     controller: BrowserController,
     siteSettings: SiteSettingsRepository,
-    adBlock: AdBlockRepository,
     onBack: () -> Unit,
 ) {
-    // 仓库是 StateFlow，但当前站点设置还叠加了父域继承与广告白名单，这里用版本号强制重算
+    // 仓库是 StateFlow，但当前站点设置叠加了父域继承，这里用版本号强制重算
     var version by remember { mutableIntStateOf(0) }
     val current = remember(version, host) { host?.let { controller.siteSettingsOf(it) } }
     val configured = remember(version) { controller.configuredSiteSettings() }
-    val adBlockPaused = remember(version, host) { host != null && adBlock.isSiteAllowed(host) }
 
     fun update(block: (SiteSettings) -> SiteSettings) {
         val base = current ?: return
@@ -77,7 +74,6 @@ fun SiteSettingsScreen(
             if (host != null) {
                 IconButton(onClick = {
                     controller.resetSiteSettings(host)
-                    adBlock.setSiteAllowed(host, false)
                     version++
                     controller.reload()
                 }) {
@@ -145,18 +141,6 @@ fun SiteSettingsScreen(
                                 onCheckedChange = { value -> update { it.copy(desktopUa = value) } },
                                 title = stringResource(R.string.site_desktop),
                                 summary = stringResource(R.string.site_desktop_summary),
-                            )
-                        },
-                        {
-                            SwitchPreference(
-                                checked = !adBlockPaused,
-                                onCheckedChange = { value ->
-                                    adBlock.setSiteAllowed(host, !value)
-                                    version++
-                                    if (host == controller.currentHost()) controller.reload()
-                                },
-                                title = stringResource(R.string.site_adblock),
-                                summary = stringResource(R.string.site_adblock_summary),
                             )
                         },
                     ),
