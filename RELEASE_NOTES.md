@@ -1,31 +1,14 @@
-# 2.0.2-canary（修复白卡 + 重做进度条）
+# 2.0.3-canary（进一步修复标签页管理卡片白屏）
 
-## 修复 1：标签页管理卡片白屏
+## 问题
 
-**现象**：打开一个网页后进入标签页管理，部分卡片显示白屏。
+打开网页后进入标签页管理，部分卡片仍有概率出现白屏/接近纯白的占位。
 
-**原因**：
-- 非活跃标签的 `tab.preview` 有时为空（预览未及时生成、或因 LRU 淘汰被清掉后回填慢）
-- 原逻辑 `val preview = if (active) (activeShot ?: tab.preview) else tab.preview`，非活跃标签只看 `tab.preview`，拿不到就显示占位 —— 但在浅色主题下占位渐变接近白色，视觉上就是“白屏”
+## 修复
 
-**修复**：
-- `TabSwitcherOverlay.kt`：非活跃标签也兜底到 `activeShot`（`tab.preview ?: activeShot`），保证只要有任意一张图就不空白
-- 占位背景稍微加深主题色（alpha 0.07→0.08），避免与纯白混淆
-
-> 注意：跨标签共用同一张 activeShot 作为兜底，只是“避免白卡”的降级策略，真实预览会在后台 `refreshPreviews()` 回填后替换。若某张卡片一直显示的是别的页面截图，说明该标签的 WebView 预览未被成功捕获（常见于未真正加载完成的标签）。
-
-## 修复 2：加载进度条重新设计
-
-按你的要求重做：
-
-- **去掉了最前面的独立圆环**（不再有圆点光晕打头）
-- **流动性**：弹簧追赶（临界阻尼，起步快、收尾柔）+ 一段沿弧线前进的**流动光带**，整体像水流推进而不是刻度跳
-- **回弹性**：Spring.DampingRatioNoBouncy + Stiffness 120，快速响应但不越界，收尾自然
-- **完成**：补满 → 停留 260ms → 整体淡出，不硬切
-- **无外圈轨道**：只画主弧，不再有一个固定的灰色全圆环
-- 绘制阶段读取 + Path 缓存，加载期间不重组
-
-文件：`ui/motion/CapsuleProgressRing.kt`（完全重写）
+1. **Image 绘制兜底**：在 `TabSwitcherOverlay.kt` 中，`preview.asImageBitmap()` 后增加尺寸校验（宽/高 <= 0 视为无效），捕获异常并回落到占位。
+2. **占位更可见**：无预览兜底不再使用接近白色的 `surfaceVariant` 渐变，改为明显的主题色渐变（primary 0.14f → 0.06f → surfaceContainerHigh 0.9f）+ 更清晰的图标，确保即使兜底也不会被误认为“白屏”。
+3. **保留 2.0.2 的兜底链**：`activeShot ?: tab.preview`（活跃卡）/ `tab.preview ?: activeShot`（非活跃卡）+ `fillMissingPreviews` 独立 bitmap 副本。
 
 ## 验证
 
