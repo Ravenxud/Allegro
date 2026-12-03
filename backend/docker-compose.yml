@@ -1,0 +1,40 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      # 管理口令：必须改！用于创建/吊销同步组，泄露等于别人能发密钥
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?请在 .env 里设置 ADMIN_TOKEN}
+      PORT: "3000"
+      DATABASE_PATH: /app/data/allegro.db
+      MAX_BODY_BYTES: "8388608"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./data:/app/data
+    # 不对外暴露端口，只让 Caddy 访问
+    expose:
+      - "3000"
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    networks:
+      - internal
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:

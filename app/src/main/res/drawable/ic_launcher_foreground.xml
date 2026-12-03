@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 玻璃化 A（外轮廓 + 内镂空，evenOdd 形成 A 字），半透明白 -->
+    <path
+        android:pathData="M52,28 L74,80 L61,80 L52,50 L43,80 L30,80 Z M52,55 L58,70 L46,70 Z"
+        android:fillColor="#D9FFFFFF"
+        android:fillType="evenOdd"/>
+    <!-- 玻璃高光（顶部亮带） -->
+    <path
+        android:pathData="M52,28 L60,44 L52,40 L46,44 Z"
+        android:fillColor="#FFFFFFFF"/>
+    <!-- 浏览器窗口：圆角矩形（描边） -->
+    <path
+        android:pathData="M64,58 h16 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-16 a4,4 0 0 1 -4,-4 v-14 a4,4 0 0 1 4,-4 z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:fillColor="#00000000"/>
+    <!-- 地址栏横线 -->
+    <path
+        android:pathData="M60,64 h24"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000"/>
+    <!-- 地址栏两个标签圆点 -->
+    <path
+        android:pathData="M63.5,61 m-1.1,0 a1.1,1.1 0 1 1 2.2,0 a1.1,1.1 0 1 1 -2.2,0 M67.5,61 m-1.1,0 a1.1,1.1 0 1 1 2.2,0 a1.1,1.1 0 1 1 -2.2,0"
+        android:fillColor="#FFFFFFFF"/>
+    <!-- 窗口内容线 -->
+    <path
+        android:pathData="M64,71 h16"
+        android:strokeColor="#C8FFFFFF"
+        android:strokeWidth="2"
+        android:fillColor="#00000000"/>
+</vector>

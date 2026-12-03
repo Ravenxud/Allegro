@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  1.22.0 修 S8：API Key 明文存在 SharedPreferences（simple_browser_settings），
+  必须排除在云备份/设备迁移之外，否则会随 Auto Backup 上传到 Google Drive。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="simple_browser_settings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="simple_browser_settings.xml" />
+    </device-transfer>
+</data-extraction-rules>
