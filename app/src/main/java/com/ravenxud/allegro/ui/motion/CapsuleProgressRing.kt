@@ -14,7 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -114,16 +114,22 @@ fun Modifier.capsuleProgressRing(
     // 轮廓 Path/PathMeasure 缓存：尺寸或形状没变就不重建
     val cache = remember { RingPathCache() }
 
-    return this.drawWithContent {
-        val p = animated.value
-        val a = fade.value
-        if (p <= 0.002f || a <= 0.002f) return@drawWithContent
-
+    return this.drawBehind {
         val stroke = strokeWidthDp.dp.toPx()
         val inset = 1.dp.toPx() + stroke / 2f
         val measure = cache.measureFor(this, shape, inset, stroke)
         val total = measure.length
-        if (total <= 0f) return@drawWithContent
+        if (total <= 0f) return@drawBehind
+
+        // 静态轨道：**始终可见**。
+        // 之前只在有进度时画环，导致"地址栏看起来没有边框"。
+        val trackPath = Path()
+        measure.getSegment(0f, total, trackPath, true)
+        drawPath(trackPath, trackColor.copy(alpha = 0.22f), style = Stroke(width = stroke))
+
+        val p = animated.value
+        val a = fade.value
+        if (p <= 0.002f || a <= 0.002f) return@drawBehind
 
         // 从胶囊左上角起笔，顺时针绕一圈；0.62 的位置视觉上最像"从顶部开始"
         val startAngleOffset = -total * 0.38f

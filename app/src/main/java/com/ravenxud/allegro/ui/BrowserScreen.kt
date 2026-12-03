@@ -1220,6 +1220,9 @@ fun BrowserScreen(
                                             textStyle = androidx.compose.ui.text.TextStyle(
                                                 // 1.11.7：15sp 仍偏大（截图反馈），降到 14sp
                                                 fontSize = TypeScale.Field,
+                                                // 2.1.1：显式指定文字色，避免 contentColor 继承成白色导致
+                                                // "白底白字、地址栏看起来是空的"
+                                                color = MiuixTheme.colorScheme.onSurface,
                                             ),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = { submit() }),

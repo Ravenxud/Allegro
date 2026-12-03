@@ -1,3 +1,63 @@
+# 2.1.1-canary（修复 4 个 UI 回归）
+
+本版只修 bug，不加新功能。
+
+## 1. 底栏地址栏文字消失
+
+**根因**：`textStyle` 只设了 `fontSize`，没设 `color` → 继承 `LocalContentColor`。
+在某些主题/壁纸组合下继承到白色，而胶囊底是 `surface`（浅色为白）→ **白底白字**，
+看起来就是"字没了"。
+
+**修复**：`textStyle.color = MiuixTheme.colorScheme.onSurface` 显式指定。
+
+## 2. 底栏边框消失
+
+**根因**：`CapsuleProgressRing` 在有进度之前**整段 return**，连轨道都不画。
+没有加载时地址栏就是"一块没有边框的纯色"。
+
+**修复**：先无条件画一条淡色静态轨道（`trackColor` 22% 透明度）作为胶囊边框，
+再叠进度弧。同时把 `drawWithContent` 改为 `drawBehind`，避免影响子内容绘制。
+
+## 3. 设置搜索栏文字消失、边框不贴合
+
+**根因（两个）**：
+- 给 `Box` 和 Miuix `TextField` 都套了 `height(36.dp)`。
+  项目 AGENTS.md §5 明确写过：**Miuix 组件套 `height()` 会裁字**，要用 `heightIn(min=…)`。
+- `TextField` 自带圆角边框（聚焦时变主色），与我在外层 Canvas 画的 18dp 胶囊半径不一致
+  → "边框不贴合"。
+
+**修复**：
+- 移除所有固定 `height()`，高度交给 TextField 自身决定
+- `TextField` 设透明背景 + 透明边框 + `insideMargin = DpSize(0.dp, 10.dp)`
+  → 视觉完全由外层 Canvas 控制，只有一条胶囊描边
+- `SearchReservedHeight` 28dp → **44dp**，与真实控件高度匹配，不再遮挡内容
+
+## 4. 标签页当前页边框把标题也圈进去了
+
+**根因**：高亮环画在卡片根容器上，而根容器顶部有 **20dp 的标题留白**
+（标题是浮在卡片外面上方的）。
+
+**修复**：改 `drawBehind` → `drawWithContent`（保证画在图片之上），
+并把矩形整体下移 `20dp`、高度减去 `20dp` → **只环绕预览图**。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 跳过 9 / 失败 0 |
+| 真机 | ⚠️ 无 adb |
+
+## 回退
+
+`Allegro-2.1.0-canary-debug.apk`（同目录）
+
+## 请验收
+
+1. 底栏地址栏：能看清网址/提示文字，胶囊有细边框
+2. 设置页搜索栏：有"搜索设置"占位文字，胶囊边框贴合，不遮挡分类卡片
+3. 标签页：当前标签的蓝色边框**只包预览图**，不包上方标题
+
 # 2.1.0-canary（Canvas 视觉改造：搜索栏 / 标签卡 / 菜单 + 三级设置）
 
 ## 已完成

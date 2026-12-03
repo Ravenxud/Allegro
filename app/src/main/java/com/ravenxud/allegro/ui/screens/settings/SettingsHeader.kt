@@ -46,7 +46,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 这里改成：**父容器高度只用来"占位"，搜索框自身不设高度**，
  * 由 `TextField` 自己决定多高（其他地方也都只写 `fillMaxWidth()`）。
  */
-private val SearchReservedHeight = 28.dp
+private val SearchReservedHeight = 44.dp
 
 /** 折叠时的横向缩放。 */
 private const val SEARCH_SCALE_X = 0.88f
@@ -124,7 +124,6 @@ fun SettingsHeader(
                     .fillMaxWidth()
                     .offset(y = searchTop)
                     .padding(horizontal = Spacing.page)
-                    .height(36.dp)
                     .drawBehind {
                         val radius = size.height / 2f
                         drawRoundRect(
@@ -154,11 +153,16 @@ fun SettingsHeader(
                     value = query,
                     onValueChange = onQueryChange,
                     modifier = Modifier
-                        .fillMaxWidth(fraction = 0.92f + (SEARCH_SCALE_X - 0.92f) * p)
-                        .height(36.dp),
+                        .fillMaxWidth(fraction = 0.92f + (SEARCH_SCALE_X - 0.92f) * p),
                     singleLine = true,
-                    label = "搜索",
+                    label = "搜索设置",
                     useLabelAsPlaceholder = true,
+                    // 背景/边框全部交给外层 Canvas，否则 TextField 自带圆角与胶囊不贴合
+                    colors = top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+                        backgroundColor = Color.Transparent,
+                        borderColor = Color.Transparent,
+                    ),
+                    insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 10.dp),
                 )
             }
         }
