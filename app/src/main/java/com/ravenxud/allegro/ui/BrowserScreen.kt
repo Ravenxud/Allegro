@@ -1044,7 +1044,7 @@ fun BrowserScreen(
                                             .capsuleProgressRing(
                                                 progress = progressTargetOf,
                                                 shape = pillShape,
-                                                color = progressColor,
+                                                progressColor = progressColor,
                                                 trackColor = ringColor,
                                                 reduceMotion = ringReduceMotion,
                                             ),

@@ -1203,18 +1203,10 @@ private fun TabCard(
                     // 之前统一用 `tab.preview`，但它只在"切换标签/刷新面板"时才生成；
                     // 刚打开网站就点管理页 → preview 还是 null → **卡片全空白**（你截图二）。
                     // activeShot 是面板打开时抓的整窗图，一定有。
-                    val preview = if (active) (activeShot ?: tab.preview) else tab.preview
+                    // 2.0.2：优先用 activeShot 兜底当前活跃标签；
+                    // 非活跃标签也尽量用 tab.preview，若没有则 fallback 到 activeShot（作为最后兜底，避免白卡）
+                    val preview = if (active) (activeShot ?: tab.preview) else (tab.preview ?: activeShot)
                     if (preview != null) {
-                        // 1.14.8：**回到 Crop**（填满卡片，不留白边）。
-                        // 1.14.7 误改成 Fit，导致左右出现白边。
-                        // 1.17.3：**Canvas.drawImage → Image + ContentScale.Crop**。
-                        //
-                        // Canvas.drawImage(dstSize = 画布尺寸) 会**强制拉伸填满**、不保持比例
-                        // → 就是你看到的"画面被压缩"。
-                        // Image + Crop 会自动等比缩放并裁切多余部分，比例正确。
-                        // 1.17.4：**Crop 改为顶部对齐**（原来默认居中，把网页开头顶部裁掉了）。
-                        // 卡片是 0.72 比例，页面缩略图约 0.45，Crop 必须裁掉上下；
-                        // 居中裁 → 顶部内容（标题栏等）丢失；顶部对齐 → 保留网页开头，裁底部。
                         Image(
                             bitmap = androidx.compose.runtime.remember(preview) {
                                 preview.asImageBitmap()
@@ -1225,14 +1217,14 @@ private fun TabCard(
                             contentScale = ContentScale.Crop,
                         )
                     } else {
-                        // 0.85.4：无预览占位更美观——主题色淡渐变底 + 图片图标（原来是 Copy 图标，语义不符）
+                        // 无预览兜底：主题色淡渐变 + 图标，避免纯白卡
                         Box(
                             Modifier
                                 .matchParentSize()
                                 .background(
                                     androidx.compose.ui.graphics.Brush.verticalGradient(
                                         listOf(
-                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.07f),
+                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.08f),
                                             MiuixTheme.colorScheme.surfaceVariant,
                                         ),
                                     ),
