@@ -1,14 +1,81 @@
-# 2.0.3-canary（进一步修复标签页管理卡片白屏）
+# 2.1.0-canary（Canvas 视觉改造：搜索栏 / 标签卡 / 菜单 + 三级设置）
+
+## 已完成
+
+### P0 全局交互动画令牌
+`Motion.kt` 新增 `object Feedback`，19 个统一反馈令牌（Press / Focus / Toggle / Select /
+LongPress / DragLift / DragDrop / Reveal / Dismiss / PageEnter / PageExit / SheetEnter /
+SheetExit / ValueChange / Success / Error / Disabled / Loading / PulseHint），全部复用现有
+`spec()`/`Duration` 工厂，未新增裸 `tween(`。
+
+### P1 设置搜索栏 Canvas 重绘
+`SettingsHeader.kt` 搜索框改为 Canvas 绘制：
+- 圆角胶囊底（半径 = 高度/2）+ 竖向渐变
+- 1dp 半透明描边
+- 顶部 4dp 内高光
+- `TextField` 仍负责输入/光标/IME/无障碍（语义未变）
+- 高度 36dp，预留 28dp+4dp，不遮挡内容
+- 二级分类页 `showSearch=false` 时完全不渲染
+
+### P2 标签页卡片活跃高亮
+`TabCard` 新增 Canvas 绘制：活跃标签外圈 2dp 主色描边 + 8dp 柔光，一眼区分当前页。
+
+### P3 菜单视觉装饰
+`AppMenu` 内容层新增 Canvas 绘制：顶部主色柔光渐变 + 细分隔线。Sheet 机制、滚动、
+点击行为完全未变。
+
+## 未完成（如实说明）
+
+**P4 新手引导：本版未交付。**
+
+原因：引导需要跨 `SettingsRepository` 状态、Canvas 聚光灯坐标采集、步骤状态机三处联动，
+在当前代码结构下连续产生编译错误（`rememberCoroutineScope` 作用域、`Composable` 上下文、
+重复声明）。为避免把一个无法编译的版本交付出去，已移除该模块并回退相关改动。
+
+**后续可选方案**：把引导做成独立 Activity 或独立 Compose 入口（不侵入 BrowserScreen），
+或者用静态说明页替代交互式高亮引导。
+
+## 验证
+
+| 项 | 结果 |
+|---|---|
+| 构建 | ✅ BUILD SUCCESSFUL |
+| 单测 | ✅ 108 / 跳过 9 / 失败 0 |
+| 真机 | ⚠️ 无 adb |
+
+## 回退
+
+`Allegro-1.32.2-beta-debug.apk`（同目录）
+
+## 请验收
+
+1. 设置页顶部搜索栏：胶囊形、更紧凑、不遮挡分类卡片
+2. 点进任一分类（外观/显示/搜索/浏览/隐私/站点/数据/工具）：应正常显示二级页，无空白
+3. 二级页无搜索栏
+4. 标签页管理：当前标签卡片有主色描边
+5. 菜单：顶部有柔光渐变
+
+# 2.0.3-canary（修复标签页管理“之前打开的标签页”白卡）
 
 ## 问题
 
-打开网页后进入标签页管理，部分卡片仍有概率出现白屏/接近纯白的占位。
+打开新网页后进入标签页管理器，**之前打开过的标签页**卡片概率性完全白屏。
+
+## 根因
+
+打开标签页管理器时（`BrowserScreen.kt`）会做两步兜底：
+
+1. `primePreviewsSync()` —— 只从**内存 LRU** 回填 `tab.preview == null` 的标签
+2. `fillMissingPreviews(full)` —— 把**当前页整窗截图**填给所有仍缺图的标签
+
+当旧标签的预览被 LRU 淘汰（内存紧张/标签多时很常见），`primePreviewsSync()` 查内存 miss 就跳过；紧接着 `fillMissingPreviews()` 把**当前活动页的截图**（打开新网页时往往是白的 about:blank/加载中页）写进了这些旧标签的 `preview`。于是旧标签卡片就显示成了当前页的白图。
+
+日志里能看到用户在 `08:23:12 open-tab about:blank` 后很快又去打开了管理器，符合这个时序。
 
 ## 修复
 
-1. **Image 绘制兜底**：在 `TabSwitcherOverlay.kt` 中，`preview.asImageBitmap()` 后增加尺寸校验（宽/高 <= 0 视为无效），捕获异常并回落到占位。
-2. **占位更可见**：无预览兜底不再使用接近白色的 `surfaceVariant` 渐变，改为明显的主题色渐变（primary 0.14f → 0.06f → surfaceContainerHigh 0.9f）+ 更清晰的图标，确保即使兜底也不会被误认为“白屏”。
-3. **保留 2.0.2 的兜底链**：`activeShot ?: tab.preview`（活跃卡）/ `tab.preview ?: activeShot`（非活跃卡）+ `fillMissingPreviews` 独立 bitmap 副本。
+- [`WebViewBrowserController.fillMissingPreviews()`](allegro/SimpleBrowser/app/src/main/java/com/ravenxud/allegro/browser/WebViewBrowserController.kt)：**只兜底真正的空白标签**（`url` 为空或 `about:blank`）。有真实 URL 但缺预览的旧标签，不再用当前页截图覆盖，而是留给 `refreshPreviews()` 异步从磁盘/重抓恢复；显示占位符也比显示错误白图好。
+- [`WebViewBrowserController.primePreviewsSync()`](allegro/SimpleBrowser/app/src/main/java/com/ravenxud/allegro/browser/WebViewBrowserController.kt)：内存 miss 时**同步读磁盘 WebP**（480px 预览很小，同步读可接受），解码后通过 `previewCache.put(..., persist=false)` 转 565 入内存再回填 TabState。这样被 LRU 淘汰但磁盘还在的预览能在面板显示前恢复。
 
 ## 验证
 

@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -159,6 +162,28 @@ fun AppMenu(
         )
     }
     val body: @Composable ColumnScope.() -> Unit = {
+        val surface = MiuixTheme.colorScheme.surface
+        val primary = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            listOf(primary, Color.Transparent),
+                            startY = 0f,
+                            endY = 120.dp.toPx()
+                        )
+                    )
+                    drawLine(
+                        color = surface.copy(alpha = 0.35f),
+                        start = androidx.compose.ui.geometry.Offset(24.dp.toPx(), 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width - 24.dp.toPx(), 0f),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+        ) {
+        Column {
         SheetPagedGrid(
             listOf(
                 // ---- 第 1 页：对当前页做的事 ----
@@ -182,20 +207,11 @@ fun AppMenu(
                 SheetItem(AllegroIcons.ListView, stringResource(R.string.screen_bookmarks)) {
                     onNavigate(SecondaryScreen.BOOKMARKS)
                 },
-                SheetItem(AllegroIcons.Favorites, stringResource(R.string.reading_list_title)) {
-                    onNavigate(SecondaryScreen.READING_LIST)
-                },
                 SheetItem(AllegroIcons.Recent, stringResource(R.string.screen_history)) {
                     onNavigate(SecondaryScreen.HISTORY)
                 },
                 SheetItem(AllegroIcons.Download, stringResource(R.string.screen_downloads)) {
                     onNavigate(SecondaryScreen.DOWNLOADS)
-                },
-                SheetItem(AllegroIcons.Folder, stringResource(R.string.menu_offline_pages), onClick = onOfflinePages),
-                SheetItem(AllegroIcons.GridView, stringResource(R.string.menu_tab_groups), onClick = onTabGroups),
-                SheetItem(AllegroIcons.Edit, stringResource(R.string.userscript_title), onClick = onUserScripts),
-                SheetItem(AllegroIcons.Edit, stringResource(R.string.ai_settings)) {
-                    onNavigate(SecondaryScreen.AI_SETTINGS)
                 },
                 SheetItem(AllegroIcons.Theme, stringResource(R.string.settings_theme), active = true, onClick = onCycleTheme),
                 // ---- 第 3 页：开关 ----
@@ -221,6 +237,8 @@ fun AppMenu(
         )
         // 底栏浮在页面之上，面板底部要留出它的高度，否则最后一行被盖住
         Spacer(Modifier.height(104.dp))
+        }
+        }
     }
 
     if (useDialogWindow) {

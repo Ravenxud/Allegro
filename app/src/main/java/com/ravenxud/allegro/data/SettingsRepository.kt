@@ -217,6 +217,47 @@ class SettingsRepository(context: Context) {
         return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
     }
 
+    // ---- 隐私 / WebView 行为（2.0.6）----
+    private val _javaScriptEnabled = MutableStateFlow(prefs.getBoolean(KEY_JS, true))
+    val javaScriptEnabled: StateFlow<Boolean> = _javaScriptEnabled.asStateFlow()
+    fun setJavaScriptEnabled(v: Boolean) {
+        prefs.edit().putBoolean(KEY_JS, v).apply(); _javaScriptEnabled.value = v
+    }
+
+    private val _acceptThirdPartyCookies = MutableStateFlow(prefs.getBoolean(KEY_3P_COOKIES, false))
+    val acceptThirdPartyCookies: StateFlow<Boolean> = _acceptThirdPartyCookies.asStateFlow()
+    fun setAcceptThirdPartyCookies(v: Boolean) {
+        prefs.edit().putBoolean(KEY_3P_COOKIES, v).apply(); _acceptThirdPartyCookies.value = v
+    }
+
+    private val _saveFormData = MutableStateFlow(prefs.getBoolean(KEY_SAVE_FORM, true))
+    val saveFormData: StateFlow<Boolean> = _saveFormData.asStateFlow()
+    fun setSaveFormData(v: Boolean) {
+        prefs.edit().putBoolean(KEY_SAVE_FORM, v).apply(); _saveFormData.value = v
+    }
+
+    @Suppress("DEPRECATION")
+    private val _savePassword = MutableStateFlow(prefs.getBoolean(KEY_SAVE_PWD, true))
+    @Suppress("DEPRECATION")
+    val savePassword: StateFlow<Boolean> = _savePassword.asStateFlow()
+    @Suppress("DEPRECATION")
+    fun setSavePassword(v: Boolean) {
+        prefs.edit().putBoolean(KEY_SAVE_PWD, v).apply(); _savePassword.value = v
+    }
+
+    private val _doNotTrack = MutableStateFlow(prefs.getBoolean(KEY_DNT, false))
+    val doNotTrack: StateFlow<Boolean> = _doNotTrack.asStateFlow()
+    fun setDoNotTrack(v: Boolean) {
+        prefs.edit().putBoolean(KEY_DNT, v).apply(); _doNotTrack.value = v
+    }
+
+    /** 新手引导是否已看过（仅首次启动弹一次）。 */
+    private val _hasSeenOnboardingV1 = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_V1, false))
+    val hasSeenOnboardingV1: StateFlow<Boolean> = _hasSeenOnboardingV1.asStateFlow()
+    fun setHasSeenOnboardingV1(v: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_V1, v).apply(); _hasSeenOnboardingV1.value = v
+    }
+
     private companion object {
         const val PREFS = "simple_browser_settings"
         const val KEY_THEME = "theme_mode"
@@ -236,5 +277,11 @@ class SettingsRepository(context: Context) {
         const val KEY_AI_PROTOCOL = "ai_protocol"
         const val KEY_AI_KEY = "ai_key"
         const val KEY_AI_LANG = "ai_target_lang"
+        const val KEY_JS = "js_enabled"
+        const val KEY_3P_COOKIES = "third_party_cookies"
+        const val KEY_SAVE_FORM = "save_form_data"
+        const val KEY_SAVE_PWD = "save_password"
+        const val KEY_DNT = "do_not_track"
+        const val KEY_ONBOARDING_V1 = "has_seen_onboarding_v1"
     }
 }

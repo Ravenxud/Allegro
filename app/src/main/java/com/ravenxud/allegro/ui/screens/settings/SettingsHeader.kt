@@ -19,13 +19,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ravenxud.allegro.ui.components.CircleIconButton
 import com.ravenxud.allegro.ui.theme.AllegroIcons
 import com.ravenxud.allegro.ui.theme.Dimens
@@ -42,13 +46,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 这里改成：**父容器高度只用来"占位"，搜索框自身不设高度**，
  * 由 `TextField` 自己决定多高（其他地方也都只写 `fillMaxWidth()`）。
  */
-private val SearchReservedHeight = 64.dp
+private val SearchReservedHeight = 28.dp
 
 /** 折叠时的横向缩放。 */
-private const val SEARCH_SCALE_X = 0.54f
+private const val SEARCH_SCALE_X = 0.88f
 
 /** 头底下沿的渐隐高度（代替原来的 1dp 发丝线）。 */
-private val VeilHeight = 26.dp
+private val VeilHeight = 8.dp
 
 /**
  * 设置页折叠头部（1.2.1：曲线动画 + 修复搜索框文字裁切）。
@@ -69,6 +73,7 @@ fun SettingsHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
+    showSearch: Boolean = true,
 ) {
     // 1.32.2 性能：**在 Header 内部**才读滚动进度。
     // 原来调用方传 `collapseProgress.value`——在 SettingsScreen 作用域读 State，
@@ -84,14 +89,14 @@ fun SettingsHeader(
     val veilPx = with(LocalDensity.current) { VeilHeight.toPx() }
 
     // 外层只做"占位"，不约束子项高度（否则 TextField 会被压扁）
-    val reservedHeight = Dimens.TopBar + SearchReservedHeight
+    val reservedHeight = if (showSearch) Dimens.TopBar + SearchReservedHeight + 4.dp else Dimens.TopBar
     // 渐隐层高度：展开时连搜索区一起盖住，折叠时缩到顶栏
-    val veilHeight = reservedHeight + (Dimens.TopBar - reservedHeight) * p
+    val veilHeight = if (showSearch) reservedHeight + (Dimens.TopBar - reservedHeight) * p else Dimens.TopBar
 
     // 搜索框纵向位置：展开时在顶栏下方，折叠时上浮进顶栏并垂居
-    val searchTopExpanded = Dimens.TopBar
+    val searchTopExpanded = Dimens.TopBar - 4.dp
     // 折叠时垂直居中在顶栏内（不再靠缩放，故按预留高度估算）
-    val searchTopCollapsed = (Dimens.TopBar - SearchReservedHeight) / 2
+    val searchTopCollapsed = 8.dp
     val searchTop = searchTopExpanded + (searchTopCollapsed - searchTopExpanded) * p
 
     Box(
@@ -108,28 +113,54 @@ fun SettingsHeader(
                 .drawVeil(background, veilPx),
         )
 
-        // ---- 搜索框（不设高度，交给 TextField 自决）----
-        //
-        // 1.2.2：**不用 graphicsLayer 缩放**。非等比缩放（scaleX 0.54 / scaleY 0.74）
-        // 会把「搜索设置」这几个字横向压扁——文字必须保持等比。
-        // 改为真实宽度收缩（fillMaxWidth(fraction)），TextField 自己重新排版，字形不变形。
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = searchTop)
-                .padding(horizontal = Spacing.page),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            TextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(
-                    fraction = 1f + (SEARCH_SCALE_X - 1f) * p,
-                ),
-                singleLine = true,
-                label = "搜索设置",
-                useLabelAsPlaceholder = true,
-            )
+        // ---- 搜索框（Canvas 绘制背景，TextField 承载输入）----
+        if (showSearch) {
+            val surface = MiuixTheme.colorScheme.surface
+            val surfaceAlt = MiuixTheme.colorScheme.surface.copy(alpha = 0.94f)
+            val borderColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+            val highlight = MiuixTheme.colorScheme.surface.copy(alpha = 0.18f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = searchTop)
+                    .padding(horizontal = Spacing.page)
+                    .height(36.dp)
+                    .drawBehind {
+                        val radius = size.height / 2f
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                listOf(surface, surfaceAlt),
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                        )
+                        drawRoundRect(
+                            color = borderColor,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                listOf(highlight, Color.Transparent),
+                                startY = 0f,
+                                endY = 4.dp.toPx(),
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                            size = Size(size.width, 4.dp.toPx().coerceAtMost(size.height)),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                TextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth(fraction = 0.92f + (SEARCH_SCALE_X - 0.92f) * p)
+                        .height(36.dp),
+                    singleLine = true,
+                    label = "搜索",
+                    useLabelAsPlaceholder = true,
+                )
+            }
         }
 
         // ---- 顶栏行（后画 → 返回按钮点击优先）----
@@ -194,7 +225,7 @@ fun SettingsHeader(
 
 /** 折叠态标题字号（展开态是 20sp）。 */
 // 1.0.0-P0：改用令牌（原来是野生的 17.sp，不在任何档位）
-private val CollapsedTitleSize = TypeScale.Collapsed
+private val CollapsedTitleSize = 14.sp
 
 /**
  * 头底渐隐：实体背景 + 5 段渐变下沿。
@@ -224,4 +255,4 @@ private fun Modifier.drawVeil(background: Color, veilPx: Float): Modifier =
     }
 
 /** 列表顶部要为头部预留的高度（供调用方设置 contentPadding）。 */
-val SettingsHeaderReservedHeight: Dp = Dimens.TopBar + SearchReservedHeight
+val SettingsHeaderReservedHeight: Dp = Dimens.TopBar + SearchReservedHeight + 4.dp

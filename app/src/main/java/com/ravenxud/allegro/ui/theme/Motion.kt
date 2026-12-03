@@ -150,6 +150,34 @@ object Motion {
     /** 颜色过渡。 */
     fun <T> color(durationMs: Int = Duration.Instant): FiniteAnimationSpec<T> =
         tween(durationMillis = durationMs, easing = Easing.Standard)
+
+    /**
+     * 全局交互动画反馈令牌（A2）。
+     * 所有交互必须复用这些令牌，禁止在业务组件中散落裸数字或新增裸 `tween(`。
+     * ReduceMotion/LowRam 降级由调用端根据 Need 指定，此处仅定义 Normal 版本。
+     */
+    object Feedback {
+        val Press: FiniteAnimationSpec<Float> = spec(Duration.Instant)
+        val Focus: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val Toggle: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val Select: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val LongPress: FiniteAnimationSpec<Float> = spec(Duration.Quick)
+        val DragLift: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val DragDrop: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val Reveal: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val Dismiss: FiniteAnimationSpec<Float> = spec(Duration.Instant)
+        val PageEnter: FiniteAnimationSpec<Float> = spec(Duration.Screen)
+        val PageExit: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val SheetEnter: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val SheetExit: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val ValueChange: FiniteAnimationSpec<Float> = spec(Duration.Instant)
+        val Success: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val Error: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+        val Disabled: FiniteAnimationSpec<Float> = spec(Duration.Instant)
+        val Loading: FiniteAnimationSpec<Float> = spec(Duration.Instant)
+        val PulseHint: FiniteAnimationSpec<Float> = spec(Duration.Standard)
+    }
+
 }
 
 // ============================================================ 0.93.0：Luna 动画借鉴

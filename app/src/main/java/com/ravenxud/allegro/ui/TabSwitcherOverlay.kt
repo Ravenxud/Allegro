@@ -1031,11 +1031,30 @@ private fun TabCard(
     ) {
         // 不用 Surface/Card：它们的默认 elevation 会在卡片外画一圈阴影（截图里的"诡异描边"），
         // 且 Miuix Surface 不吃 shape 参数，圆角会与缩略图不一致。
+        val activeRing = MiuixTheme.colorScheme.primary.copy(alpha = 0.9f)
+        val activeGlow = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
         Box(
             Modifier
                 .fillMaxWidth()
                 // 1.24.0：加上 Canvas 涟漪（卡片大，涟漪反馈明显）
                 .pressScale(ripple = true)
+                .drawBehind {
+                    if (active) {
+                        val stroke = 2.dp.toPx()
+                        val glowStroke = 8.dp.toPx()
+                        val r = 20.dp.toPx()
+                        drawRoundRect(
+                            color = activeGlow,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = glowStroke),
+                        )
+                        drawRoundRect(
+                            color = activeRing,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                        )
+                    }
+                }
                 // 1.16.2：**squircle → 标准 clip**（排除 miuix squircleClip 的嫌疑）。
                 //
                 // 日志证明两张卡片布局完全一致（tabcard h=871 / tabtitle h=105×548），
