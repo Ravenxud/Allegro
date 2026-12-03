@@ -46,6 +46,17 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import com.ravenxud.allegro.ui.theme.TypeScale
+import androidx.compose.foundation.background
 
 /** 书签页：文件夹筛选 + 移动/删除 + 导入导出入口（由外层提供）。 */
 @Composable
@@ -62,6 +73,12 @@ fun BookmarksScreen(
     val folders = folderResult.orEmpty()
     val scope = rememberCoroutineScope()
 
+    // 2.0.0：页面内容记录进这个图层，书签的弹窗就能在自己背后做真正模糊
+    val glassLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val glassBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop(glassLayer) {
+        drawContent()
+    }
+
     var selectedFolderId by remember { mutableStateOf<String?>(ALL) }
     var createFolderDialog by remember { mutableStateOf(false) }
     var menuTarget by remember { mutableStateOf<BookmarkEntity?>(null) }
@@ -77,6 +94,7 @@ fun BookmarksScreen(
     ScreenScaffold(
         title = stringResource(R.string.screen_bookmarks),
         onBack = onBack,
+        layerBackdrop = glassBackdrop,
         actions = {
             CircleIconButton(AllegroIcons.Add, onImport, stringResource(R.string.bookmark_import))
             CircleIconButton(AllegroIcons.Folder, onExport, stringResource(R.string.bookmark_export))
@@ -118,6 +136,7 @@ fun BookmarksScreen(
 
     if (createFolderDialog) {
         FolderNameDialog(
+            backdrop = glassBackdrop,
             onDismiss = { createFolderDialog = false },
             onConfirm = { name ->
                 createFolderDialog = false
@@ -131,6 +150,8 @@ fun BookmarksScreen(
         visible = target != null,
         onDismiss = { menuTarget = null },
         title = target?.title,
+        backdrop = glassBackdrop,
+        showClose = true,
     ) {
         if (target != null) {
             SheetRow(AllegroIcons.Folder, stringResource(R.string.bookmark_move_unfiled)) {
@@ -217,26 +238,96 @@ private fun BookmarkRow(
 }
 
 @Composable
-private fun FolderNameDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun FolderNameDialog(
+    backdrop: com.kyant.backdrop.Backdrop?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
     var name by remember { mutableStateOf("") }
-    MiuixSheet(visible = true, onDismiss = onDismiss, title = stringResource(R.string.bookmark_new_folder)) {
-        Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
-            top.yukonga.miuix.kmp.basic.TextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                label = stringResource(R.string.bookmark_folder_name),
-                useLabelAsPlaceholder = true,
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    // 面板滑入完成后再要焦点，避免键盘与入场动画抢同一段帧
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(220)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    MiuixSheet(
+        visible = true,
+        onDismiss = onDismiss,
+        backdrop = backdrop,
+        title = stringResource(R.string.bookmark_new_folder),
+        showClose = true,
+        scrollable = false,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.page)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Text(
+                text = "给这组书签起个名字，之后可以用顶部的文件夹标签快速切换。",
+                fontSize = TypeScale.Caption,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+
+            // 输入区：独立柔和底板，聚焦时描边高亮
+            val borderColor = if (focused) {
+                MiuixTheme.colorScheme.primary.copy(alpha = 0.75f)
+            } else {
+                MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(com.ravenxud.allegro.ui.theme.Shapes.Tile)
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                    .border(1.dp, borderColor, com.ravenxud.allegro.ui.theme.Shapes.Tile)
+                    .padding(horizontal = Spacing.m, vertical = Spacing.xs),
+            ) {
+                top.yukonga.miuix.kmp.basic.TextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = stringResource(R.string.bookmark_folder_name),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { focused = it.isFocused },
+                    colors = top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+                        backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                        borderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
+                )
+            }
+
+            com.ravenxud.allegro.ui.design.PillButton(
+                text = stringResource(R.string.bookmark_create),
+                primary = true,
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name.trim()) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(Spacing.m))
-            Button(
-                onClick = { onConfirm(name) },
-                enabled = name.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
+            // 次要操作弱化，不和新建设抢注意力
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
+                    .clickable(onClick = onDismiss)
+                    .padding(vertical = Spacing.s),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.bookmark_create))
+                Text(
+                    text = "取消",
+                    fontSize = TypeScale.Secondary,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
+            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

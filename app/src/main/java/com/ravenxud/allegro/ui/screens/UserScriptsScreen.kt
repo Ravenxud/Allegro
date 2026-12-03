@@ -54,6 +54,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.ravenxud.allegro.ui.motion.staggerEnter
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.draw.clip
 
 /** 用户脚本管理：安装（URL / 粘贴）、启用开关、删除。 */
 @Composable
@@ -61,6 +66,12 @@ fun UserScriptsScreen(
     store: UserScriptStore,
     onBack: () -> Unit,
 ) {
+    // 2.0.0：与书签一致的玻璃弹窗（页面内容进图层，弹窗背后真模糊）
+    val glassLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val glassBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop(glassLayer) {
+        drawContent()
+    }
+
     var version by remember { mutableIntStateOf(0) }
     // 1.28.0 性能（M9）：**脚本列表改为异步读**。
     // `store.all()` 会同步读 index.json + 每个脚本文件（几个到几十个 readText），
@@ -80,6 +91,7 @@ fun UserScriptsScreen(
         title = stringResource(R.string.userscript_title),
         contentUnderBar = true,
         onBack = onBack,
+        layerBackdrop = glassBackdrop,
         actions = {
             IconButton(onClick = { showInstall = true }) {
                 Icon(AllegroIcons.Add, stringResource(R.string.userscript_install))
@@ -135,6 +147,7 @@ fun UserScriptsScreen(
 
     if (showInstall) {
         InstallDialog(
+            backdrop = glassBackdrop,
             onDismiss = { showInstall = false },
             onInstallUrl = { raw ->
                 scope.launch {
@@ -203,6 +216,7 @@ private fun ScriptRow(
 
 @Composable
 private fun InstallDialog(
+    backdrop: com.kyant.backdrop.Backdrop?,
     onDismiss: () -> Unit,
     onInstallUrl: (String) -> Unit,
     onInstallText: (String) -> Unit,
@@ -210,31 +224,81 @@ private fun InstallDialog(
     var mode by remember { mutableStateOf(0) } // 0=URL, 1=粘贴
     var input by remember { mutableStateOf("") }
 
-    MiuixSheet(visible = true, onDismiss = onDismiss, title = stringResource(R.string.userscript_install)) {
-        Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Button(onClick = { mode = 0 }, enabled = mode != 0) { Text("URL") }
-                Button(onClick = { mode = 1 }, enabled = mode != 1) { Text(stringResource(R.string.userscript_paste)) }
-            }
-            TextField(
-                value = input,
-                onValueChange = { input = it },
-                label = if (mode == 0) "https://…/script.user.js" else stringResource(R.string.userscript_paste_hint),
-                useLabelAsPlaceholder = true,
-                singleLine = mode == 0,
-                maxLines = if (mode == 0) 1 else 10,
-                modifier = Modifier.fillMaxWidth(),
+    MiuixSheet(
+        visible = true,
+        onDismiss = onDismiss,
+        backdrop = backdrop,
+        title = stringResource(R.string.userscript_install),
+        showClose = true,
+        scrollable = false,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.page)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            // 来源切换：Canvas 分段控件，和设置页同一套语言
+            com.ravenxud.allegro.ui.motion.CanvasSegmentedControl(
+                selected = mode,
+                labels = listOf("URL", stringResource(R.string.userscript_paste)),
+                onSelect = { mode = it },
+                height = 32f,
             )
-            Button(
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(com.ravenxud.allegro.ui.theme.Shapes.Tile)
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                    .padding(horizontal = Spacing.m, vertical = Spacing.xs),
+            ) {
+                TextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = if (mode == 0) {
+                        "https://…/script.user.js"
+                    } else {
+                        stringResource(R.string.userscript_paste_hint)
+                    },
+                    useLabelAsPlaceholder = true,
+                    singleLine = mode == 0,
+                    maxLines = if (mode == 0) 1 else 10,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+                        backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
+                        borderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    insideMargin = androidx.compose.ui.unit.DpSize(0.dp, 0.dp),
+                )
+            }
+
+            com.ravenxud.allegro.ui.design.PillButton(
+                text = stringResource(R.string.userscript_do_install),
+                primary = true,
+                enabled = input.isNotBlank(),
                 onClick = {
-                    if (input.isBlank()) return@Button
+                    if (input.isBlank()) return@PillButton
                     if (mode == 0) onInstallUrl(input.trim()) else onInstallText(input)
                 },
-                enabled = input.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(com.ravenxud.allegro.ui.theme.Shapes.Capsule)
+                    .clickable(onClick = onDismiss)
+                    .padding(vertical = Spacing.s),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.userscript_do_install))
+                Text(
+                    text = "取消",
+                    fontSize = TypeScale.Secondary,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
+            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

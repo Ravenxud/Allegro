@@ -259,7 +259,7 @@ private fun SheetCard(
                 ) {
                     Box(
                         Modifier
-                            .size(width = IconSize.handle, height = Spacing.xs)
+                            .size(width = IconSize.handle, height = 4.dp)
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.24f)),
                     )
@@ -281,8 +281,11 @@ private fun SheetCard(
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                // 2.0.0：标题是这一层的**主信息**，用正文色 + 中等字重。
+                                // 原来用 onSurfaceVariantSummary，读起来像附注，面板没有主次。
                                 fontSize = TypeScale.Body,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontWeight = TypeScale.RowWeight,
+                                color = MiuixTheme.colorScheme.onSurface,
                             )
                         } ?: Spacer(Modifier.weight(1f))
                         Row(
@@ -301,6 +304,7 @@ private fun SheetCard(
                 Column(
                     Modifier
                         .navigationBarsPadding()
+                        .padding(bottom = Spacing.xs)
                         .then(
                             if (scrollable) {
                                 Modifier
