@@ -877,8 +877,19 @@ fun BrowserScreen(
                     val progressColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.95f)
 
                     // 键盘真的在的时候才算「展开」：系统返回键收键盘后，焦点可能还留在输入框上
-                    val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime
-                        .getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                    // 1.32.1：**不要在组合期直接读 insets**。
+                    // 键盘动画期间 IME 高度每帧变化，直接读会让整个底栏
+                    //（约 30 个节点，含输入框与进度环绘制）每帧重组。
+                    // derivedStateOf 只在"有/无"翻转时才通知。
+                    // WindowInsets.ime 是 @Composable 属性，只能在组合期取"对象"；
+                    // 之后再在 derivedStateOf 里读它的高度（非 composable）。
+                    val imeInsets = androidx.compose.foundation.layout.WindowInsets.ime
+                    val imeDensity = androidx.compose.ui.platform.LocalDensity.current
+                    val imeVisible by remember(imeInsets, imeDensity) {
+                        androidx.compose.runtime.derivedStateOf {
+                            imeInsets.getBottom(imeDensity) > 0
+                        }
+                    }
                     LaunchedEffect(imeVisible) {
                         if (!imeVisible && focused) focusManager.clearFocus()
                     }
@@ -935,15 +946,9 @@ fun BrowserScreen(
                             )
                         }
                     }
-                    // WebView 现在铺到底栏下面：抓「底栏正上方一条」预模糊，当磨砂底
-                    // 只在「需要变」的时候抓：打开/切换标签、加载进度变化。
-                    // 之前是 260ms 死循环做 PixelCopy（GPU 回读），静置时也在烧 —— 全局卡顿的主要来源之一。
-                    // 0.87.4：chromeAlpha 移出 key——否则 chrome 动画每帧重启 effect 并抓帧。
-                    // 改用 snapshotFlow 把 chromeAlpha 折成"可见性"阈值，仅穿越时抓一次
-                    // 加载中再低频补两次，让磨砂跟着页面变化
-                    // 0.87.5：底栏磨砂滚动实时跟随——滚动中每 120ms 节流抓一次；
-                    // collectLatest 新事件取消旧协程，只有停滚 250ms 后才执行到补抓
-                    // key 带 tab/overlayActive：切标签或进首页时重启 effect，可用性判断不固化
+                    // 1.32.0：底栏磨砂已移除（实色底见下方 .background(barColor)）。
+                    // 原先这里有 3 个 LaunchedEffect 做 PixelCopy 抓帧 + RenderEffect 模糊，
+                    // 连同 220ms 滚动节流一起删掉了。captureBarFrost 接口也已下线。
 
                     // 1.22.0-P1：**查找栏 + Dock 的同级容器**。
                     // insets 再外提一层（原来挂在 Dock 上）——否则查找栏会被键盘压住。
@@ -1614,7 +1619,10 @@ fun BrowserScreen(
                                                 if (cont.isActive) cont.resume(t) { _, _, _ -> }
                                             }
                                         }
-                                        ai.summarize(text, cfg)
+                                        // 1.32.1 修 M1：**抽不到正文就不要发请求**。
+                                        // readPageText 失败时返回空串（无 JS 桥/超时/首页 about:blank），
+                                        // 直接发出去会被 Anthropic/Gemini 判 400，还会白烧一次配额。
+                                        if (text.isBlank()) Result.success("") else ai.summarize(text, cfg)
                                     }
                                 }
                             },

@@ -82,7 +82,7 @@ class MultiProtocolAiService(
         }
 
     /** Chat Completions：`choices[0].message.content`。 */
-    private fun chatCompletions(cfg: AiConfig, system: String, user: String): String {
+    private suspend fun chatCompletions(cfg: AiConfig, system: String, user: String): String {
         val body = JSONObject().apply {
             put("model", cfg.model)
             put(
@@ -109,7 +109,7 @@ class MultiProtocolAiService(
     }
 
     /** Anthropic Messages：system 是顶层字段，正文在 `content[0].text`。 */
-    private fun anthropicMessages(cfg: AiConfig, system: String, user: String): String {
+    private suspend fun anthropicMessages(cfg: AiConfig, system: String, user: String): String {
         val body = JSONObject().apply {
             put("model", cfg.model)
             put("max_tokens", 4096)
@@ -141,7 +141,7 @@ class MultiProtocolAiService(
      *   - 正文在 `output[].content[].text`（`output_text` 类型）
      *   - `input` 可以是字符串（简单问答）也可以是消息数组
      */
-    private fun responsesApi(cfg: AiConfig, system: String, user: String): String {
+    private suspend fun responsesApi(cfg: AiConfig, system: String, user: String): String {
         val body = JSONObject().apply {
             put("model", cfg.model)
             put("instructions", system)
@@ -213,15 +213,32 @@ class MultiProtocolAiService(
 
     // ---------------------------------------------------------------- 工具
 
-    private fun <T> execute(req: Request, parse: (JSONObject) -> T): T {
-        client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                error("HTTP ${resp.code}: ${extractError(raw)}")
-            }
-            return runCatching { parse(JSONObject(raw)) }.getOrElse { e ->
-                error("响应解析失败：${e.message}（原文：${raw.take(200)}）")
-            }
+    private suspend fun <T> execute(req: Request, parse: (JSONObject) -> T): T {
+        // 关闭弹窗 / 离开页面时协程被取消 → 主动 cancel 掉 socket。
+        // 否则 execute() 会一直阻塞到 readTimeout（120s），连接和配额都在白跑。
+        val call = client.newCall(req)
+        return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            // 弹窗关闭 / 离开页面 → 协程取消 → 直接 cancel socket。
+            // 用 enqueue 而不是 execute()，才不会阻塞线程到 readTimeout(120s)。
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(c: okhttp3.Call, e: java.io.IOException) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(c: okhttp3.Call, response: okhttp3.Response) {
+                    val outcome = response.use { resp ->
+                        val raw = resp.body?.string().orEmpty()
+                        runCatching {
+                            if (!resp.isSuccessful) {
+                                error("HTTP ${resp.code}: ${extractError(raw)}")
+                            }
+                            parse(JSONObject(raw))
+                        }
+                    }
+                    if (cont.isActive) cont.resumeWith(outcome)
+                }
+            })
         }
     }
 

@@ -93,16 +93,25 @@ class AiSession {
         state = AiUiState.Idle
     }
 
-    private fun classify(e: Throwable): AiErrorKind {
-        val msg = e.message.orEmpty()
-        return when {
-            msg.contains("AI 未配置") -> AiErrorKind.NOT_CONFIGURED
-            msg.startsWith("HTTP 401") || msg.startsWith("HTTP 403") -> AiErrorKind.AUTH
-            msg.startsWith("HTTP 429") || msg.startsWith("HTTP 5") -> AiErrorKind.SERVER
-            e is java.net.UnknownHostException -> AiErrorKind.NETWORK
-            e is java.net.SocketTimeoutException -> AiErrorKind.NETWORK
-            e is java.io.IOException -> AiErrorKind.NETWORK
-            else -> AiErrorKind.UNKNOWN
-        }
+    private fun classify(e: Throwable): AiErrorKind = classifyAiError(e)
+}
+
+/**
+ * 1.32.1：把异常折成用户能据此行动的分类。
+ *
+ * 原来只有二级页在用；摘要改底部弹窗后也要用同一套，
+ * 否则「Key 无效」和「网络抖一下」都显示同一句"请稍后重试"。
+ */
+fun classifyAiError(e: Throwable): AiErrorKind {
+    val msg = e.message.orEmpty()
+    return when {
+        msg.contains("AI 未配置") -> AiErrorKind.NOT_CONFIGURED
+        msg.startsWith("HTTP 401") || msg.startsWith("HTTP 403") -> AiErrorKind.AUTH
+        msg.startsWith("HTTP 429") || msg.startsWith("HTTP 5") -> AiErrorKind.SERVER
+        msg.startsWith("HTTP 404") -> AiErrorKind.AUTH
+        e is java.net.UnknownHostException -> AiErrorKind.NETWORK
+        e is java.net.SocketTimeoutException -> AiErrorKind.NETWORK
+        e is java.io.IOException -> AiErrorKind.NETWORK
+        else -> AiErrorKind.UNKNOWN
     }
 }

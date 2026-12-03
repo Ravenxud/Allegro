@@ -988,8 +988,16 @@ class WebViewBrowserController(
         val script = """
             (function () {
               if (window.top !== window) return '';
-              var main = document.querySelector('article,main,[role=main]') || document.body;
-              var text = main ? main.innerText : '';
+              // 取**最长**的候选容器：很多站点只把导航包在 <main> 里
+              var best = '';
+              var nodes = document.querySelectorAll('article,main,[role=main]');
+              for (var i = 0; i < nodes.length; i++) {
+                var t = nodes[i].innerText || '';
+                if (t.length > best.length) best = t;
+              }
+              // 太短就退回整页，避免把导航当正文
+              if (best.length < 400 && document.body) best = document.body.innerText || best;
+              var text = best;
               return (text || '').replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim().slice(0, 20000);
             })();
         """.trimIndent()
@@ -1454,34 +1462,6 @@ class WebViewBrowserController(
     }
 
 
-    private var lastFrostAt = 0L
-    private var frostInFlight = false
-
-    override fun captureBarFrost(rect: android.graphics.Rect, onCaptured: (Bitmap?) -> Unit) {
-        val now = android.os.SystemClock.uptimeMillis()
-        if (frostInFlight || now - lastFrostAt < 90L) return
-        lastFrostAt = now
-        frostInFlight = true
-        val activity = context as? android.app.Activity
-        val window = activity?.window
-        val decor = window?.decorView
-        if (window == null || decor == null || decor.width <= 0) {
-            frostInFlight = false
-            return
-        }
-        val src = android.graphics.Rect(rect)
-        // 0.85.2：intersect 的返回值必须检查——无交集时它返回 false 且 src 保持原样，
-        // 不检查就会拿一个完全在屏幕外的矩形去 PixelCopy（抓不到/全黑）。
-        if (!src.intersect(0, 0, decor.width, decor.height) || src.isEmpty) {
-            frostInFlight = false
-            return
-        }
-        requestCopy(window, src) { bitmap ->
-            frostInFlight = false
-            // 预模糊：底栏只要一小条，480 宽足够，交给 Compose 再放大
-            onCaptured(bitmap)  // 0.90.2：模糊交 GPU，主线程不做 boxBlur
-        }
-    }
 
 
     private fun requestCopy(

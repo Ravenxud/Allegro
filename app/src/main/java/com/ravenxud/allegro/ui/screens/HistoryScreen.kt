@@ -56,7 +56,8 @@ fun HistoryScreen(
         actions = {
             if (onAiSummary != null) {
                 CircleIconButton(
-                    icon = AllegroIcons.Favorites,
+                    // 不用 Favorites（星标在本 App 里代表书签）
+                    icon = AllegroIcons.Sort,
                     onClick = onAiSummary,
                     contentDescription = stringResource(R.string.ai_history_summary),
                 )
